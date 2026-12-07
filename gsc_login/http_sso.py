@@ -25,6 +25,21 @@ from . import config
 GSC_BASE = config.BASE_URL
 INSPUR_HOST = "https://id.inspuronline.com"
 ROUTER_REDIRECT = "/api/runtime/sys/v1.0/routerRedirect"
+# 单点登录各步请求的超时（秒）。不设超时的话，网络一卡线程会永远挂起
+SSO_TIMEOUT = 30
+
+
+def _new_session():
+    """新建 requests 会话，默认**不走**系统/环境代理（trust_env=False）。
+
+    从带 HTTP_PROXY 的终端（如 WorkBuddy）启动服务时，GSC 请求会被本机代理转发：
+    单张照片能拖几分钟、网关偶发 502，一轮刷新跑十几分钟像「卡死」。
+    GSC 与浪潮都是公网地址，直连即可；确需走代理时在 .env 配 GSC_USE_PROXY=1。
+    """
+    s = requests.Session()
+    if config.env_value("GSC_USE_PROXY").lower() not in ("1", "true", "yes", "on"):
+        s.trust_env = False
+    return s
 
 
 class InspurSsoSession:
@@ -33,20 +48,20 @@ class InspurSsoSession:
     def __init__(self, inspur_username: str, inspur_password: str):
         self.user = inspur_username
         self.pwd = inspur_password
-        self.gsc = requests.Session()
+        self.gsc = _new_session()
         self.gsc.headers.update({
             "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                            "AppleWebKit/537.36 (KHTML, like Gecko) "
                            "Chrome/120.0 Safari/537.36"),
         })
-        self.cas = requests.Session()
+        self.cas = _new_session()
         self.cas.headers.update(self.gsc.headers)
 
     # ---- 第1步：拿浪潮授权地址 ----
     def _get_authorize_url(self):
         r = self.gsc.get(GSC_BASE + ROUTER_REDIRECT,
                          headers={"Accept": "application/json, text/plain, */*"},
-                         allow_redirects=False)
+                         allow_redirects=False, timeout=SSO_TIMEOUT)
         # 200 或 302 都说明已有有效会话（routerRedirect 不再返回 401 授权地址）
         if r.status_code in (200, 301, 302, 303):
             return None
@@ -59,7 +74,7 @@ class InspurSsoSession:
     # ---- 第2步：访问授权页 -> CAS 登录页 ----
     def _open_cas_login(self, authorize_url):
         """访问授权页并跟随重定向落到 CAS 登录页，返回 (登录页 URL, 页面 HTML)。"""
-        r = self.cas.get(authorize_url, allow_redirects=True)
+        r = self.cas.get(authorize_url, allow_redirects=True, timeout=SSO_TIMEOUT)
         return r.url, r.text
 
     def _parse_execution(self, html):
@@ -94,13 +109,13 @@ class InspurSsoSession:
             "geolocation": "",
         }
         # POST 登录，禁止自动跳转以便拿 ticket
-        resp = self.cas.post(action, data=data, allow_redirects=False)
+        resp = self.cas.post(action, data=data, allow_redirects=False, timeout=SSO_TIMEOUT)
         return resp
 
     # ---- 主流程 ----
     def login(self, force: bool = False) -> bool:
         # CAS 会话每次都用全新的（清掉浪潮 TGC，否则会被记住登录态跳过表单页）
-        self.cas = requests.Session()
+        self.cas = _new_session()
         self.cas.headers.update(self.gsc.headers)
         if force:
             # 强制重登：清空 GSC 会话 Cookie，让 routerRedirect 重新返回授权地址
@@ -145,7 +160,7 @@ class InspurSsoSession:
             url = loc if loc.startswith("http") else INSPUR_HOST + loc
             host = urlparse(url).hostname or ""
             s = self.gsc if "jianhuipaper.com" in host else self.cas
-            r = s.get(url, allow_redirects=False)
+            r = s.get(url, allow_redirects=False, timeout=SSO_TIMEOUT)
             hops += 1
             if r.status_code in (301, 302, 303):
                 loc = r.headers.get("Location", "")
@@ -158,7 +173,7 @@ class InspurSsoSession:
 
     def probe_gsc_session(self) -> bool:
         r = self.gsc.get(GSC_BASE + "/api/runtime/sys/v1.0/websession",
-                         headers={"Accept": "application/json"})
+                         headers={"Accept": "application/json"}, timeout=SSO_TIMEOUT)
         if r.status_code != 200:
             return False
         try:

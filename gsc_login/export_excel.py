@@ -9,6 +9,7 @@
 
 import datetime
 import io
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, Side
@@ -84,6 +85,8 @@ SETTLE_SHEET = "结算单"
 SETTLE_PARTY_A = "广西贵港市鼎荣实业投资有限公司"   # 甲方（需方）
 SETTLE_PARTY_B = "广西妍宇贸易有限公司"             # 乙方（供方）
 SETTLE_CONTRACT = "YY-DR-JH-20261125"
+# 结算单「含税单价」= GSC 结算价格 + 此值（元）
+SETTLE_PRICE_ADJUST = -5
 
 SETTLE_COLUMNS = [
     ("序号", "__seq__", "seq"),
@@ -365,11 +368,49 @@ def _settle_filename(period=None):
     return base + ".xlsx"
 
 
+CENT = Decimal("0.01")
+
+
+def _dec(v):
+    """转 Decimal（保留原始精度）；空值 / 非数字返回 None。"""
+    if v is None:
+        return None
+    try:
+        d = Decimal(repr(v)) if isinstance(v, float) else Decimal(str(v).strip().replace(",", ""))
+    except InvalidOperation:
+        return None
+    return d if d.is_finite() else None
+
+
+def _settlement_pricing(rows):
+    """结算单的价格口径（对账单版式不经过这里）：
+
+    含税单价 = GSC 结算价格 + SETTLE_PRICE_ADJUST（现为 -5）
+    含税总价 = 结算重量 × 含税单价，四舍五入保留 2 位小数
+    结算重量原样使用，不做任何舍入。
+    未结算（没有结算重量）的行只给单价，总价留空。
+
+    必须用 Decimal：单价尾数为 5 时，乘积第三位小数经常正好是 5（如 25.549 × 1165 = 29764.585），
+    浮点 round() 会因二进制误差把它舍成 .58，而不是四舍五入的 .59。
+    """
+    out = []
+    for r in rows:
+        price, weight = _dec(r.get("settle_price")), _dec(r.get("settle_weight"))
+        price = ((price + SETTLE_PRICE_ADJUST).quantize(CENT, rounding=ROUND_HALF_UP)
+                 if price is not None else None)
+        amount = (float((weight * price).quantize(CENT, rounding=ROUND_HALF_UP))
+                  if price is not None and weight is not None else None)
+        out.append({**r, "settle_price": float(price) if price is not None else None,
+                    "settle_amount": amount})
+    return out
+
+
 def build_settlement(rows, period=None):
     """生成「结算单」版式的工作簿，返回 BytesIO。
 
     period：结算期标签，写入标题括号里，如 "2026.11.30"；缺省取数据里最大交易日。
     """
+    rows = _settlement_pricing(rows)
     if period is None:
         dates = [r["trade_date"] for r in rows if r.get("trade_date")]
         period = max(dates) if dates else datetime.date.today().strftime("%Y.%m.%d")

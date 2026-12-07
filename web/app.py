@@ -20,7 +20,7 @@
 import argparse
 import os
 import sys
-from http.server import HTTPServer
+from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 # 允许从子目录直接运行：把项目根加入 sys.path
@@ -214,13 +214,25 @@ def restore_tasks():
             print(f"[启动] 定时任务「{t.name}」上次为停止状态，保持停止")
 
 
+class Server(ThreadingHTTPServer):
+    # Windows 上默认的 allow_reuse_address 会让第二个进程也「绑定成功」，
+    # 结果两个服务同时监听同一端口、定时任务跑两遍。关掉它，端口被占时直接失败。
+    allow_reuse_address = False
+    daemon_threads = True
+
+
 def main():
     parser = argparse.ArgumentParser(description="统一 Web 服务（预约单 + 定时任务 + 接口测试）")
     parser.add_argument("--port", type=int, default=8788)
     parser.add_argument("--no-restore-tasks", action="store_true",
                         help="启动时不自动恢复上次在运行的定时任务")
     args = parser.parse_args()
-    server = HTTPServer(("127.0.0.1", args.port), Handler)   # 先绑端口，失败就不恢复任务
+    # 多线程：每个请求一个线程，单个慢请求（导出、探测 GSC）不会卡住页面轮询
+    try:
+        server = Server(("127.0.0.1", args.port), Handler)   # 先绑端口，失败就不恢复任务
+    except OSError as e:
+        print(f"[启动失败] 端口 {args.port} 已被占用（服务可能已在运行），本次不启动：{e}")
+        raise SystemExit(1)
     print(f"统一服务已启动：http://127.0.0.1:{args.port}")
     print("包含：木片预约 / 定时任务 / 接口测试 三个面板，左侧 tab 切换。")
     if not args.no_restore_tasks:

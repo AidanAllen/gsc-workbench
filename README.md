@@ -117,6 +117,7 @@ python web/app.py                 # 默认 127.0.0.1:8788
 - 列：序号/交易时间/车牌号/品名/司磅重量/总扣点/水分/结算重量/含税单价/含税总价/非合约木片/过大片/木屑/树皮/木节/腐材/杂物/单号/已支付进度款/还应支付/备注
 - 合计行对「司磅重量 / 结算重量 / 含税总价 / 已支付进度款 / 还应支付」五列求和
 - 「已支付进度款」「还应支付」留空（现场手填）；甲乙双方、合同编号按模板写死
+- 价格口径：「含税单价」= GSC 结算价格 − 5（`SETTLE_PRICE_ADJUST`）；「含税总价」= 结算重量 × 含税单价，四舍五入保留 2 位小数（Decimal 精确运算；结算重量本身不舍入）。①「木片对账单」不受影响，仍是 GSC 原值
 
 接口：`GET /api/export?...&format=settlement`（`format` 缺省或 `duizhang` 为对账单，`settlement` 为结算单）
 
@@ -186,6 +187,8 @@ sqlId: 6db5f9d8-7693-4efa-a79b-b2cf2da08e8b（YKT_BAMBOO_INSPECTION）
 INSPUR_USERNAME=<浪潮账号手机号>
 INSPUR_PASSWORD=<浪潮账号密码>
 GSC_CREATOR_ID=<GSC 当前用户 ID，用作请求体 userId / userToken>
+# 可选：GSC_USE_PROXY=1 表示请求走系统/环境代理。默认直连（从带 HTTP_PROXY 的终端
+# 启动时若走本机代理，单张照片可拖几分钟甚至 502，一轮刷新会像卡死）
 ```
 
 状态码映射：`PREORDERSTATUS` 1=未取号 2=已取号 3=已入场 4=已完成（进行中=[1,2,3,7]，已完成=[4,5,6]）。

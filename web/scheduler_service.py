@@ -298,6 +298,20 @@ def run_refresh_orders(sso, log):
                 log(f"    {bc} 驾驶证照片抓取失败({e})")
             time.sleep(0.15)
 
+    # 5b. 补抓「已入场」但本地仍缺磅单的进行中订单
+    # 入场当轮抓的时候可能还没过磅（无质检ID），之后状态一直是「已入场」不再变化，
+    # 不会触发第 4 步的变更抓取，所以每轮对这类订单重试，直到抓到磅单为止
+    retry = [rid for rid, row in online.items()
+             if rid not in touched and str(row.get("PREORDERSTATUS")) == "3"
+             and not tk.has_pound(rid)]
+    if retry:
+        log(f"  补抓已入场但缺磅单的订单（{len(retry)} 笔）…")
+        n, _, img = tk.fetch_pound_for_orders(
+            sso.gsc, [(rid, online[rid].get("BILLCODE") or rid) for rid in retry],
+            with_images=True, log=log)
+        pound_ok += n
+        img_total += img
+
     # 6. 补抓「移出进行中」订单的磅单（变成已完成，之前可能未抓磅单）
     removed_pound = 0
     if missing := [(rid, bill_codes.get(rid) or rid) for rid in removed if not tk.has_pound(rid)]:
@@ -308,8 +322,8 @@ def run_refresh_orders(sso, log):
         img_total += img
 
     return (f"线上 {len(online)} 条 | 变更 {len(changed)} | 新增 {len(new_ids)} | "
-            f"移出 {len(removed)} | 磅单 {pound_ok}/{len(touched) + removed_pound} "
-            f"| 照片 {img_total} 张 | 驾驶证 {license_count} 张")
+            f"移出 {len(removed)} | 磅单 {pound_ok}/{len(touched) + len(retry) + removed_pound} "
+            f"| 补抓缺磅单 {len(retry)} | 照片 {img_total} 张 | 驾驶证 {license_count} 张")
 
 
 def run_fetch_completed(sso, log):

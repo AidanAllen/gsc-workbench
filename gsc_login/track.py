@@ -12,6 +12,8 @@
 import json
 import os
 import sqlite3
+import threading
+import time
 from datetime import datetime
 
 from .common import (
@@ -31,8 +33,10 @@ PHOTO_DOWNLOAD_API = "/api/BP/EIS/v1.0/imagedownload/getimagefile"
 
 # 接口字段 -> track_pound 列名（磅单核心字段）
 #
-# 说明：GSC「司磅重量」= 净重 = 毛重 - 皮重（SOURCEID_GROSSWEIGHT - SOURCEID_TAREWEIGHT），
-# 对应裸字段 NETWEIGHT，不是 SOURCEID_GROSSWEIGHT（毛重）。
+# 说明：GSC「净重」= 毛重 - 皮重，对应裸字段 NETWEIGHT。
+# 【勿用 SOURCEID_NETWEIGHT 当净重】它是「结算净重」：结算后 = UDEC3 结算重量
+# （例 MP202611270014：NETWEIGHT=34.08，SOURCEID_NETWEIGHT=18.049），
+# 只有未结算时才恰好等于 毛重-皮重。NETWEIGHT 未结算时为 0，此时用 毛重-皮重 兜底。
 #
 # 【扣点字段口径 · 务必区分「率」和「值」】
 # 依据登录 GSC 抓取的表单设计元数据（MobileForm/getAll, styleId=6db5f9d8）官方 label：
@@ -55,7 +59,7 @@ POUND_FIELD_MAP = {
     "PAPERTYPE_NAME": "product_name",         # 结算品类
     "SOURCEID_GROSSWEIGHT": "gross_weight",   # 毛重
     "SOURCEID_TAREWEIGHT": "tare_weight",     # 皮重
-    "SOURCEID_NETWEIGHT": "net_weight",       # 结算净重(=UDEC3 结算重量)
+    "NETWEIGHT": "net_weight",                 # 净重 = 毛重 - 皮重
     "SOURCEID_SUNDRIESDEDUCTS": "deduct_weight",  # 扣重
     "UDEC3": "settle_weight",                 # 结算重量
     "SETTLEMENTPRICE": "settle_price",        # 结算价格
@@ -158,17 +162,54 @@ def query_photos(session, bill_id):
         return []
 
 
+# 下载失败的照片 GUID -> 失败时刻。GSC 个别文件迟迟不出数据（直连也要等到超时），
+# 若每轮刷新都重试，一轮就白等几分钟；失败后 2 小时内跳过，进程重启后清空。
+_FAILED_DOWNLOADS = {}
+FAILED_DOWNLOAD_SKIP_SECONDS = 2 * 60 * 60
+# 单张照片下载的总时长上限（秒）：超过即视为失败。
+# requests 的 timeout 只管「连接 / 相邻两次收数据」的间隔，对方慢慢滴数据时总时长没有上限；
+# 而 Windows 下从别的线程关 socket / shutdown 都打不开阻塞中的读取，所以把下载放进工作线程，
+# 调用方最多等这么久，到点不再等、直接按失败处理（工作线程是 daemon，不阻塞进程退出）。
+DOWNLOAD_TOTAL_TIMEOUT = 5 * 60
+DOWNLOAD_CONNECT_TIMEOUT = 30
+DOWNLOAD_READ_TIMEOUT = 60
+
+
 def download_photo(session, guid, folder, file_name):
-    """下载单张照片到 folder/file_name，成功返回 True。"""
-    try:
-        r = session.get(BASE + PHOTO_DOWNLOAD_API, params={"GUID": guid}, timeout=30)
-        if r.status_code != 200 or len(r.content) < 100:
-            return False
-        with open(os.path.join(folder, file_name), "wb") as fp:
-            fp.write(r.content)
-        return True
-    except Exception:
+    """下载单张照片到 folder/file_name，成功返回 True。
+
+    总时长超过 DOWNLOAD_TOTAL_TIMEOUT 秒仍未完成 -> 视为失败，返回 False。
+    """
+    box = {}
+
+    def work():
+        r = None
+        try:
+            r = session.get(BASE + PHOTO_DOWNLOAD_API, params={"GUID": guid},
+                            timeout=(DOWNLOAD_CONNECT_TIMEOUT, DOWNLOAD_READ_TIMEOUT),
+                            stream=True)
+            box["status"] = r.status_code
+            box["content"] = r.content
+        except Exception as e:
+            box["error"] = e
+        finally:
+            if r is not None:
+                r.close()
+
+    th = threading.Thread(target=work, name=f"photo-{guid}", daemon=True)
+    th.start()
+    th.join(DOWNLOAD_TOTAL_TIMEOUT)
+    if th.is_alive() or "error" in box:
+        _FAILED_DOWNLOADS[guid] = time.time()
         return False
+    content = box.get("content") or b""
+    if box.get("status") != 200 or len(content) < 100:
+        _FAILED_DOWNLOADS[guid] = time.time()
+        return False
+    with open(os.path.join(folder, file_name), "wb") as fp:
+        fp.write(content)
+    _FAILED_DOWNLOADS.pop(guid, None)
+    return True
 
 
 def _save_photo_list(session, photos, folder):
@@ -188,6 +229,9 @@ def _save_photo_list(session, photos, folder):
         if os.path.isfile(dest) and os.path.getsize(dest) > 0:
             saved += 1
             continue
+        failed_at = _FAILED_DOWNLOADS.get(guid)
+        if failed_at and time.time() - failed_at < FAILED_DOWNLOAD_SKIP_SECONDS:
+            continue   # 刚失败过，先不重试
         if download_photo(session, guid, folder, fname):
             saved += 1
     return saved
@@ -205,6 +249,14 @@ def fetch_license_photos(session, order_id, bill_code):
                             os.path.join(IMAGE_DIR, bill_code, "license"))
 
 
+def _to_num(v):
+    """转 float，None/空串/非数字返回 None。"""
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
 def save_pound(order_id, bill_code, row, photo_count=0):
     """磅单字段 + 照片计数写入 track_pound 表。"""
     conn = sqlite3.connect(DB_PATH)
@@ -217,6 +269,11 @@ def save_pound(order_id, bill_code, row, photo_count=0):
     for k, v in row.items():
         if k not in POUND_FIELD_MAP and v not in (None, ""):
             extra[k] = v
+    # 净重兜底：NETWEIGHT 未结算时为 0/缺省，用 毛重 - 皮重
+    if not _to_num(mapped.get("net_weight")):
+        gw, tw = _to_num(mapped.get("gross_weight")), _to_num(mapped.get("tare_weight"))
+        if gw is not None and tw is not None:
+            mapped["net_weight"] = round(gw - tw, 3)
     # 扣点「值」UDEC 字段即便已映射进 deduct 列，也原样保留一份到 extra_fields：
     # 读取层（gsc_login.deduct）优先读这里的原始值，避免历史「率」映射口径污染。
     # 完整覆盖源码 label 中的所有扣点字段（含一段/二段、竹木类备用字段）。
@@ -307,6 +364,7 @@ def fetch_pound_for_orders(session, orders, with_images=True, log=None):
     init_track_table()
     ok = skip = img_total = 0
     for oid, bill_code in orders:
+        t0 = time.time()   # 每笔订单的耗时写进日志，照片多时一眼能看出是在跑还是卡住
         try:
             row, n, err = fetch_order_track(session, oid, bill_code,
                                             with_images=with_images)
@@ -318,7 +376,7 @@ def fetch_pound_for_orders(session, orders, with_images=True, log=None):
                 ok += 1
                 img_total += n
                 if log:
-                    log(f"  {bill_code} 磅单已更新（照片 {n} 张）")
+                    log(f"  {bill_code} 磅单已更新（照片 {n} 张，用时 {time.time() - t0:.0f} 秒）")
         except Exception as e:
             skip += 1
             if log:

@@ -49,6 +49,8 @@
   }
   .stat .num { font-size: 22px; font-weight: 600; }
   .stat .label { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+  .stat-total { border-color: var(--primary); }
+  .stat-total .num { color: var(--primary); }
   .task-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
@@ -182,6 +184,7 @@
   </div>
 
   <div class="stats-bar">
+    <div class="stat stat-total"><div class="num" id="stat-total">-</div><div class="label">合计（订单）</div></div>
     <div class="stat"><div class="num" id="stat-inprogress">-</div><div class="label">进行中订单</div></div>
     <div class="stat"><div class="num" id="stat-done">-</div><div class="label">已完成订单</div></div>
     <div class="stat"><div class="num" id="stat-pound">-</div><div class="label">磅单记录</div></div>
@@ -280,8 +283,11 @@ async function loadAll() {
     const grid = document.getElementById("task-grid");
     grid.innerHTML = Object.values(tasks).map(renderTask).join("");
     if (stats && stats.groups) {
-      document.getElementById("stat-inprogress").textContent = stats.groups["进行中"] ?? 0;
-      document.getElementById("stat-done").textContent = stats.groups["已完成"] ?? 0;
+      const g = stats.groups;
+      document.getElementById("stat-inprogress").textContent = g["进行中"] ?? 0;
+      document.getElementById("stat-done").textContent = g["已完成"] ?? 0;
+      // 合计 = 进行中 + 已完成（各分组订单数之和）
+      document.getElementById("stat-total").textContent = Object.values(g).reduce((a, b) => a + (Number(b) || 0), 0);
     }
     document.getElementById("stat-pound").textContent = stats.pound_count ?? 0;
   } catch (e) {

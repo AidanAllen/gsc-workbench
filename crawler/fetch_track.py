@@ -115,7 +115,7 @@ def fetch_pounds(session, orders, with_images=True):
             img_total += n
             ok += 1
             print(f"  [{i}/{len(orders)}] {bill_code} 入库（流水号={row.get('SERIALNUMBER')}，"
-                  f"毛重={row.get('SOURCEID_GROSSWEIGHT')}，净重={row.get('SOURCEID_NETWEIGHT')}，照片={n}张）")
+                  f"毛重={row.get('SOURCEID_GROSSWEIGHT')}，净重={row.get('NETWEIGHT')}，照片={n}张）")
         except Exception as e:
             skip += 1
             print(f"  [{i}/{len(orders)}] {bill_code} 出错({e})，跳过")
