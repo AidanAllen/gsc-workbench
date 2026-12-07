@@ -209,10 +209,13 @@ def query_orders(group=None, keyword=None, status=None, enter_date=None,
             sql += " AND group_name = ?"
             params.append(group)
         if keyword:
+            # 单号=订单 bill_code；流水号=磅单 sno（MP…），在磅单表里查
             sql += (" AND (bill_code LIKE ? OR car_num LIKE ? OR driver LIKE ?"
-                    " OR vendor_name LIKE ?)")
+                    " OR vendor_name LIKE ? OR EXISTS"
+                    " (SELECT 1 FROM track_pound p WHERE p.order_id = orders.id"
+                    " AND p.sno LIKE ?))")
             kw = f"%{keyword}%"
-            params += [kw, kw, kw, kw]
+            params += [kw] * 5
         sql += " ORDER BY created_time DESC, bill_date DESC"
         rows = [dict(r) for r in conn.execute(sql, params)]
         for r in rows:

@@ -3,156 +3,122 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>定时任务控制面板</title>
+<title>木片预约 · 定时任务</title>
+<link rel="stylesheet" href="/common.css">
+<script>if(window.self!==window.top){document.documentElement.classList.add('embedded');}</script>
 <style>
-  :root {
-    --bg: #f5f6f8;
-    --card: #ffffff;
-    --text: #1f2329;
-    --text-2: #646a73;
-    --border: #e5e6eb;
-    --primary: #3370ff;
-    --primary-hover: #245bdb;
-    --green: #34c724;
-    --red: #f54a45;
-    --orange: #ff8f1f;
-    --gray: #c9cdd4;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    padding: 24px;
-    min-height: 100vh;
-  }
+  /* 公共样式见 /common.css，本页只保留定时任务专属样式 */
   .header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 20px;
-  }
-  .header h1 { font-size: 20px; font-weight: 600; }
-  .header .sub { font-size: 13px; color: var(--text-2); margin-top: 4px; }
-  .stats-bar {
-    display: flex;
+    margin-bottom: 18px;
     gap: 12px;
-    margin-bottom: 20px;
-    flex-wrap: wrap;
+  }
+  .header h1 { font-size: 20px; font-weight: 600; letter-spacing: .2px; }
+  .header .sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
   }
   .stat {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px 18px;
-    min-width: 120px;
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: var(--shadow-sm);
   }
-  .stat .num { font-size: 22px; font-weight: 600; }
+  .stat .num { font-size: 22px; font-weight: 600; line-height: 1.2; }
   .stat .label { font-size: 12px; color: var(--text-2); margin-top: 4px; }
-  .stat-total { border-color: var(--primary); }
+  .stat-total { border-color: var(--border-strong); }
   .stat-total .num { color: var(--primary); }
   .task-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-    gap: 16px;
+    gap: 14px;
   }
   .task-card {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 20px;
+    border-radius: var(--radius);
+    padding: 18px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
+    box-shadow: var(--shadow-sm);
   }
   .task-card .top {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
+    gap: 10px;
   }
-  .task-card .name { font-size: 16px; font-weight: 600; }
-  .task-card .desc { font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.5; }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    padding: 4px 10px;
-    border-radius: 20px;
-    white-space: nowrap;
-  }
-  .badge .dot { width: 8px; height: 8px; border-radius: 50%; }
-  .badge.running { background: #e8f7e6; color: #1a8a12; }
-  .badge.running .dot { background: var(--green); animation: blink 1.2s infinite; }
-  .badge.stopped { background: #f0f1f3; color: #646a73; }
-  .badge.stopped .dot { background: var(--gray); }
-  .badge.exec { background: #fff3e0; color: #c76a00; }
-  .badge.exec .dot { background: var(--orange); animation: blink 0.8s infinite; }
-  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:.3;} }
+  .task-card .name { font-size: 15px; font-weight: 600; }
+  .task-card .desc { font-size: 12px; color: var(--text-2); margin-top: 4px; line-height: 1.5; }
   .meta {
     display: flex;
-    gap: 20px;
+    gap: 16px;
     font-size: 12px;
     color: var(--text-2);
     flex-wrap: wrap;
   }
-  .meta b { color: var(--text); font-weight: 600; }
+  .meta b { color: var(--text); font-weight: 500; }
   .interval-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 12px;
+    color: var(--text-2);
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
   }
   .interval-row input {
     width: 130px;
     padding: 6px 8px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-size: 13px;
-  }
-  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
-  .btn {
-    padding: 8px 16px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    font-size: 13px;
-    cursor: pointer;
-    background: #fff;
-    color: var(--text);
-    transition: all .15s;
-    user-select: none;
-  }
-  .btn:hover { border-color: var(--primary); color: var(--primary); }
-  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-  .btn.primary:hover { background: var(--primary-hover); }
-  .btn.danger:hover { border-color: var(--red); color: var(--red); }
-  .btn:disabled { opacity: .5; cursor: not-allowed; }
-  .logs {
-    background: #fafbfc;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px;
-    max-height: 180px;
-    overflow-y: auto;
-    font-family: "SF Mono", Consolas, monospace;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
     font-size: 12px;
+    color: var(--text);
+    outline: none;
+  }
+  .interval-row input:focus { border-color: var(--primary); }
+  /* 任务卡片里的「停止」保持白底红字悬停，不用通用危险按钮的实心红 */
+  .task-card .btn.danger {
+    background: var(--card); border-color: var(--border-strong); color: var(--text);
+  }
+  .task-card .btn.danger:hover { border-color: var(--red); color: var(--red); }
+  .logs {
+    background: #f7f8fa;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    max-height: 160px;
+    overflow-y: auto;
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 11px;
     line-height: 1.7;
   }
   .logs .empty { color: var(--text-2); font-family: inherit; }
-  .logs .line .t { color: #a0a6ad; margin-right: 8px; }
+  .logs .line .t { color: var(--text-3); margin-right: 8px; }
   .logs .line.err { color: var(--red); }
-  .logs .line.ok { color: #1a8a12; }
-  .refresh-hint { font-size: 12px; color: var(--text-2); text-align: center; margin-top: 20px; }
+  .logs .line.ok { color: var(--green); }
+  .refresh-hint { font-size: 12px; color: var(--text-3); text-align: center; margin-top: 18px; }
+  @media (max-width: 768px) {
+    .stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .task-grid { grid-template-columns: minmax(0, 1fr); }
+  }
   /* 日志历史模态框 */
   .modal-mask {
-    position: fixed; inset: 0; background: rgba(0,0,0,.45);
+    position: fixed; inset: 0; background: rgba(16,24,40,.35);
     display: none; align-items: center; justify-content: center; z-index: 100;
   }
   .modal-mask.show { display: flex; }
   .modal {
-    background: #fff; border-radius: 12px; width: 720px; max-width: 92vw;
+    background: var(--card); border-radius: var(--radius); width: 720px; max-width: 92vw;
     max-height: 80vh; display: flex; flex-direction: column; overflow: hidden;
-    box-shadow: 0 12px 40px rgba(0,0,0,.2);
+    box-shadow: var(--shadow-md);
   }
   .modal .m-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -168,31 +134,41 @@
   .modal .m-foot .pager { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
   .log-hist .line { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-family: "SF Mono", Consolas, monospace; font-size: 12px; line-height: 1.6; }
   .log-hist .line:last-child { border-bottom: none; }
-  .log-hist .line .t { color: #a0a6ad; white-space: nowrap; flex-shrink: 0; }
+  .log-hist .line .t { color: var(--text-3); white-space: nowrap; flex-shrink: 0; }
   .log-hist .line.err .m { color: var(--red); }
-  .log-hist .line.ok .m { color: #1a8a12; }
+  .log-hist .line.ok .m { color: var(--green); }
   .log-hist .empty { color: var(--text-2); text-align: center; padding: 30px 0; font-family: inherit; }
 </style>
 </head>
 <body>
-  <div class="header">
-    <div>
-      <h1>定时任务控制面板</h1>
-      <div class="sub">建晖 GSC 平台 · 纯接口调度 · 数据源 gsc.jianhuipaper.com</div>
+  <div class="topbar">
+    <div class="brand">木片预约 <span class="hl">· 定时任务</span></div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span class="user">广西贵港市鼎荣实业投资有限公司</span>
+      <span class="avatar">鼎</span>
     </div>
-    <button class="btn" onclick="loadAll()">刷新状态</button>
   </div>
 
-  <div class="stats-bar">
-    <div class="stat stat-total"><div class="num" id="stat-total">-</div><div class="label">合计（订单）</div></div>
-    <div class="stat"><div class="num" id="stat-inprogress">-</div><div class="label">进行中订单</div></div>
-    <div class="stat"><div class="num" id="stat-done">-</div><div class="label">已完成订单</div></div>
-    <div class="stat"><div class="num" id="stat-pound">-</div><div class="label">磅单记录</div></div>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1>定时任务控制面板</h1>
+        <div class="sub">建晖 GSC 平台 · 纯接口调度 · 数据源 gsc.jianhuipaper.com</div>
+      </div>
+      <button class="btn" onclick="loadAll()">刷新状态</button>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat stat-total"><div class="num" id="stat-total">-</div><div class="label">合计（订单）</div></div>
+      <div class="stat"><div class="num" id="stat-inprogress">-</div><div class="label">进行中订单</div></div>
+      <div class="stat"><div class="num" id="stat-done">-</div><div class="label">已完成订单</div></div>
+      <div class="stat"><div class="num" id="stat-pound">-</div><div class="label">磅单记录</div></div>
+    </div>
+
+    <div class="task-grid" id="task-grid"></div>
+
+    <div class="refresh-hint">页面每 5 秒自动刷新状态</div>
   </div>
-
-  <div class="task-grid" id="task-grid"></div>
-
-  <div class="refresh-hint">页面每 5 秒自动刷新状态</div>
 
   <!-- 日志历史模态框 -->
   <div class="modal-mask" id="log-modal">

@@ -3,82 +3,70 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>GSC 平台接口测试</title>
+<title>木片预约 · 接口测试</title>
+<link rel="stylesheet" href="/common.css">
+<script>if(window.self!==window.top){document.documentElement.classList.add('embedded');}</script>
 <style>
-  :root {
-    --bg: #f5f6f8; --card: #ffffff; --fg: #1f2329; --muted: #6b7280;
-    --border: #e5e7eb; --primary: #2e77ff; --green: #16a34a; --red: #dc2626;
-    --amber: #d97706; --radius: 12px;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; padding: 24px; background: var(--bg); color: var(--fg);
-    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
-    line-height: 1.6;
-  }
-  h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
-  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
-  .grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; }
+  /* 公共样式见 /common.css，本页只保留接口测试专属样式 */
+  h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; letter-spacing: .2px; }
+  .sub { color: var(--text-2); font-size: 12px; margin-bottom: 18px; }
+  .grid { display: grid; grid-template-columns: 360px 1fr; gap: 14px; }
   @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
-  .card {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 20px;
-  }
-  .card h2 { font-size: 15px; margin: 0 0 14px; font-weight: 600; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
-    background: #fff; color: var(--fg); font-size: 13px; cursor: pointer;
-    transition: all .15s;
-  }
-  .btn:hover { border-color: var(--primary); color: var(--primary); }
-  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-  .btn.primary:hover { opacity: .9; }
-  .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
-  .btn:disabled { opacity: .5; cursor: not-allowed; }
-  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 12px; font-weight: 600; }
+  .btn-row { margin-bottom: 14px; }
   .status-pill {
-    display: inline-block; padding: 3px 10px; border-radius: 20px;
-    font-size: 12px; font-weight: 500;
+    display: inline-block; padding: 2px 9px; border-radius: 5px;
+    font-size: 11px; line-height: 18px; font-weight: 500;
   }
-  .pill-ok { background: #dcfce7; color: var(--green); }
-  .pill-fail { background: #fee2e2; color: var(--red); }
-  .pill-unknown { background: #e5e7eb; color: var(--muted); }
-  .kv { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; font-size: 13px; }
-  .kv .k { color: var(--muted); }
+  .pill-ok { background: var(--green-soft); color: var(--green); }
+  .pill-fail { background: var(--red-soft); color: var(--red); }
+  .pill-unknown { background: #f2f4f7; color: var(--text-2); }
+  .kv { display: grid; grid-template-columns: 80px 1fr; gap: 6px 10px; font-size: 12px; }
+  .kv .k { color: var(--text-2); }
   .kv .v { word-break: break-all; }
   .api-item {
-    border: 1px solid var(--border); border-radius: 8px; padding: 12px;
-    margin-bottom: 10px;
+    border: 1px solid var(--border); border-radius: 9px; padding: 11px 12px;
+    margin-bottom: 9px;
   }
   .api-item .head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
   .method {
-    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px;
+    font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 8px; border-radius: 5px;
     color: #fff;
   }
-  .m-get { background: #2563eb; } .m-post { background: #16a34a; }
-  .api-path { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--fg); word-break: break-all; }
-  .api-desc { font-size: 12px; color: var(--muted); }
+  .m-get { background: var(--primary); } .m-post { background: var(--green); }
+  .api-path { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--text); word-break: break-all; }
+  .api-desc { font-size: 12px; color: var(--text-2); }
   pre {
     background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px;
     font-size: 12px; overflow: auto; max-height: 320px; margin: 10px 0 0;
     white-space: pre-wrap; word-break: break-all;
   }
   .log { font-size: 12px; }
-  .log .time { color: var(--muted); }
+  .log .time { color: var(--text-3); }
   .log .ok { color: var(--green); } .log .err { color: var(--red); }
   input[type=text] {
-    width: 100%; padding: 8px 10px; border: 1px solid var(--border);
-    border-radius: 8px; font-size: 13px; font-family: ui-monospace, Consolas, monospace;
+    width: 100%; padding: 7px 10px; border: 1px solid var(--border-strong);
+    border-radius: 7px; font-size: 12px; font-family: ui-monospace, Consolas, monospace;
+    outline: none;
   }
-  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  input[type=text]:focus { border-color: var(--primary); }
+  .note { font-size: 11px; color: var(--text-3); margin-top: 8px; }
   .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: spin .6s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
-<h1>GSC 平台接口测试</h1>
-<div class="sub">建晖 GSC · 复用 Chrome 会话 · 接口探测与登录状态管理</div>
+<div class="topbar">
+  <div class="brand">木片预约 <span class="hl">· 接口测试</span></div>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <span class="user">广西贵港市鼎荣实业投资有限公司</span>
+    <span class="avatar">鼎</span>
+  </div>
+</div>
+
+<div class="wrap">
+  <h1>接口测试</h1>
+  <div class="sub">GSC 平台 · 会话状态与接口探测</div>
 
 <div class="grid">
   <!-- 左栏：会话状态 -->
@@ -87,7 +75,7 @@
       <h2>会话状态</h2>
       <div style="margin-bottom:14px;">
         <span id="sessionPill" class="status-pill pill-unknown">检测中…</span>
-        <span id="sessionId" style="font-size:12px;color:var(--muted);margin-left:8px;"></span>
+        <span id="sessionId" style="font-size:12px;color:var(--text-2);margin-left:8px;"></span>
         <span id="cacheTag" style="font-size:11px;color:var(--amber);margin-left:8px;display:none;">⚡缓存</span>
       </div>
       <div class="kv" id="userInfo">
@@ -154,6 +142,7 @@
       <pre id="result">点击「测试」查看接口返回…</pre>
     </div>
   </div>
+</div>
 </div>
 
 <script>

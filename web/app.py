@@ -2,6 +2,7 @@
 
 路由（业务逻辑见同目录的 *_service.py，这里只做分发）：
 - GET  /、/orders、/scheduler、/test      页面
+- GET  /common.css                      四页共用样式
 - GET  /photos/<订单号>/[license/]<文件名>  照片
 - GET  /api/orders                        预约单列表（分页 + 分组角标）
 - GET  /api/order/<id>                    预约单详情（含驾驶证照片）
@@ -64,6 +65,10 @@ class Handler(BaseHandler):
 
         if page := PAGES.get(path):
             self._send_html(os.path.join(_WEB_DIR, page))
+            return
+        # 四个页面共用的样式表（以出货跟踪页为基准）
+        if path == "/common.css":
+            self._send_file(os.path.join(_WEB_DIR, "common.css"), "text/css; charset=utf-8")
             return
         if serve_photo(self, config.IMAGE_DIR, path):
             return

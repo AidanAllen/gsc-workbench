@@ -3,98 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>木片预约 · 出货跟踪</title>
+<title>建晖 GSC 平台 · 木片预约</title>
+<link rel="stylesheet" href="/common.css">
+<script>if(window.self!==window.top){document.documentElement.classList.add('embedded');}</script>
 <style>
-  :root {
-    --bg: #f5f6f8;
-    --card: #ffffff;
-    --text: #1f2329;
-    --text-2: #646a73;
-    --border: #e5e6eb;
-    --primary: #3370ff;
-    --primary-hover: #245bdb;
-    --green: #34c724;
-    --amber: #ff8f1f;
-    --red: #f54a45;
-    --gray: #c9cdd4;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    font-size: 14px;
-    line-height: 1.5;
-  }
-
-  /* ===== 顶部通栏 ===== */
-  .topbar {
-    background: #fff;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 24px;
-    position: sticky;
-    top: 0;
-    z-index: 20;
-  }
-  .topbar .left { display: flex; align-items: center; gap: 14px; }
-  .topbar .brand { font-size: 17px; font-weight: 600; }
-  .topbar .brand .hl { color: var(--primary); }
-  .topbar .right { display: flex; align-items: center; gap: 12px; }
-  .topbar .user { font-size: 13px; color: var(--text-2); }
-  .topbar .avatar {
-    width: 32px; height: 32px; border-radius: 50%;
-    background: var(--primary); color: #fff;
-    display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600;
-  }
-
-  /* ===== 内容容器（响应式宽度） ===== */
-  .container {
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 20px 24px 60px;
-  }
-
-  /* ===== 头部标题 ===== */
-  .page-head {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    margin-bottom: 16px;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .page-head h1 { font-size: 20px; font-weight: 600; }
-  .page-head .crumbs { font-size: 12px; color: var(--text-2); margin-top: 4px; }
-
-  /* ===== 导出按钮 ===== */
-  .export-group { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-  .export-btn {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 9px 18px; font-size: 14px; font-weight: 500; font-family: inherit;
-    color: #fff; background: var(--primary); border: none; border-radius: 8px;
-    cursor: pointer; transition: all .15s; white-space: nowrap;
-    text-decoration: none; user-select: none;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
-  }
-  .export-btn:hover { filter: brightness(1.08); color: #fff; }
-  .export-btn:active { transform: translateY(1px); }
-  .export-btn:disabled { opacity: .6; cursor: not-allowed; filter: none; }
-  .export-btn.ghost {
-    color: var(--primary); background: #fff;
-    border: 1px solid var(--primary);
-    box-shadow: none;
-  }
-  .export-btn.ghost:hover { background: #eef4ff; color: var(--primary); filter: none; }
+  /* 公共样式见 /common.css，本页只保留木片预约专属样式 */
 
   /* ===== 搜索 + 筛选工具栏 ===== */
   .toolbar {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px 16px;
+    border-radius: var(--radius);
+    padding: 12px 14px;
     margin-bottom: 16px;
     display: flex;
     flex-wrap: wrap;
@@ -105,38 +25,43 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background: #f2f3f5;
-    border-radius: 8px;
+    background: #f7f8fa;
+    border: 1px solid transparent;
+    border-radius: 9px;
     padding: 4px 12px;
     flex: 1;
     min-width: 280px;
+    transition: border-color .15s, background .15s;
   }
+  .search-row:focus-within { background: #fff; border-color: var(--primary); }
+  .search-row > span { color: var(--text-3); font-size: 14px; }
   .search-row > input[type=text],
   .search-row > input:not([type]) {
-    border: none; background: transparent; flex: 1; font-size: 14px; outline: none; color: var(--text);
-    padding: 8px 0;
+    border: none; background: transparent; flex: 1; font-size: 13px; outline: none; color: var(--text);
+    padding: 7px 0; min-width: 0;
   }
-  .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+  .search-row > input::placeholder { color: var(--text-3); }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
   .filters .f {
     font-size: 13px; color: var(--text-2); white-space: nowrap;
-    padding: 6px 14px; background: #f2f3f5; border-radius: 18px; cursor: pointer;
+    padding: 5px 12px; background: #f7f8fa; border-radius: 7px; cursor: pointer;
     transition: all .15s; user-select: none;
   }
-  .filters .f:hover { background: #e8f0ff; color: var(--primary); }
-  .filters .f.active { color: #fff; background: var(--primary); }
-  .date-filter { display: flex; align-items: center; gap: 6px; flex-shrink: 0; position: relative; }
+  .filters .f:hover { background: var(--primary-soft); color: var(--primary); }
+  .filters .f.active { color: var(--primary); background: var(--primary-soft); font-weight: 500; }
+  .date-filter { display: flex; align-items: center; gap: 4px; flex-shrink: 0; position: relative; }
   .date-filter .date-icon {
-    font-size: 16px; line-height: 1; cursor: pointer;
-    border: none; background: transparent; padding: 6px 8px;
-    border-radius: 6px; transition: background .15s; color: var(--text-2);
+    font-size: 14px; line-height: 1; cursor: pointer;
+    border: none; background: transparent; padding: 6px;
+    border-radius: 7px; transition: background .15s; color: var(--text-2);
   }
-  .date-filter .date-icon:hover { background: #e8f0ff; }
-  .date-filter .date-icon.active { color: var(--primary); background: #e8f0ff; }
+  .date-filter .date-icon:hover { background: #f7f8fa; }
+  .date-filter .date-icon.active { color: var(--primary); background: var(--primary-soft); }
   .date-filter input[type=date] {
-    font-size: 13px; padding: 6px 8px; border: 1px solid var(--border);
-    border-radius: 6px; color: var(--text); background: #fff;
+    font-size: 12px; padding: 6px 8px; border: 1px solid var(--border);
+    border-radius: 7px; color: var(--text); background: #fff;
   }
-  .date-clear { font-size: 13px; color: var(--text-2); cursor: pointer; border: none; background: none; padding: 4px; }
+  .date-clear { font-size: 12px; color: var(--text-3); cursor: pointer; border: none; background: none; padding: 4px; }
   .date-clear:hover { color: var(--primary); }
 
   /* ===== 自定义日历弹窗 ===== */
@@ -148,8 +73,8 @@
     width: 280px;
     background: #fff;
     border: 1px solid var(--border);
-    border-radius: 12px;
-    box-shadow: 0 8px 24px rgba(31,35,41,.14);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
     padding: 14px;
     display: none;
   }
@@ -218,87 +143,95 @@
   /* ===== 标签页 ===== */
   .tabs {
     display: flex;
-    gap: 8px;
-    margin-bottom: 16px;
+    gap: 4px;
+    margin-bottom: 14px;
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 6px;
+    border-radius: 10px;
+    padding: 4px;
+    width: fit-content;
+    min-width: 320px;
   }
   .tab {
     flex: 1;
     text-align: center;
-    padding: 10px 0;
+    padding: 8px 18px;
     cursor: pointer;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--text-2);
-    border-radius: 8px;
+    border-radius: 7px;
     transition: all .15s;
     user-select: none;
   }
-  .tab.active { color: var(--text); font-weight: 600; background: #eef3ff; }
-  .tab .count { font-size: 12px; margin-left: 4px; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+  .tab .count { font-size: 12px; margin-left: 3px; color: var(--text-3); }
+  .tab.active .count { color: var(--primary); }
 
-  .summary { font-size: 13px; color: var(--text-2); margin: 0 0 12px 4px; }
+  .summary { font-size: 12px; color: var(--text-2); margin: 0 0 12px 2px; }
 
-  /* ===== 瀑布流列表 ===== */
+  /* ===== 卡片列表：按行从左到右排列 ===== */
   .waterfall {
-    column-count: 4;
-    column-gap: 16px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
   }
   .cell {
-    break-inside: avoid;
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 16px;
+    border-radius: var(--radius);
+    padding: 15px 16px 12px;
     cursor: pointer;
-    transition: box-shadow .15s, transform .15s;
+    transition: border-color .15s, box-shadow .15s, transform .15s;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    min-height: 168px;
   }
   .cell:hover {
-    box-shadow: 0 4px 16px rgba(31,35,41,.08);
-    border-color: #d0d6ff;
+    box-shadow: var(--shadow-md);
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
   }
-  .cell-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-  .cell-title { font-weight: 600; font-size: 14px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cell-tags { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
-  .cell-status {
+  .cell-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .cell-title-wrap { min-width: 0; flex: 1; }
+  .cell-title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell-sub { font-size: 12px; color: var(--text-3); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell-tags { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .cell-status, .cell-type {
     display: inline-block;
-    font-size: 12px; font-weight: 500; white-space: nowrap; flex-shrink: 0;
-    padding: 2px 10px; border-radius: 12px;
+    font-size: 11px; line-height: 18px; white-space: nowrap;
+    padding: 0 8px; border-radius: 5px;
   }
-  .cell-type {
-    display: inline-block;
-    font-size: 12px; font-weight: 500; white-space: nowrap;
-    padding: 2px 10px; border-radius: 12px;
-    color: #7c3aed; background: #f3e8ff;
-  }
-  .cell-type.type-松木片 { color: #1a8a12; background: #e8f7e6; }
-  .cell-type.type-杂木片 { color: #c76a00; background: #fff3e0; }
-  .st-1, .st-未取号 { color: #c76a00; background: #fff3e0; }
-  .st-2, .st-已取号 { color: var(--primary); background: #e8f0ff; }
-  .st-3, .st-已入场 { color: #1a8a12; background: #e8f7e6; }
-  .st-4, .st-已完成 { color: var(--text-2); background: #f0f1f3; }
-  .cell-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin-top: 6px; flex-wrap: wrap; }
+  .cell-type { color: var(--violet); background: var(--violet-soft); }
+  .cell-type.type-松木片 { color: var(--green); background: var(--green-soft); }
+  .cell-type.type-杂木片 { color: var(--amber); background: var(--amber-soft); }
+  .st-1, .st-未取号 { color: var(--amber); background: var(--amber-soft); }
+  .st-2, .st-已取号 { color: var(--primary); background: var(--primary-soft); }
+  .st-3, .st-已入场 { color: var(--green); background: var(--green-soft); }
+  .st-4, .st-已完成 { color: var(--text-2); background: #f2f4f7; }
+  .cell-meta { flex: 1; }
+  .cell-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text-2); margin-top: 5px; flex-wrap: wrap; }
+  .cell-row .meta-label { color: var(--text-3); min-width: 30px; flex-shrink: 0; }
   .cell-row .bill { color: var(--text); font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12px; }
   .cell-row .car { color: var(--text); font-weight: 500; }
-  .cell-time { font-size: 12px; color: #a0a6ad; }
+  .cell-time { font-size: 11px; color: var(--text-3); }
+  .pound-block { margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border); }
   .cell-row .pound-label {
-    font-size: 11px; color: var(--primary); background: #e8f0ff;
-    padding: 1px 8px; border-radius: 4px; margin-right: 6px;
+    font-size: 11px; color: var(--primary); background: var(--primary-soft);
+    padding: 0 6px; border-radius: 4px; margin-right: 2px;
   }
-  .cell-row.pound-weights { gap: 12px; }
-  .cell-row.pound-weights span {
-    font-size: 12px; color: var(--text-2);
-  }
-  .cell-row.pound-weights span b { color: var(--text); font-weight: 600; }
+  .cell-row.pound-weights { gap: 10px; margin-top: 7px; }
+  .cell-row.pound-weights span { font-size: 11px; color: var(--text-2); }
+  .cell-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .cell-arrow { font-size: 11px; color: var(--text-3); }
+  .cell:hover .cell-arrow { color: var(--primary); }
 
-  .empty, .loading { text-align: center; color: var(--text-2); padding: 60px 0; font-size: 14px; }
-  .load-more { text-align: center; padding: 8px 0 20px; color: var(--text-2); font-size: 13px; }
+  .load-more { text-align: center; padding: 10px 0 20px; color: var(--text-2); font-size: 12px; }
   .load-more .btn {
-    padding: 8px 24px; border: 1px solid var(--border); border-radius: 8px;
-    background: #fff; color: var(--text); cursor: pointer; font-size: 13px;
+    padding: 7px 20px; border: 1px solid var(--border-strong); border-radius: 8px;
+    background: var(--card); color: var(--text); cursor: pointer; font-size: 13px;
   }
   .load-more .btn:hover { border-color: var(--primary); color: var(--primary); }
 
@@ -306,53 +239,46 @@
   .detail { display: none; }
   .detail.show { display: block; }
   .list-view.hide { display: none; }
+  /* 子页面用自身标题栏，隐藏列表页通栏，避免双栏 */
+  .subpage .topbar { display: none; }
   .detail-head {
-    background: #fff; border-bottom: 1px solid var(--border);
-    padding: 12px 24px; display: flex; align-items: center; gap: 8px;
-    position: sticky; top: 0; z-index: 10;
+    background: var(--card); border-bottom: 1px solid var(--border);
+    height: 56px; padding: 0 24px; display: flex; align-items: center; gap: 10px;
+    position: sticky; top: 0; z-index: 20;
   }
-  .detail-head .back { font-size: 20px; cursor: pointer; color: var(--text); width: 24px; }
+  .detail-head .back {
+    width: 30px; height: 30px; border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; cursor: pointer; color: var(--text-2); line-height: 1;
+  }
+  .detail-head .back:hover { color: var(--primary); background: var(--primary-soft); }
   .detail-head h1 { font-size: 16px; font-weight: 600; flex: 1; text-align: center; }
   .detail-head .ship {
-    font-size: 12px; color: #fff; background: var(--primary); padding: 6px 14px; border-radius: 14px; cursor: pointer;
+    font-size: 12px; color: var(--primary); background: var(--primary-soft);
+    padding: 6px 14px; border-radius: 7px; cursor: pointer; white-space: nowrap;
   }
-  .form { padding: 0 24px; max-width: 720px; margin: 0 auto; }
-  .form-row {
-    display: flex; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--border);
-  }
-  .form-row .label { width: 110px; color: var(--text-2); font-size: 13px; flex-shrink: 0; }
-  .form-row .label.req::before { content: "*"; color: var(--red); margin-right: 2px; }
-  .form-row .value { flex: 1; text-align: right; color: var(--text); font-size: 14px; }
-  .form-row .value.muted { color: var(--text-2); }
-  .form-row .value.link { color: var(--primary); }
-  .form-row .arrow { color: #c0c4cc; margin-left: 6px; font-size: 14px; }
-  .form-section { margin-top: 10px; padding-top: 8px; border-top: 8px solid var(--bg); }
-  .form-section h3 { font-size: 13px; color: var(--text); font-weight: 600; padding: 12px 0 4px; }
-  .upload-box {
-    display: flex; align-items: center; gap: 10px; margin: 8px 0;
-    padding: 10px; border: 1px dashed #c0c4cc; border-radius: 8px; font-size: 12px; color: var(--text-2);
-  }
-  .upload-box .thumb { width: 44px; height: 44px; background: #f2f3f5; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #c0c4cc; }
-  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 8px 0 16px; }
-  .photo-grid img { width: 100%; height: 110px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid var(--border); }
+  .detail-head .ship:hover { background: #dfeaff; }
+  .form { padding: 18px 24px 50px; max-width: 760px; margin: 0 auto; }
+  .form > .form-section:first-child { margin-top: 0; }
 
-  /* ===== 响应式：手机端 ===== */
+  /* ===== 响应式 ===== */
   @media (max-width: 768px) {
-    .container { padding: 12px 12px 50px; }
-    .topbar { padding: 10px 16px; }
-    .topbar .user { display: none; }
-    .waterfall { column-count: 1; }
-    .toolbar { padding: 12px; }
-    .detail-head { padding: 10px 16px; }
-    .form { padding: 0 16px; }
+    .page-head { align-items: flex-start; }
+    .export-group { width: 100%; }
+    .export-btn { flex: 1; justify-content: center; }
+    .toolbar { padding: 10px 12px; }
+    .search-row { min-width: 100%; }
+    .tabs { width: 100%; min-width: 0; }
+    .waterfall { grid-template-columns: minmax(0, 1fr); }
+    .detail-head { padding: 0 16px; }
+    .form { padding: 14px 16px 40px; }
+    .form-section { padding: 8px 12px 2px; }
   }
-  /* 平板 2 列 */
   @media (min-width: 769px) and (max-width: 1024px) {
-    .waterfall { column-count: 2; }
+    .waterfall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  /* 中等屏 3 列 */
   @media (min-width: 1025px) and (max-width: 1400px) {
-    .waterfall { column-count: 3; }
+    .waterfall { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 </style>
 </head>
@@ -360,7 +286,7 @@
   <!-- 顶部通栏 -->
   <div class="topbar">
     <div class="left">
-      <span class="brand">木片预约 <span class="hl">· 出货跟踪</span></span>
+      <span class="brand">建晖 GSC 平台 <span class="hl">· 木片预约</span></span>
     </div>
     <div class="right">
       <span class="user">广西贵港市鼎荣实业投资有限公司</span>
@@ -373,7 +299,7 @@
     <div class="container">
       <div class="page-head">
         <div>
-          <h1>出货跟踪</h1>
+          <h1>木片预约</h1>
           <div class="crumbs">我的发货预约端</div>
         </div>
         <div class="export-group">
@@ -389,7 +315,7 @@
       <div class="toolbar">
         <div class="search-row">
           <span>🔍</span>
-          <input id="search" placeholder="搜索单号、车牌、司机" oninput="debouncedLoad()">
+          <input id="search" placeholder="搜索单号、流水号、车牌、司机" oninput="debouncedLoad()">
           <div class="date-filter">
             <button class="date-icon" id="dateIcon" onclick="toggleDatePicker(event)" title="按入场日期筛选">📅</button>
             <input type="date" id="enterDate" onchange="load(true)" style="display:none;">
@@ -465,6 +391,7 @@ let hasMore = false;
 let loading = false;
 let currentOrderId = null;
 let timer = null;
+let pendingReset = null;   // 上次请求未回来时记下待执行的刷新，避免快速输入把搜索丢掉
 
 const STATUS_MAP = { '1': '未取号', '2': '已取号', '3': '已入场', '4': '已完成' };
 
@@ -622,7 +549,11 @@ function debouncedLoad() {
 }
 
 async function load(reset = false) {
-  if (loading) return;
+  if (loading) {
+    // 上一轮请求还没回来：记下待执行，完成后按输入框里的最新内容重查，不能丢掉这次搜索
+    pendingReset = pendingReset === null ? reset : (pendingReset || reset);
+    return;
+  }
   if (reset) {
     currentPage = 1;
     document.getElementById('list').innerHTML = '<div class="loading">加载中…</div>';
@@ -662,6 +593,11 @@ async function load(reset = false) {
     }
   } finally {
     loading = false;
+    if (pendingReset !== null) {
+      const wantReset = pendingReset;
+      pendingReset = null;
+      load(wantReset);
+    }
   }
 }
 
@@ -755,24 +691,21 @@ function cardHtml(r) {
     poundHtml = `<div class="cell-row">${datePart}</div>` +
       (wParts.length ? `<div class="cell-row pound-weights">${wParts.map(p => `<span>${p}</span>`).join('')}</div>` : '');
   }
+  const poundBlock = poundHtml ? `<div class="pound-block">${poundHtml}</div>` : '';
   return `<div class="cell" onclick="openDetail('${escapeHtml(r.id)}')">
     <div class="cell-top">
-      <span class="cell-title">${escapeHtml(raw.BILLTYPE_NAME || '木片预约')}-${escapeHtml(shortOrgName)}</span>
-      <span class="cell-tags"><span class="cell-type type-${escapeHtml(productShort)}">${escapeHtml(productShort)}</span><span class="cell-status ${statusClassOf(r)}">${escapeHtml(status)}</span></span>
+      <div class="cell-title-wrap">
+        <div class="cell-title">${escapeHtml(raw.BILLTYPE_NAME || '木片预约')}-${escapeHtml(shortOrgName)}</div>
+        <div class="cell-sub">${escapeHtml(plan || '未安排到场时间')}</div>
+      </div>
+      <div class="cell-tags"><span class="cell-type type-${escapeHtml(productShort)}">${escapeHtml(productShort)}</span><span class="cell-status ${statusClassOf(r)}">${escapeHtml(status)}</span></div>
     </div>
-    <div class="cell-row">
-      <span>单号</span><span class="bill">${escapeHtml(r.bill_code || raw.BILLCODE || '—')}</span>
+    <div class="cell-meta">
+      <div class="cell-row"><span class="meta-label">单号</span><span class="bill">${escapeHtml(r.bill_code || raw.BILLCODE || '—')}</span></div>
+      <div class="cell-row"><span class="meta-label">车牌</span><span class="car">${escapeHtml(car || '—')}</span></div>
+      ${poundBlock}
     </div>
-    <div class="cell-row">
-      <span>车牌</span><span class="car">${escapeHtml(car || '—')}</span>
-    </div>
-    <div class="cell-row">
-      <span>${escapeHtml(plan || '—')}</span>
-    </div>
-    ${poundHtml}
-    <div class="cell-row">
-      <span class="cell-time">${escapeHtml(t)}</span>
-    </div>
+    <div class="cell-foot"><span class="cell-time">${escapeHtml(t)}</span><span class="cell-arrow">查看详情 ›</span></div>
   </div>`;
 }
 
@@ -786,6 +719,7 @@ async function openDetail(id) {
     document.getElementById('listView').classList.add('hide');
     document.getElementById('detailView').classList.add('show');
     document.getElementById('trackView').classList.remove('show');
+    document.body.classList.add('subpage');
     document.getElementById('detailForm').innerHTML = buildForm(raw, row, row.photos || []);
   } catch (e) {
     alert('加载详情失败：' + e);
@@ -795,6 +729,7 @@ async function openDetail(id) {
 function closeDetail() {
   document.getElementById('detailView').classList.remove('show');
   document.getElementById('listView').classList.remove('hide');
+  document.body.classList.remove('subpage');
 }
 
 async function openTrack() {
@@ -804,6 +739,7 @@ async function openTrack() {
     const d = await r.json();
     document.getElementById('detailView').classList.remove('show');
     document.getElementById('trackView').classList.add('show');
+    document.body.classList.add('subpage');
     document.getElementById('trackForm').innerHTML = buildTrack(d);
   } catch (e) {
     alert('加载供货跟踪失败：' + e);
@@ -813,6 +749,7 @@ async function openTrack() {
 function closeTrack() {
   document.getElementById('trackView').classList.remove('show');
   document.getElementById('detailView').classList.add('show');
+  document.body.classList.add('subpage');
 }
 
 function buildTrack(d) {
@@ -857,14 +794,17 @@ function buildForm(raw, row, photos = []) {
   const driver = raw.DRIVER || '—';
   const phone = raw.DRIVERPHONE || '—';
   return `
-    ${field('单据编号', raw.BILLCODE || '—', {muted: true})}
-    ${field('往来单位', raw.VENDOR_NAME || '—', {muted: true})}
-    ${field('厂名', raw.ORGANIZATION_NAME || '—', {req: true, link: true})}
-    ${field('预约日期', raw.BILLDATE ? raw.BILLDATE.slice(0,10) : '—', {req: true, arrow: true})}
-    ${field('预约类型', raw.BILLTYPE_NAME || '—', {req: true, arrow: true})}
-    ${field('预约产品', product, {req: true, arrow: true})}
-    ${field('是否含票', '是', {})}
-    ${field('车辆牌照', raw.CARNUM || '—', {req: true})}
+    <div class="form-section">
+      <h3>预约信息</h3>
+      ${field('单据编号', raw.BILLCODE || '—', {muted: true})}
+      ${field('往来单位', raw.VENDOR_NAME || '—', {muted: true})}
+      ${field('厂名', raw.ORGANIZATION_NAME || '—', {req: true, link: true})}
+      ${field('预约日期', raw.BILLDATE ? raw.BILLDATE.slice(0,10) : '—', {req: true, arrow: true})}
+      ${field('预约类型', raw.BILLTYPE_NAME || '—', {req: true, arrow: true})}
+      ${field('预约产品', product, {req: true, arrow: true})}
+      ${field('是否含票', '是', {})}
+      ${field('车辆牌照', raw.CARNUM || '—', {req: true})}
+    </div>
     <div class="form-section">
       <h3>司机信息</h3>
       ${field('司机姓名', driver)}
