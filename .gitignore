@@ -1,0 +1,38 @@
+# 环境与凭据（账号密码、用户 ID）
+.env
+.env.*
+!.env.example
+
+# Python 缓存与虚拟环境
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 数据（数据库与照片体积大，按需提交）
+gsc_orders.db
+gsc_orders.db-*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+images/
+
+# 日志
+logs/
+*.log
+
+# 导出文件、附件、备份、临时素材
+*.xlsx
+*.xls
+*.zip
+*.7z
+*.tar
+*.gz
+.sheet-materials/
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

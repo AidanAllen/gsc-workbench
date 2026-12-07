@@ -1,0 +1,197 @@
+# GSC 平台数据抓取与展示
+
+从建晖纸业 GSC 平台抓取「预约单」数据，纯 HTTP 接口实现（零浏览器），包含数据爬取、网页展示、定时刷新三大模块。
+
+## 项目结构
+
+```
+gsc-login/
+├── .env                      # 浪潮账号密码（不提交）
+├── requirements.txt          # 依赖
+├── gsc_orders.db             # SQLite 数据库
+├── images/                   # 照片（每订单一文件夹）
+│   └── <订单号>/             #   质检照片 + 过磅照片
+│
+├── gsc_login/                # 核心库
+│   ├── config.py             #   平台配置（BASE_DIR/DB_PATH/IMAGE_DIR 等）
+│   ├── common.py             #   公共常量 + 凭据加载 + 列表翻页请求 + 数据库查询
+│   ├── crypto_protocol.py    #   加密协议（AES-128-CBC + RSA）
+│   ├── http_sso.py           #   浪潮 InspurId CAS 单点登录
+│   ├── track.py              #   磅单字段 + 照片抓取核心（爬取/定时共用）
+│   ├── deduct.py             #   质检扣点「值」的统一映射（抓取/网站/导出共用）
+│   ├── scheduler.py          #   轻量 cron 表达式解析与调度（零依赖）
+│   ├── export_excel.py       #   Excel 导出（按筛选生成木片对账单/结算单）
+│   └── http_utils.py         #   Web 服务公共基类（JSON/HTML/静态文件响应）
+│
+├── crawler/                  # 【数据爬取】
+│   ├── fetch_orders.py       #   抓预约单列表（进行中 + 已完成）
+│   └── fetch_track.py        #   抓磅单字段 + 质检/过磅照片（增量）
+│
+└── web/                      # 【网页展示 + 测试 + 定时控制】
+    ├── app.py                #   唯一 HTTP 入口（8788 端口），只负责路由
+    ├── orders_service.py     #   预约单列表 / 供货跟踪数据组装
+    ├── scheduler_service.py  #   定时任务执行逻辑
+    ├── session_service.py    #   登录会话检测与重登
+    ├── index.html            #   统一工作台（左侧导航 + iframe 切换）
+    ├── orders_page.html      #   仿制页面（列表 + 详情 + 供货跟踪）
+    ├── scheduler_page.html   #   定时任务控制面板
+    └── test_page.html        #   登录状态测试页
+```
+
+> 分层约定：`app.py` 只解析请求、调用 service、返回响应，不写业务逻辑；
+> 三个 `*_service.py` 是纯逻辑模块，不依赖 HTTP 对象，可直接 import 做测试。
+
+## 快速开始
+
+```bash
+pip install -r requirements.txt
+```
+
+### 1. 数据爬取
+
+```bash
+# 抓预约单列表（进行中 + 已完成）
+python crawler/fetch_orders.py
+
+# 抓磅单字段 + 质检/过磅照片（增量：先同步线上「已完成」列表，
+# 再对比 track_pound 只抓新增的已完成磅单，排除已抓过的）
+python crawler/fetch_track.py
+
+# 抓「进行中」订单的磅单
+python crawler/fetch_track.py --group 进行中
+
+# 只补照片（字段已入库的订单）
+python crawler/fetch_track.py --only-images
+
+# 只抓字段不抓照片
+python crawler/fetch_track.py --no-images
+
+# 不同步线上列表，直接用本地 orders 增量抓
+python crawler/fetch_track.py --no-sync
+
+# 只抓前 N 笔（调试）
+python crawler/fetch_track.py --limit 5
+```
+
+### 2. 定时任务
+
+定时任务在统一工作台的「定时任务」面板里管理（`/scheduler`），不需要单独的命令行进程：
+
+```bash
+python web/app.py                 # 启动后浏览器打开 http://127.0.0.1:8788/scheduler
+```
+
+默认任务：`orders`（同步预约单列表）与 `completed`（增量抓已完成订单的磅单 + 照片），
+默认 cron `0 8-23 * * *`，可在面板里修改。
+
+> 说明：定时刷新会比对进行中订单的 `PREORDERSTATUS`，对「新增」和「状态变更」的订单，除了覆盖列表字段，还会**同步抓取磅单字段 + 照片**。未过磅（未取号/已取号）的订单因尚无质检 ID 会跳过，等状态推进到「已入场」后下一轮自动补抓。
+>
+> cron 支持 `*`、数字、范围 `a-b`、步进 `*/n`、列表 `a,b`。默认 `0 8-23 * * *` 表示每天 8:00、9:00 … 23:00 整点各执行一次（共 16 次）。
+>
+> **重启不丢任务**：每个任务的 `cron` 表达式和「运行/停止」开关会写入数据库 `task_state` 表。`web/app.py` 启动时自动恢复——重启前在运行的任务会自动重新拉起（日志里会出现「已按上次运行状态自动恢复」），重启前已手动停止的任务保持停止。若确实需要「干净启动」，加 `--no-restore-tasks`：
+>
+> ```bash
+> python web/app.py --no-restore-tasks
+> ```
+
+### 3. 网页展示（只读）
+
+```bash
+python web/app.py                 # 默认 127.0.0.1:8788
+```
+
+浏览器打开 `http://127.0.0.1:8788/` 即可访问统一工作台（左侧导航切换三个面板），只读，无新增/删除/编辑。
+也可双击 `start.bat` 启动（日志写入 `logs/web.log`）。
+
+### 3.1 导出 Excel（按筛选）
+
+页面右上角有两个导出按钮，都会把**当前筛选条件**下的全部数据导出（导出范围 = 当前 tab + 状态 chip + 品类 + 搜索关键词 + 入场日期，一次导全量，不受分页影响）。
+
+**①「⬇ 导出 Excel」= 木片对账单**（复刻 工作簿1.xlsx）
+- 标题合并、21 列表头（序号 + 交易时间…备注）、明细、合计、送货/收货签名区，宋体 + 细边框
+- 合计行只对「司磅重量 / 结算重量 / 销售含税总价」三列求和
+- 未过磅订单也占一行，重量类留空
+
+**②「⬇ 导出对账单」= 木片结算单**（复刻 木片结算单（2026.11.30）.xlsx）
+- 标题「木片结算单（结算期）」、甲乙双方信息、合同编号、结算日期、21 列表头、明细、本期合计、需方/供方盖章 + 经办人 + 部门审核 + 日期
+- 列：序号/交易时间/车牌号/品名/司磅重量/总扣点/水分/结算重量/含税单价/含税总价/非合约木片/过大片/木屑/树皮/木节/腐材/杂物/单号/已支付进度款/还应支付/备注
+- 合计行对「司磅重量 / 结算重量 / 含税总价 / 已支付进度款 / 还应支付」五列求和
+- 「已支付进度款」「还应支付」留空（现场手填）；甲乙双方、合同编号按模板写死
+
+接口：`GET /api/export?...&format=settlement`（`format` 缺省或 `duizhang` 为对账单，`settlement` 为结算单）
+
+### 3.2 质检扣点口径（重要）
+
+字段来源已通过**登录 GSC 抓取表单设计元数据**核实（接口
+`/api/fastdweb/runtime/v1.0/MobileForm/getAll?styleId=6db5f9d8-7693-4efa-a79b-b2cf2da08e8b`），
+以下为官方 label 定义，非推测：
+
+| 类型 | 字段 | 官方名称 |
+|------|------|------|
+| 扣点**率**（仅质检参考，不进结算） | LARGEAREA / BARK / INEPTMATERIAL / BAMBOOCHIPS / BAMBOOJOINT / SHAVINGS | 过大片/树皮/腐材/杂木片/竹节/竹屑 |
+| 扣点**值**（结算口径，真正扣重） | UDEC11 / UDEC12 / UDEC14 / UDEC16 / UDEC17 / UDEC18 / UDEC19 / UDEC20 / UDEC21 | 过大片/木屑碎末/树皮树枝/木节/腐材/杂物/杂物个数/非合约木片/超大片 |
+| 「量」字段（非扣点） | UDEC1 / UDEC2 | 杂物个数/非针叶木木片量 |
+
+**注意**：`UDEC1`/`UDEC2` 是「量」不是扣点。早期误把它们当过大片/非合约扣点，
+因 11 月基准中这几列恒为 0 才未暴露；源码核查后已修正。
+
+- 对账单/结算单的 7 个扣点列、网站详情页「质检扣点」区域，统一取扣点「值」。
+- 统一映射在 `gsc_login/deduct.py` 的 `quality_deduct_values()`，抓取/网站/导出共用。
+- 采用**多候选兼容**：新字段优先（UDEC11/20），旧值回退（如非合约木片 11 月在 deduct6），
+  绝不使用存「率」的 deduct2/3/5 列。
+- 验证：11 月基准 56 笔 392/392 全部吻合；12 月新数据 UDEC11/UDEC20 正确取到。
+- 计算公式（56/56 验证）：**结算重量 = 司磅重量 × (1 − 总扣点/100)**，司磅重量 = NETWEIGHT（净重）。
+
+### 4. 登录状态测试
+
+统一工作台已内置，无需单独启动：浏览器打开 `http://127.0.0.1:8788/test`，可测试：
+- 会话状态（已登录/已失效）+ 用户信息（账号/名称/组织/租户/手机）
+- 「刷新登录状态」：检测会话，失效则自动走浪潮 SSO 重登
+- 「强制重登」：无论是否有效都重走一遍 SSO 登录
+- 接口探测：websession / userinfos / authenstrategies 等
+
+## 关键接口（已逆向）
+
+### 照片列表（质检照片 + 过磅照片，一个接口）
+
+```
+POST /api/BP/EIS/v1.0/task/getFiles
+body: {"billID": "<质检ID>", "tag": ""}
+```
+
+- `billID` = 质检 ID，通过 `registerdata/runtime/query`（configid=`zmpykt_getInspectionIdByOrder`）用订单 ID 查得
+- 返回 `data[]`，关键字段：`ID`（下载 GUID）、`FileName`、`CreateTime`
+
+### 照片下载
+
+```
+GET /api/BP/EIS/v1.0/imagedownload/getimagefile?GUID=<ID字段值>
+```
+
+用 `ID` 字段下载（**不要用 `FilePath`，会 500**）。
+
+### 磅单字段（加密）
+
+```
+POST /api/fastdweb/runtime/v1.0/MgrList/getListPage
+sqlId: 6db5f9d8-7693-4efa-a79b-b2cf2da08e8b（YKT_BAMBOO_INSPECTION）
+筛选: YKT_BAMBOO_INSPECTION.ID = 质检ID
+```
+
+## 配置
+
+见 `.env`（**仅存本地，已在 .gitignore 中排除，切勿提交或外发**），示例：
+
+```
+INSPUR_USERNAME=<浪潮账号手机号>
+INSPUR_PASSWORD=<浪潮账号密码>
+GSC_CREATOR_ID=<GSC 当前用户 ID，用作请求体 userId / userToken>
+```
+
+状态码映射：`PREORDERSTATUS` 1=未取号 2=已取号 3=已入场 4=已完成（进行中=[1,2,3,7]，已完成=[4,5,6]）。
+
+## 说明
+
+- 全程只读，不新增/删除/编辑 GSC 数据。
+- 依赖 `requests`（抓取）+ `openpyxl`（导出 Excel），无需浏览器/CDP。
+- 数据库 `gsc_orders.db`：`orders`（预约单）、`track_pound`（磅单 + photo_count）。

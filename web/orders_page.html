@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>木片预约 · 出货跟踪</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2329;
+    --text-2: #646a73;
+    --border: #e5e6eb;
+    --primary: #3370ff;
+    --primary-hover: #245bdb;
+    --green: #34c724;
+    --amber: #ff8f1f;
+    --red: #f54a45;
+    --gray: #c9cdd4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* ===== 顶部通栏 ===== */
+  .topbar {
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .topbar .left { display: flex; align-items: center; gap: 14px; }
+  .topbar .brand { font-size: 17px; font-weight: 600; }
+  .topbar .brand .hl { color: var(--primary); }
+  .topbar .right { display: flex; align-items: center; gap: 12px; }
+  .topbar .user { font-size: 13px; color: var(--text-2); }
+  .topbar .avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--primary); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600;
+  }
+
+  /* ===== 内容容器（响应式宽度） ===== */
+  .container {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 20px 24px 60px;
+  }
+
+  /* ===== 头部标题 ===== */
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .page-head h1 { font-size: 20px; font-weight: 600; }
+  .page-head .crumbs { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+
+  /* ===== 导出按钮 ===== */
+  .export-group { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .export-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 9px 18px; font-size: 14px; font-weight: 500; font-family: inherit;
+    color: #fff; background: var(--primary); border: none; border-radius: 8px;
+    cursor: pointer; transition: all .15s; white-space: nowrap;
+    text-decoration: none; user-select: none;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+  }
+  .export-btn:hover { filter: brightness(1.08); color: #fff; }
+  .export-btn:active { transform: translateY(1px); }
+  .export-btn:disabled { opacity: .6; cursor: not-allowed; filter: none; }
+  .export-btn.ghost {
+    color: var(--primary); background: #fff;
+    border: 1px solid var(--primary);
+    box-shadow: none;
+  }
+  .export-btn.ghost:hover { background: #eef4ff; color: var(--primary); filter: none; }
+
+  /* ===== 搜索 + 筛选工具栏 ===== */
+  .toolbar {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+  .search-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #f2f3f5;
+    border-radius: 8px;
+    padding: 4px 12px;
+    flex: 1;
+    min-width: 280px;
+  }
+  .search-row > input[type=text],
+  .search-row > input:not([type]) {
+    border: none; background: transparent; flex: 1; font-size: 14px; outline: none; color: var(--text);
+    padding: 8px 0;
+  }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+  .filters .f {
+    font-size: 13px; color: var(--text-2); white-space: nowrap;
+    padding: 6px 14px; background: #f2f3f5; border-radius: 18px; cursor: pointer;
+    transition: all .15s; user-select: none;
+  }
+  .filters .f:hover { background: #e8f0ff; color: var(--primary); }
+  .filters .f.active { color: #fff; background: var(--primary); }
+  .date-filter { display: flex; align-items: center; gap: 6px; flex-shrink: 0; position: relative; }
+  .date-filter .date-icon {
+    font-size: 16px; line-height: 1; cursor: pointer;
+    border: none; background: transparent; padding: 6px 8px;
+    border-radius: 6px; transition: background .15s; color: var(--text-2);
+  }
+  .date-filter .date-icon:hover { background: #e8f0ff; }
+  .date-filter .date-icon.active { color: var(--primary); background: #e8f0ff; }
+  .date-filter input[type=date] {
+    font-size: 13px; padding: 6px 8px; border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text); background: #fff;
+  }
+  .date-clear { font-size: 13px; color: var(--text-2); cursor: pointer; border: none; background: none; padding: 4px; }
+  .date-clear:hover { color: var(--primary); }
+
+  /* ===== 自定义日历弹窗 ===== */
+  .date-popup {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 100;
+    width: 280px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(31,35,41,.14);
+    padding: 14px;
+    display: none;
+  }
+  .date-popup.show { display: block; animation: fadeIn .18s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+  .date-popup .dp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .date-popup .dp-title { font-size: 14px; font-weight: 600; color: var(--text); }
+  .date-popup .dp-nav {
+    width: 28px; height: 28px; border: none; background: transparent;
+    border-radius: 6px; cursor: pointer; font-size: 15px; color: var(--text-2);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .date-popup .dp-nav:hover { background: #f2f3f5; color: var(--text); }
+  .date-popup .dp-week {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-2);
+    margin-bottom: 4px;
+  }
+  .date-popup .dp-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    grid-auto-rows: 30px;
+    gap: 1px;
+  }
+  .date-popup .dp-day {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    color: var(--text);
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    transition: background .12s;
+  }
+  .date-popup .dp-day:hover { background: #f2f3f5; }
+  .date-popup .dp-day.empty { cursor: default; }
+  .date-popup .dp-day.empty:hover { background: transparent; }
+  .date-popup .dp-day.today { color: var(--primary); font-weight: 600; }
+  .date-popup .dp-day.selected { background: var(--primary); color: #fff; font-weight: 600; }
+  .date-popup .dp-day.selected:hover { background: var(--primary-hover); }
+  .date-popup .dp-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .date-popup .dp-selected { font-size: 12px; color: var(--text-2); }
+  .date-popup .dp-selected b { color: var(--primary); }
+  .date-popup .dp-clear {
+    font-size: 12px; color: var(--primary); cursor: pointer;
+    border: none; background: none; padding: 4px 6px;
+  }
+  .date-popup .dp-clear:hover { opacity: .8; }
+
+  /* ===== 标签页 ===== */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 6px;
+  }
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 10px 0;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--text-2);
+    border-radius: 8px;
+    transition: all .15s;
+    user-select: none;
+  }
+  .tab.active { color: var(--text); font-weight: 600; background: #eef3ff; }
+  .tab .count { font-size: 12px; margin-left: 4px; }
+
+  .summary { font-size: 13px; color: var(--text-2); margin: 0 0 12px 4px; }
+
+  /* ===== 瀑布流列表 ===== */
+  .waterfall {
+    column-count: 4;
+    column-gap: 16px;
+  }
+  .cell {
+    break-inside: avoid;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+    cursor: pointer;
+    transition: box-shadow .15s, transform .15s;
+  }
+  .cell:hover {
+    box-shadow: 0 4px 16px rgba(31,35,41,.08);
+    border-color: #d0d6ff;
+  }
+  .cell-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .cell-title { font-weight: 600; font-size: 14px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell-tags { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
+  .cell-status {
+    display: inline-block;
+    font-size: 12px; font-weight: 500; white-space: nowrap; flex-shrink: 0;
+    padding: 2px 10px; border-radius: 12px;
+  }
+  .cell-type {
+    display: inline-block;
+    font-size: 12px; font-weight: 500; white-space: nowrap;
+    padding: 2px 10px; border-radius: 12px;
+    color: #7c3aed; background: #f3e8ff;
+  }
+  .cell-type.type-松木片 { color: #1a8a12; background: #e8f7e6; }
+  .cell-type.type-杂木片 { color: #c76a00; background: #fff3e0; }
+  .st-1, .st-未取号 { color: #c76a00; background: #fff3e0; }
+  .st-2, .st-已取号 { color: var(--primary); background: #e8f0ff; }
+  .st-3, .st-已入场 { color: #1a8a12; background: #e8f7e6; }
+  .st-4, .st-已完成 { color: var(--text-2); background: #f0f1f3; }
+  .cell-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin-top: 6px; flex-wrap: wrap; }
+  .cell-row .bill { color: var(--text); font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12px; }
+  .cell-row .car { color: var(--text); font-weight: 500; }
+  .cell-time { font-size: 12px; color: #a0a6ad; }
+  .cell-row .pound-label {
+    font-size: 11px; color: var(--primary); background: #e8f0ff;
+    padding: 1px 8px; border-radius: 4px; margin-right: 6px;
+  }
+  .cell-row.pound-weights { gap: 12px; }
+  .cell-row.pound-weights span {
+    font-size: 12px; color: var(--text-2);
+  }
+  .cell-row.pound-weights span b { color: var(--text); font-weight: 600; }
+
+  .empty, .loading { text-align: center; color: var(--text-2); padding: 60px 0; font-size: 14px; }
+  .load-more { text-align: center; padding: 8px 0 20px; color: var(--text-2); font-size: 13px; }
+  .load-more .btn {
+    padding: 8px 24px; border: 1px solid var(--border); border-radius: 8px;
+    background: #fff; color: var(--text); cursor: pointer; font-size: 13px;
+  }
+  .load-more .btn:hover { border-color: var(--primary); color: var(--primary); }
+
+  /* ===== 详情子页面 ===== */
+  .detail { display: none; }
+  .detail.show { display: block; }
+  .list-view.hide { display: none; }
+  .detail-head {
+    background: #fff; border-bottom: 1px solid var(--border);
+    padding: 12px 24px; display: flex; align-items: center; gap: 8px;
+    position: sticky; top: 0; z-index: 10;
+  }
+  .detail-head .back { font-size: 20px; cursor: pointer; color: var(--text); width: 24px; }
+  .detail-head h1 { font-size: 16px; font-weight: 600; flex: 1; text-align: center; }
+  .detail-head .ship {
+    font-size: 12px; color: #fff; background: var(--primary); padding: 6px 14px; border-radius: 14px; cursor: pointer;
+  }
+  .form { padding: 0 24px; max-width: 720px; margin: 0 auto; }
+  .form-row {
+    display: flex; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--border);
+  }
+  .form-row .label { width: 110px; color: var(--text-2); font-size: 13px; flex-shrink: 0; }
+  .form-row .label.req::before { content: "*"; color: var(--red); margin-right: 2px; }
+  .form-row .value { flex: 1; text-align: right; color: var(--text); font-size: 14px; }
+  .form-row .value.muted { color: var(--text-2); }
+  .form-row .value.link { color: var(--primary); }
+  .form-row .arrow { color: #c0c4cc; margin-left: 6px; font-size: 14px; }
+  .form-section { margin-top: 10px; padding-top: 8px; border-top: 8px solid var(--bg); }
+  .form-section h3 { font-size: 13px; color: var(--text); font-weight: 600; padding: 12px 0 4px; }
+  .upload-box {
+    display: flex; align-items: center; gap: 10px; margin: 8px 0;
+    padding: 10px; border: 1px dashed #c0c4cc; border-radius: 8px; font-size: 12px; color: var(--text-2);
+  }
+  .upload-box .thumb { width: 44px; height: 44px; background: #f2f3f5; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #c0c4cc; }
+  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 8px 0 16px; }
+  .photo-grid img { width: 100%; height: 110px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid var(--border); }
+
+  /* ===== 响应式：手机端 ===== */
+  @media (max-width: 768px) {
+    .container { padding: 12px 12px 50px; }
+    .topbar { padding: 10px 16px; }
+    .topbar .user { display: none; }
+    .waterfall { column-count: 1; }
+    .toolbar { padding: 12px; }
+    .detail-head { padding: 10px 16px; }
+    .form { padding: 0 16px; }
+  }
+  /* 平板 2 列 */
+  @media (min-width: 769px) and (max-width: 1024px) {
+    .waterfall { column-count: 2; }
+  }
+  /* 中等屏 3 列 */
+  @media (min-width: 1025px) and (max-width: 1400px) {
+    .waterfall { column-count: 3; }
+  }
+</style>
+</head>
+<body>
+  <!-- 顶部通栏 -->
+  <div class="topbar">
+    <div class="left">
+      <span class="brand">木片预约 <span class="hl">· 出货跟踪</span></span>
+    </div>
+    <div class="right">
+      <span class="user">广西贵港市鼎荣实业投资有限公司</span>
+      <span class="avatar">鼎</span>
+    </div>
+  </div>
+
+  <!-- 列表视图 -->
+  <div class="list-view" id="listView">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <h1>出货跟踪</h1>
+          <div class="crumbs">我的发货预约端</div>
+        </div>
+        <div class="export-group">
+          <a class="export-btn" id="exportBtn" href="/api/export"
+             onclick="this.href=buildExportUrl();this.textContent='导出中…';
+                      setTimeout(function(el){el.textContent='⬇ 导出 Excel'},3000,this);">⬇ 导出 Excel</a>
+          <a class="export-btn ghost" id="settleBtn" href="/api/export"
+             onclick="this.href=buildExportUrl('settlement');this.textContent='导出中…';
+                      setTimeout(function(el){el.textContent='⬇ 导出对账单'},3000,this);">⬇ 导出对账单</a>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-row">
+          <span>🔍</span>
+          <input id="search" placeholder="搜索单号、车牌、司机" oninput="debouncedLoad()">
+          <div class="date-filter">
+            <button class="date-icon" id="dateIcon" onclick="toggleDatePicker(event)" title="按入场日期筛选">📅</button>
+            <input type="date" id="enterDate" onchange="load(true)" style="display:none;">
+            <button class="date-clear" id="clearDate" onclick="clearEnterDate()" style="display:none;">✕</button>
+            <!-- 自定义日历弹窗 -->
+            <div class="date-popup" id="datePopup">
+              <div class="dp-head">
+                <button class="dp-nav" onclick="calPrevMonth()">‹</button>
+                <span class="dp-title" id="dpTitle"></span>
+                <button class="dp-nav" onclick="calNextMonth()">›</button>
+              </div>
+              <div class="dp-week">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="dp-days" id="dpDays"></div>
+              <div class="dp-foot">
+                <span class="dp-selected" id="dpSelected">未选择</span>
+                <button class="dp-clear" onclick="clearEnterDate()">清除</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="filters" id="statusFilters">
+          <!-- 状态 chips 由 JS 根据当前 tab 动态渲染 -->
+        </div>
+        <div class="filters" id="productFilters">
+          <span class="f" data-product="" onclick="filterProduct('')">全部</span>
+          <span class="f" data-product="松木精片" onclick="filterProduct('松木精片')">松木片</span>
+          <span class="f" data-product="杂木精片" onclick="filterProduct('杂木精片')">杂木片</span>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab active" data-group="进行中" onclick="switchTab('进行中')">进行中<span class="count" id="cnt-进行中"></span></div>
+        <div class="tab" data-group="已完成" onclick="switchTab('已完成')">已完成<span class="count" id="cnt-已完成"></span></div>
+      </div>
+
+      <div class="summary" id="summary"></div>
+      <div class="waterfall" id="list"><div class="loading">加载中…</div></div>
+      <div class="load-more" id="loadMore" style="display:none;">
+        <button class="btn" onclick="loadMore()">加载更多</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 详情子页面 -->
+  <div class="detail" id="detailView">
+    <div class="detail-head">
+      <span class="back" onclick="closeDetail()">‹</span>
+      <h1>预约单详情</h1>
+      <span class="ship" onclick="openTrack()">供货跟踪</span>
+    </div>
+    <div class="form" id="detailForm"></div>
+  </div>
+
+  <!-- 供货跟踪子页面（电子磅单） -->
+  <div class="detail" id="trackView">
+    <div class="detail-head">
+      <span class="back" onclick="closeTrack()">‹</span>
+      <h1>电子磅单</h1>
+    </div>
+    <div class="form" id="trackForm"></div>
+  </div>
+
+<script>
+const API = ''; // 相对路径，跟随统一端口
+const PAGE_SIZE = 20;
+let currentGroup = '进行中';
+let currentStatus = '';
+let currentProduct = '';
+let currentPage = 1;
+let hasMore = false;
+let loading = false;
+let currentOrderId = null;
+let timer = null;
+
+const STATUS_MAP = { '1': '未取号', '2': '已取号', '3': '已入场', '4': '已完成' };
+
+// 每个 tab 对应的状态筛选选项（进行中不含已完成，已完成 tab 不显示筛选）
+const STATUS_OPTIONS = {
+  '进行中': [['', '全部'], ['3', '已入场'], ['1', '未取号'], ['2', '已取号']],
+  '已完成': [],
+};
+
+function renderStatusFilters() {
+  const container = document.getElementById('statusFilters');
+  const options = STATUS_OPTIONS[currentGroup] || STATUS_OPTIONS['进行中'];
+  if (!options.length) {
+    // 无筛选选项时隐藏整个筛选栏
+    container.innerHTML = '';
+    container.style.display = 'none';
+    return;
+  }
+  container.style.display = '';
+  container.innerHTML = options.map(([code, label]) =>
+    `<span class="f${currentStatus === code ? ' active' : ''}" data-status="${code}" onclick="filterStatus('${code}')">${label}</span>`
+  ).join('');
+}
+
+function switchTab(group) {
+  currentGroup = group;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.group === group));
+  // 切换 tab 后清除所有筛选（状态、品类、搜索关键词、日期）
+  currentStatus = '';
+  currentProduct = '';
+  document.getElementById('search').value = '';
+  document.getElementById('enterDate').value = '';
+  document.getElementById('clearDate').style.display = 'none';
+  document.getElementById('dateIcon').classList.remove('active');
+  document.getElementById('datePopup').classList.remove('show');
+  renderStatusFilters();
+  renderProductFilters();
+  load(true);
+}
+
+function filterStatus(status) {
+  currentStatus = status;
+  document.querySelectorAll('#statusFilters .f').forEach(f => {
+    f.classList.toggle('active', f.dataset.status === status);
+  });
+  load(true);
+}
+
+function filterProduct(product) {
+  currentProduct = product;
+  document.querySelectorAll('#productFilters .f').forEach(f => {
+    f.classList.toggle('active', f.dataset.product === product);
+  });
+  load(true);
+}
+
+function renderProductFilters() {
+  document.querySelectorAll('#productFilters .f').forEach(f => {
+    f.classList.toggle('active', f.dataset.product === currentProduct);
+  });
+}
+
+// ---- 自定义日历 ----
+let calYear = null;   // 当前展示的年份
+let calMonth = null;  // 当前展示的月份 (0-11)
+
+function toggleDatePicker(e) {
+  if (e) e.stopPropagation();
+  const popup = document.getElementById('datePopup');
+  const willShow = !popup.classList.contains('show');
+  if (willShow) {
+    // 打开时定位到当前选中日期所在月份，否则当月
+    const cur = document.getElementById('enterDate').value;
+    if (cur) {
+      const [y, m] = cur.split('-');
+      calYear = parseInt(y); calMonth = parseInt(m) - 1;
+    } else {
+      const now = new Date();
+      calYear = now.getFullYear(); calMonth = now.getMonth();
+    }
+    renderCalendar();
+  }
+  popup.classList.toggle('show', willShow);
+}
+
+function renderCalendar() {
+  document.getElementById('dpTitle').textContent = `${calYear}年${calMonth + 1}月`;
+  const first = new Date(calYear, calMonth, 1);
+  const startWeek = first.getDay(); // 1号是星期几
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const today = new Date();
+  const selected = document.getElementById('enterDate').value; // 'YYYY-MM-DD'
+
+  const daysEl = document.getElementById('dpDays');
+  let html = '';
+  // 前置空白（用 div 占位，确保 grid 正常占格）
+  for (let i = 0; i < startWeek; i++) html += '<div class="dp-day empty"></div>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    let cls = 'dp-day';
+    if (dateStr === selected) cls += ' selected';
+    else if (calYear === today.getFullYear() && calMonth === today.getMonth() && d === today.getDate()) cls += ' today';
+    html += `<div class="${cls}" onclick="pickDate('${dateStr}')">${d}</div>`;
+  }
+  daysEl.innerHTML = html;
+
+  // 底部选中提示
+  const selEl = document.getElementById('dpSelected');
+  if (selected) {
+    selEl.innerHTML = `已选 <b>${selected}</b>`;
+  } else {
+    selEl.textContent = '未选择';
+  }
+}
+
+function calPrevMonth() {
+  calMonth--;
+  if (calMonth < 0) { calMonth = 11; calYear--; }
+  renderCalendar();
+}
+
+function calNextMonth() {
+  calMonth++;
+  if (calMonth > 11) { calMonth = 0; calYear++; }
+  renderCalendar();
+}
+
+function pickDate(dateStr) {
+  document.getElementById('enterDate').value = dateStr;
+  document.getElementById('datePopup').classList.remove('show');
+  load(true); // 触发筛选，load 内部会同步图标高亮和清除按钮
+}
+
+function clearEnterDate() {
+  document.getElementById('enterDate').value = '';
+  document.getElementById('clearDate').style.display = 'none';
+  document.getElementById('dateIcon').classList.remove('active');
+  document.getElementById('datePopup').classList.remove('show');
+  renderCalendar();
+  load(true);
+}
+
+// 点击页面其他区域关闭弹窗
+document.addEventListener('click', function (e) {
+  const popup = document.getElementById('datePopup');
+  const filter = document.querySelector('.date-filter');
+  if (popup && popup.classList.contains('show') && !filter.contains(e.target)) {
+    popup.classList.remove('show');
+  }
+});
+
+function debouncedLoad() {
+  clearTimeout(timer);
+  timer = setTimeout(() => load(true), 300);
+}
+
+async function load(reset = false) {
+  if (loading) return;
+  if (reset) {
+    currentPage = 1;
+    document.getElementById('list').innerHTML = '<div class="loading">加载中…</div>';
+    document.getElementById('loadMore').style.display = 'none';
+  }
+  loading = true;
+  const kw = document.getElementById('search').value.trim();
+  const enterDate = document.getElementById('enterDate').value;
+  document.getElementById('clearDate').style.display = enterDate ? 'inline-block' : 'none';
+  document.getElementById('dateIcon').classList.toggle('active', !!enterDate);
+  const params = new URLSearchParams({
+    group: currentGroup,
+    keyword: kw,
+    page: currentPage,
+    pagesize: PAGE_SIZE,
+  });
+  if (currentStatus) params.set('status', currentStatus);
+  if (enterDate) params.set('enterDate', enterDate);
+  if (currentProduct) params.set('productType', currentProduct);
+  try {
+    const r = await fetch(`${API}/api/orders?${params.toString()}`);
+    const d = await r.json();
+    const stats = d.stats || {};
+    document.getElementById('cnt-进行中').textContent = stats['进行中'] ? `(${stats['进行中']})` : '';
+    document.getElementById('cnt-已完成').textContent = stats['已完成'] ? `(${stats['已完成']})` : '';
+    document.getElementById('summary').textContent = `共 ${d.total} 条`;
+    hasMore = d.has_more;
+    if (reset) {
+      document.getElementById('list').innerHTML = '';
+    }
+    appendRows(d.rows);
+    document.getElementById('loadMore').style.display = hasMore ? 'block' : 'none';
+    currentPage++;
+  } catch (e) {
+    if (reset) {
+      document.getElementById('list').innerHTML = `<div class="empty">加载失败：${escapeHtml(String(e))}<br>请确认后端已启动（python web/server.py）</div>`;
+    }
+  } finally {
+    loading = false;
+  }
+}
+
+function loadMore() {
+  load(false);
+}
+
+// ---- 按当前筛选条件拼导出地址（供导出链接使用） ----
+function buildExportUrl(format) {
+  const params = new URLSearchParams({ group: currentGroup });
+  const kw = document.getElementById('search').value.trim();
+  const enterDate = document.getElementById('enterDate').value;
+  if (kw) params.set('keyword', kw);
+  if (currentStatus) params.set('status', currentStatus);
+  if (enterDate) params.set('enterDate', enterDate);
+  if (currentProduct) params.set('productType', currentProduct);
+  if (format) params.set('format', format);
+  return `${API}/api/export?${params.toString()}`;
+}
+
+function appendRows(rows) {
+  const list = document.getElementById('list');
+  // 移除加载占位
+  const ph = list.querySelector('.loading');
+  if (ph) ph.remove();
+  if (!rows.length) {
+    if (!list.children.length) list.innerHTML = '<div class="empty">暂无数据</div>';
+    return;
+  }
+  const frag = document.createElement('div');
+  frag.innerHTML = rows.map(r => cardHtml(r)).join('');
+  while (frag.firstChild) list.appendChild(frag.firstChild);
+}
+
+function statusOf(r) {
+  const raw = r._raw || {};
+  const code = raw.PREORDERSTATUS || r.prestatus;
+  return STATUS_MAP[code] || (raw.ENTERTIME ? '已入场' : (raw.QUEUETIME ? '已取号' : '未取号'));
+}
+function statusClassOf(r) {
+  const raw = r._raw || {};
+  const code = raw.PREORDERSTATUS || '';
+  return 'st-' + (code || '');
+}
+
+function cardHtml(r) {
+  const raw = r._raw || {};
+  const status = statusOf(r);
+  const car = raw.CARNUM || r.car_num || '';
+  const plan = raw.BILLDATE ? '计划 ' + raw.BILLDATE.slice(0,10) + ' 到场' : '';
+  const t = r.created_time || raw.CREATEDTIME || '';
+  const product = raw.PRODUCTTYPE_NAME || '';
+  // 品类简写：松木精片→松木片、杂木精片→杂木片
+  const PRODUCT_SHORT = { '松木精片': '松木片', '杂木精片': '杂木片' };
+  const productShort = PRODUCT_SHORT[product] || product;
+  // 组织名简化：去掉"广西"前缀和"有限公司/有限责任公司"后缀
+  const orgName = raw.ORGANIZATION_NAME || r.organization_name || '';
+  const shortOrgName = orgName
+    .replace(/^(广西|贵港市|玉林市|南宁市|桂林市)/, '')
+    .replace(/(股份有限公司|有限责任公司|有限公司)$/, '');
+  // 磅单信息（入厂过磅时间只显示年月日 + 重量/价格字段）
+  const pound = r._pound || {};
+  const poundTime = (pound.enter_time || '').slice(0, 10);
+  const gross = pound.gross_weight;
+  const tare = pound.tare_weight;
+  const net = pound.net_weight;
+  const moisture = pound.moisture;
+  const settle = pound.settle_weight;
+  const price = pound.settle_price;
+  const amount = pound.settle_amount;
+  const deduct = pound.total_deduct;
+  // 判断字段是否有有效值（null/undefined/空串/0 都视为空）
+  const hasVal = v => v !== null && v !== undefined && v !== '' && v !== '0' && v !== 0;
+  // 进行中订单尚未结算，只显示毛重/皮重/净重；已完成订单才显示价格/金额/扣点
+  const isInProgress = r.group_name === '进行中';
+  const hasPound = !!(poundTime || gross || tare || net || moisture || settle || price || amount || deduct);
+  let poundHtml = '';
+  if (hasPound) {
+    const datePart = poundTime ? `<span class="pound-label">磅单</span><span class="cell-time">${escapeHtml(poundTime)}</span>` : '';
+    const wParts = [];
+    if (hasVal(gross)) wParts.push(`毛 ${escapeHtml(gross)}`);
+    if (hasVal(tare)) wParts.push(`皮 ${escapeHtml(tare)}`);
+    if (hasVal(net)) wParts.push(`净 ${escapeHtml(net)}`);
+    if (hasVal(price)) wParts.push(`结算价 ${escapeHtml(price)}`);
+    if (!isInProgress) {
+      if (hasVal(moisture)) wParts.push(`水分 ${escapeHtml(moisture)}`);
+      if (hasVal(settle)) wParts.push(`结算重 ${escapeHtml(settle)}`);
+      if (hasVal(amount)) wParts.push(`结算额 ${escapeHtml(amount)}`);
+      if (hasVal(deduct)) wParts.push(`总扣点 ${escapeHtml(deduct)}`);
+    }
+    poundHtml = `<div class="cell-row">${datePart}</div>` +
+      (wParts.length ? `<div class="cell-row pound-weights">${wParts.map(p => `<span>${p}</span>`).join('')}</div>` : '');
+  }
+  return `<div class="cell" onclick="openDetail('${escapeHtml(r.id)}')">
+    <div class="cell-top">
+      <span class="cell-title">${escapeHtml(raw.BILLTYPE_NAME || '木片预约')}-${escapeHtml(shortOrgName)}</span>
+      <span class="cell-tags"><span class="cell-type type-${escapeHtml(productShort)}">${escapeHtml(productShort)}</span><span class="cell-status ${statusClassOf(r)}">${escapeHtml(status)}</span></span>
+    </div>
+    <div class="cell-row">
+      <span>单号</span><span class="bill">${escapeHtml(r.bill_code || raw.BILLCODE || '—')}</span>
+    </div>
+    <div class="cell-row">
+      <span>车牌</span><span class="car">${escapeHtml(car || '—')}</span>
+    </div>
+    <div class="cell-row">
+      <span>${escapeHtml(plan || '—')}</span>
+    </div>
+    ${poundHtml}
+    <div class="cell-row">
+      <span class="cell-time">${escapeHtml(t)}</span>
+    </div>
+  </div>`;
+}
+
+async function openDetail(id) {
+  currentOrderId = id;
+  try {
+    const r = await fetch(`${API}/api/order/${encodeURIComponent(id)}`);
+    const d = await r.json();
+    const row = d.row;
+    const raw = row._raw || {};
+    document.getElementById('listView').classList.add('hide');
+    document.getElementById('detailView').classList.add('show');
+    document.getElementById('trackView').classList.remove('show');
+    document.getElementById('detailForm').innerHTML = buildForm(raw, row, row.photos || []);
+  } catch (e) {
+    alert('加载详情失败：' + e);
+  }
+}
+
+function closeDetail() {
+  document.getElementById('detailView').classList.remove('show');
+  document.getElementById('listView').classList.remove('hide');
+}
+
+async function openTrack() {
+  if (!currentOrderId) return;
+  try {
+    const r = await fetch(`${API}/api/track/${encodeURIComponent(currentOrderId)}`);
+    const d = await r.json();
+    document.getElementById('detailView').classList.remove('show');
+    document.getElementById('trackView').classList.add('show');
+    document.getElementById('trackForm').innerHTML = buildTrack(d);
+  } catch (e) {
+    alert('加载供货跟踪失败：' + e);
+  }
+}
+
+function closeTrack() {
+  document.getElementById('trackView').classList.remove('show');
+  document.getElementById('detailView').classList.add('show');
+}
+
+function buildTrack(d) {
+  const base = d.base || {};
+  if (!d.available) {
+    return `<div class="empty" style="padding:60px 16px;">${escapeHtml(d.message || '结算未完成，暂无供货信息')}</div>`;
+  }
+  const sections = d.sections || [];
+  const field = (label, value) =>
+    `<div class="form-row"><span class="label">${label}</span><span class="value">${escapeHtml(value === null || value === undefined || value === '' ? '—' : value)}</span></div>`;
+  let html = '';
+  for (const [title, fields] of sections) {
+    html += `<div class="form-section"><h3>${escapeHtml(title)}</h3>`;
+    for (const [label, key] of fields) {
+      html += field(label, base[key]);
+    }
+    html += `</div>`;
+  }
+  const photos = d.photos || [];
+  html += `<div class="form-section"><h3>现场质检照片（${photos.length} 张）</h3>`;
+  if (photos.length) {
+    html += `<div class="photo-grid">`;
+    for (const p of photos) {
+      html += `<a href="${API}${escapeHtml(p)}" target="_blank"><img src="${API}${escapeHtml(p)}" loading="lazy"></a>`;
+    }
+    html += `</div>`;
+  } else {
+    html += `<div class="upload-box"><span class="thumb">📷</span><span>暂无照片</span></div>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+function buildForm(raw, row, photos = []) {
+  const field = (label, value, opt = {}) => {
+    const req = opt.req ? ' req' : '';
+    const cls = opt.link ? ' link' : (opt.muted ? ' muted' : '');
+    const arrow = opt.arrow ? '<span class="arrow">›</span>' : '';
+    return `<div class="form-row"><span class="label${req}">${label}</span><span class="value${cls}">${escapeHtml(value)}</span>${arrow}</div>`;
+  };
+  const product = raw.PRODUCTTYPE_NAME || '—';
+  const driver = raw.DRIVER || '—';
+  const phone = raw.DRIVERPHONE || '—';
+  return `
+    ${field('单据编号', raw.BILLCODE || '—', {muted: true})}
+    ${field('往来单位', raw.VENDOR_NAME || '—', {muted: true})}
+    ${field('厂名', raw.ORGANIZATION_NAME || '—', {req: true, link: true})}
+    ${field('预约日期', raw.BILLDATE ? raw.BILLDATE.slice(0,10) : '—', {req: true, arrow: true})}
+    ${field('预约类型', raw.BILLTYPE_NAME || '—', {req: true, arrow: true})}
+    ${field('预约产品', product, {req: true, arrow: true})}
+    ${field('是否含票', '是', {})}
+    ${field('车辆牌照', raw.CARNUM || '—', {req: true})}
+    <div class="form-section">
+      <h3>司机信息</h3>
+      ${field('司机姓名', driver)}
+      ${field('司机手机号', phone, {req: true})}
+      ${renderLicensePhotos(photos)}
+      ${field('货主', raw.CREATOR || '—')}
+    </div>`;
+}
+
+function renderLicensePhotos(photos) {
+  if (!photos || !photos.length) {
+    return `<div class="form-row"><span class="label req">驾驶证</span><span class="value muted">未上传</span></div>`;
+  }
+  return `<div class="form-row"><span class="label req">驾驶证</span><span class="value muted">${photos.length} 张</span></div>` +
+    `<div class="photo-grid">` +
+    photos.map(p =>
+      `<img src="${API}${escapeHtml(p)}" loading="lazy" onclick="previewPhoto('${API}${escapeHtml(p)}')">`
+    ).join('') +
+    `</div>`;
+}
+
+function previewPhoto(src) {
+  // 简单的灯箱预览
+  let box = document.getElementById('photoLightbox');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'photoLightbox';
+    box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:9999;cursor:zoom-out;';
+    box.onclick = () => box.remove();
+    document.body.appendChild(box);
+  }
+  box.innerHTML = `<img src="${src}" style="max-width:92%;max-height:92%;border-radius:8px;">`;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+renderStatusFilters();
+renderProductFilters();
+load(true);
+</script>
+</body>
+</html>

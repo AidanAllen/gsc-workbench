@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GSC 平台接口测试</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --fg: #1f2329; --muted: #6b7280;
+    --border: #e5e7eb; --primary: #2e77ff; --green: #16a34a; --red: #dc2626;
+    --amber: #d97706; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 14px; font-weight: 600; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
+    background: #fff; color: var(--fg); font-size: 13px; cursor: pointer;
+    transition: all .15s;
+  }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { opacity: .9; }
+  .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  .status-pill {
+    display: inline-block; padding: 3px 10px; border-radius: 20px;
+    font-size: 12px; font-weight: 500;
+  }
+  .pill-ok { background: #dcfce7; color: var(--green); }
+  .pill-fail { background: #fee2e2; color: var(--red); }
+  .pill-unknown { background: #e5e7eb; color: var(--muted); }
+  .kv { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; font-size: 13px; }
+  .kv .k { color: var(--muted); }
+  .kv .v { word-break: break-all; }
+  .api-item {
+    border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+    margin-bottom: 10px;
+  }
+  .api-item .head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .method {
+    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px;
+    color: #fff;
+  }
+  .m-get { background: #2563eb; } .m-post { background: #16a34a; }
+  .api-path { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--fg); word-break: break-all; }
+  .api-desc { font-size: 12px; color: var(--muted); }
+  pre {
+    background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px;
+    font-size: 12px; overflow: auto; max-height: 320px; margin: 10px 0 0;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .log { font-size: 12px; }
+  .log .time { color: var(--muted); }
+  .log .ok { color: var(--green); } .log .err { color: var(--red); }
+  input[type=text] {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+    border-radius: 8px; font-size: 13px; font-family: ui-monospace, Consolas, monospace;
+  }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<h1>GSC 平台接口测试</h1>
+<div class="sub">建晖 GSC · 复用 Chrome 会话 · 接口探测与登录状态管理</div>
+
+<div class="grid">
+  <!-- 左栏：会话状态 -->
+  <div>
+    <div class="card">
+      <h2>会话状态</h2>
+      <div style="margin-bottom:14px;">
+        <span id="sessionPill" class="status-pill pill-unknown">检测中…</span>
+        <span id="sessionId" style="font-size:12px;color:var(--muted);margin-left:8px;"></span>
+        <span id="cacheTag" style="font-size:11px;color:var(--amber);margin-left:8px;display:none;">⚡缓存</span>
+      </div>
+      <div class="kv" id="userInfo">
+        <span class="k">账号</span><span class="v" id="u-code">-</span>
+        <span class="k">名称</span><span class="v" id="u-name">-</span>
+        <span class="k">组织</span><span class="v" id="u-org">-</span>
+        <span class="k">租户</span><span class="v" id="u-tenant">-</span>
+        <span class="k">手机</span><span class="v" id="u-phone">-</span>
+      </div>
+      <div class="btn-row" style="margin-top:14px;">
+        <button class="btn primary" id="btnRefresh" onclick="doRefresh(false)">刷新登录状态</button>
+        <button class="btn danger" id="btnForce" onclick="doRefresh(true)">强制重登</button>
+      </div>
+      <div class="note">「刷新登录状态」：检测会话，失效则自动走 InspurId 重登；「强制重登」：无论是否有效都重走一遍。</div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h2>操作日志</h2>
+      <div class="log" id="logBox"></div>
+    </div>
+  </div>
+
+  <!-- 右栏：接口测试 -->
+  <div>
+    <div class="card">
+      <h2>接口测试</h2>
+      <div class="api-item">
+        <div class="head"><span class="method m-get">GET</span><span class="api-path">/api/runtime/sys/v1.0/websession</span></div>
+        <div class="api-desc">会话状态探测（200 有效，401/403 失效）</div>
+        <div style="margin-top:8px;"><button class="btn" onclick="probe('/api/runtime/sys/v1.0/websession')">测试</button></div>
+      </div>
+      <div class="api-item">
+        <div class="head"><span class="method m-get">GET</span><span class="api-path">/api/runtime/sys/v1.0/userinfos/data</span></div>
+        <div class="api-desc">当前用户身份信息</div>
+        <div style="margin-top:8px;"><button class="btn" onclick="probe('/api/runtime/sys/v1.0/userinfos/data')">测试</button></div>
+      </div>
+      <div class="api-item">
+        <div class="head"><span class="method m-get">GET</span><span class="api-path">/api/runtime/sys/v1.0/myauthenconfigs</span></div>
+        <div class="api-desc">认证配置（算法 / 验证码 / 安全策略 / 跳转地址）</div>
+        <div style="margin-top:8px;"><button class="btn" onclick="probe('/api/runtime/sys/v1.0/myauthenconfigs')">测试</button></div>
+      </div>
+      <div class="api-item">
+        <div class="head"><span class="method m-get">GET</span><span class="api-path">/api/runtime/sys/v1.0/authenstrategies/911533/zh-CHS</span></div>
+        <div class="api-desc">租户认证策略列表（域/用户名密码/证书）</div>
+        <div style="margin-top:8px;"><button class="btn" onclick="probe('/api/runtime/sys/v1.0/authenstrategies/911533/zh-CHS')">测试</button></div>
+      </div>
+      <div class="api-item">
+        <div class="head"><span class="method m-get">GET</span><span class="api-path">/api/runtime/sys/v1.0/loginInfo?infoType=i18nTenants&languageCode=zh-CHS</span></div>
+        <div class="api-desc">租户清单</div>
+        <div style="margin-top:8px;"><button class="btn" onclick="probe('/api/runtime/sys/v1.0/loginInfo?infoType=i18nTenants&languageCode=zh-CHS')">测试</button></div>
+      </div>
+
+      <div style="margin-top:16px;">
+        <div class="api-desc" style="margin-bottom:6px;">自定义接口探测（相对路径）</div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="customUrl" placeholder="/api/runtime/sys/v1.0/xxx">
+          <button class="btn primary" onclick="probeCustom()">探测</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h2>返回结果</h2>
+      <pre id="result">点击「测试」查看接口返回…</pre>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = ''; // 相对路径，跟随统一端口
+
+function log(msg, cls) {
+  const box = document.getElementById('logBox');
+  const line = document.createElement('div');
+  const t = new Date().toLocaleTimeString('zh-CN', {hour12:false});
+  line.innerHTML = '<span class="time">[' + t + ']</span> <span class="' + (cls||'') + '">' + escapeHtml(msg) + '</span>';
+  box.prepend(line);
+  while (box.children.length > 50) box.removeChild(box.lastChild);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+async function fetchStatus() {
+  try {
+    const r = await fetch(API + '/api/status');
+    const d = await r.json();
+    const pill = document.getElementById('sessionPill');
+    const valid = d.session && d.session.valid;
+    pill.textContent = valid ? '已登录' : '已失效';
+    pill.className = 'status-pill ' + (valid ? 'pill-ok' : 'pill-fail');
+    document.getElementById('sessionId').textContent = d.session && d.session.session_id
+      ? 'sessionId: ' + d.session.session_id : '';
+    // 缓存命中标识
+    const cacheTag = document.getElementById('cacheTag');
+    cacheTag.style.display = d.cached ? 'inline' : 'none';
+    if (d.user && d.user.code) {
+      document.getElementById('u-code').textContent = d.user.code;
+      document.getElementById('u-name').textContent = d.user.name;
+      document.getElementById('u-org').textContent = d.user.orgName;
+      document.getElementById('u-tenant').textContent = (d.user.tenantName||'') + ' (' + d.user.tenantId + ')';
+      document.getElementById('u-phone').textContent = d.user.mobilePhone;
+    }
+    return valid;
+  } catch (e) {
+    document.getElementById('sessionPill').textContent = '后端未连接';
+    document.getElementById('sessionPill').className = 'status-pill pill-fail';
+    return false;
+  }
+}
+
+async function probe(url) {
+  setBusy(true);
+  log('探测 ' + url);
+  try {
+    const r = await fetch(API + '/api/probe', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url: url})
+    });
+    const d = await r.json();
+    showResult(d);
+    log('返回 status=' + d.status, d.status === 200 ? 'ok' : 'err');
+    await fetchStatus();
+  } catch (e) {
+    showResult({error: String(e)});
+    log('请求失败 ' + e, 'err');
+  } finally {
+    setBusy(false);
+  }
+}
+
+function probeCustom() {
+  const u = document.getElementById('customUrl').value.trim();
+  if (!u) { log('请输入接口路径', 'err'); return; }
+  probe(u);
+}
+
+async function doRefresh(force) {
+  setBusy(true);
+  const label = force ? '强制重登' : '刷新登录状态';
+  log(label + '…');
+  try {
+    const r = await fetch(API + '/api/refresh', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({force: force})
+    });
+    const d = await r.json();
+    showResult(d);
+    let msg = d.ok ? '成功' : '失败';
+    if (d.session_changed) msg = '检测到会话被踢下线，已自动重登';
+    else if (d.ok && d.cached) msg += '（命中缓存）';
+    log(label + '结果：' + msg, d.ok ? 'ok' : 'err');
+    await fetchStatus();
+  } catch (e) {
+    showResult({error: String(e)});
+    log(label + '请求失败 ' + e, 'err');
+  } finally {
+    setBusy(false);
+  }
+}
+
+function showResult(obj) {
+  document.getElementById('result').textContent = JSON.stringify(obj, null, 2);
+}
+
+function setBusy(busy) {
+  document.querySelectorAll('button').forEach(btn => btn.disabled = busy);
+}
+
+fetchStatus();
+</script>
+</body>
+</html>

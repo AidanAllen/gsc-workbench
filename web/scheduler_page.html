@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>定时任务控制面板</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2329;
+    --text-2: #646a73;
+    --border: #e5e6eb;
+    --primary: #3370ff;
+    --primary-hover: #245bdb;
+    --green: #34c724;
+    --red: #f54a45;
+    --orange: #ff8f1f;
+    --gray: #c9cdd4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+    min-height: 100vh;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .header h1 { font-size: 20px; font-weight: 600; }
+  .header .sub { font-size: 13px; color: var(--text-2); margin-top: 4px; }
+  .stats-bar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    min-width: 120px;
+  }
+  .stat .num { font-size: 22px; font-weight: 600; }
+  .stat .label { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+  .task-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 16px;
+  }
+  .task-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .task-card .top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+  .task-card .name { font-size: 16px; font-weight: 600; }
+  .task-card .desc { font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.5; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+  }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .badge.running { background: #e8f7e6; color: #1a8a12; }
+  .badge.running .dot { background: var(--green); animation: blink 1.2s infinite; }
+  .badge.stopped { background: #f0f1f3; color: #646a73; }
+  .badge.stopped .dot { background: var(--gray); }
+  .badge.exec { background: #fff3e0; color: #c76a00; }
+  .badge.exec .dot { background: var(--orange); animation: blink 0.8s infinite; }
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:.3;} }
+  .meta {
+    display: flex;
+    gap: 20px;
+    font-size: 12px;
+    color: var(--text-2);
+    flex-wrap: wrap;
+  }
+  .meta b { color: var(--text); font-weight: 600; }
+  .interval-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .interval-row input {
+    width: 130px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    background: #fff;
+    color: var(--text);
+    transition: all .15s;
+    user-select: none;
+  }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { background: var(--primary-hover); }
+  .btn.danger:hover { border-color: var(--red); color: var(--red); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .logs {
+    background: #fafbfc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    max-height: 180px;
+    overflow-y: auto;
+    font-family: "SF Mono", Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+  .logs .empty { color: var(--text-2); font-family: inherit; }
+  .logs .line .t { color: #a0a6ad; margin-right: 8px; }
+  .logs .line.err { color: var(--red); }
+  .logs .line.ok { color: #1a8a12; }
+  .refresh-hint { font-size: 12px; color: var(--text-2); text-align: center; margin-top: 20px; }
+  /* 日志历史模态框 */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    background: #fff; border-radius: 12px; width: 720px; max-width: 92vw;
+    max-height: 80vh; display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 12px 40px rgba(0,0,0,.2);
+  }
+  .modal .m-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+  }
+  .modal .m-head .m-title { font-size: 16px; font-weight: 600; }
+  .modal .m-head .m-close { cursor: pointer; font-size: 20px; color: var(--text-2); line-height: 1; border: none; background: none; }
+  .modal .m-body { flex: 1; overflow-y: auto; padding: 12px 20px; }
+  .modal .m-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px; border-top: 1px solid var(--border); gap: 8px;
+  }
+  .modal .m-foot .pager { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+  .log-hist .line { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-family: "SF Mono", Consolas, monospace; font-size: 12px; line-height: 1.6; }
+  .log-hist .line:last-child { border-bottom: none; }
+  .log-hist .line .t { color: #a0a6ad; white-space: nowrap; flex-shrink: 0; }
+  .log-hist .line.err .m { color: var(--red); }
+  .log-hist .line.ok .m { color: #1a8a12; }
+  .log-hist .empty { color: var(--text-2); text-align: center; padding: 30px 0; font-family: inherit; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>定时任务控制面板</h1>
+      <div class="sub">建晖 GSC 平台 · 纯接口调度 · 数据源 gsc.jianhuipaper.com</div>
+    </div>
+    <button class="btn" onclick="loadAll()">刷新状态</button>
+  </div>
+
+  <div class="stats-bar">
+    <div class="stat"><div class="num" id="stat-inprogress">-</div><div class="label">进行中订单</div></div>
+    <div class="stat"><div class="num" id="stat-done">-</div><div class="label">已完成订单</div></div>
+    <div class="stat"><div class="num" id="stat-pound">-</div><div class="label">磅单记录</div></div>
+  </div>
+
+  <div class="task-grid" id="task-grid"></div>
+
+  <div class="refresh-hint">页面每 5 秒自动刷新状态</div>
+
+  <!-- 日志历史模态框 -->
+  <div class="modal-mask" id="log-modal">
+    <div class="modal">
+      <div class="m-head">
+        <div class="m-title" id="log-modal-title">日志历史</div>
+        <button class="m-close" onclick="closeLogModal()">&times;</button>
+      </div>
+      <div class="m-body log-hist" id="log-modal-body"></div>
+      <div class="m-foot">
+        <button class="btn" id="log-clear-btn" onclick="clearLogs()">清空日志</button>
+        <div class="pager">
+          <button class="btn" id="log-prev" onclick="changeLogPage(-1)">上一页</button>
+          <span id="log-page-info">-</span>
+          <button class="btn" id="log-next" onclick="changeLogPage(1)">下一页</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const API = "/api"; // 相对路径，跟随统一端口
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+function badgeFor(t) {
+  if (t.executing) return '<span class="badge exec"><span class="dot"></span>执行中</span>';
+  if (t.active) return '<span class="badge running"><span class="dot"></span>运行中</span>';
+  return '<span class="badge stopped"><span class="dot"></span>已停止</span>';
+}
+
+function renderLogs(logs) {
+  if (!logs || logs.length === 0) {
+    return '<div class="empty">暂无日志</div>';
+  }
+  // 后端已按倒序返回（最新在前），这里直接渲染
+  return logs.map(([t, m]) => {
+    let cls = "";
+    if (m.includes("✗") || m.includes("出错") || m.includes("失败")) cls = "err";
+    else if (m.includes("完成") || m.includes("入库") || m.includes("启动")) cls = "ok";
+    return `<div class="line ${cls}"><span class="t">${escapeHtml(t)}</span>${escapeHtml(m)}</div>`;
+  }).join("");
+}
+
+function renderTask(t) {
+  const running = t.active || t.executing;
+  return `
+    <div class="task-card" data-key="${t.key}">
+      <div class="top">
+        <div>
+          <div class="name">${escapeHtml(t.name)}</div>
+          <div class="desc">${escapeHtml(t.desc)}</div>
+        </div>
+        ${badgeFor(t)}
+      </div>
+      <div class="meta">
+        <span>调度：<b>${escapeHtml(t.cron_desc || t.cron || "—")}</b></span>
+        <span>下次执行：<b>${escapeHtml(t.next_run || "—")}</b></span>
+        <span>上次执行：<b>${escapeHtml(t.last_run || "—")}</b></span>
+      </div>
+      <div class="meta">
+        <span>上次结果：<b>${escapeHtml(t.last_result || "—")}</b></span>
+      </div>
+      <div class="interval-row">
+        cron：<input type="text" value="${escapeHtml(t.cron)}" id="cron-${t.key}" placeholder="0 8-23 * * *">
+        <button class="btn" onclick="applyCron('${t.key}')">应用</button>
+      </div>
+      <div class="btn-row">
+        ${running
+          ? `<button class="btn danger" onclick="stopTask('${t.key}')">停止</button>`
+          : `<button class="btn primary" onclick="startTask('${t.key}')">启动</button>`}
+        <button class="btn" onclick="runOnce('${t.key}')" ${t.executing ? "disabled" : ""}>立即执行一次</button>
+        <button class="btn" onclick="openLogModal('${t.key}', '${escapeHtml(t.name)}')">日志历史</button>
+      </div>
+      <div class="logs">${renderLogs(t.logs)}</div>
+    </div>
+  `;
+}
+
+async function loadAll() {
+  try {
+    const [tasks, stats] = await Promise.all([
+      fetch(API + "/tasks").then(r => r.json()),
+      fetch(API + "/scheduler_stats").then(r => r.json()),
+    ]);
+    const grid = document.getElementById("task-grid");
+    grid.innerHTML = Object.values(tasks).map(renderTask).join("");
+    if (stats && stats.groups) {
+      document.getElementById("stat-inprogress").textContent = stats.groups["进行中"] ?? 0;
+      document.getElementById("stat-done").textContent = stats.groups["已完成"] ?? 0;
+    }
+    document.getElementById("stat-pound").textContent = stats.pound_count ?? 0;
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+async function post(path, body) {
+  const r = await fetch(API + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json();
+  if (!j.ok) alert(j.message || j.error || "操作失败");
+  loadAll();
+}
+
+function startTask(key) { post("/tasks/start", { task: key }); }
+function stopTask(key) { post("/tasks/stop", { task: key }); }
+function runOnce(key) { post("/tasks/run_once", { task: key }); }
+function applyCron(key) {
+  const v = document.getElementById("cron-" + key).value.trim();
+  if (!v) { alert("cron 表达式不能为空"); return; }
+  post("/tasks/cron", { task: key, cron: v });
+}
+
+// ---- 日志历史 ----
+let logState = { task: "", page: 1, pagesize: 50, total: 0 };
+
+function openLogModal(task, name) {
+  logState = { task, page: 1, pagesize: 50, total: 0 };
+  document.getElementById("log-modal-title").textContent = "日志历史 · " + name;
+  document.getElementById("log-modal").classList.add("show");
+  loadLogPage();
+}
+
+function closeLogModal() {
+  document.getElementById("log-modal").classList.remove("show");
+}
+
+function renderLogLines(logs) {
+  if (!logs || logs.length === 0) {
+    return '<div class="empty">暂无日志</div>';
+  }
+  return logs.map(([t, m]) => {
+    let cls = "";
+    if (m.includes("✗") || m.includes("出错") || m.includes("失败")) cls = "err";
+    else if (m.includes("完成") || m.includes("入库") || m.includes("启动")) cls = "ok";
+    return `<div class="line ${cls}"><span class="t">${escapeHtml(t)}</span><span class="m">${escapeHtml(m)}</span></div>`;
+  }).join("");
+}
+
+async function loadLogPage() {
+  const { task, page, pagesize } = logState;
+  const body = document.getElementById("log-modal-body");
+  body.innerHTML = '<div class="empty">加载中…</div>';
+  try {
+    const r = await fetch(`${API}/tasks/logs?task=${encodeURIComponent(task)}&page=${page}&pagesize=${pagesize}`);
+    const d = await r.json();
+    logState.total = d.total || 0;
+    body.innerHTML = renderLogLines(d.rows);
+    const totalPages = Math.max(1, Math.ceil(logState.total / pagesize));
+    document.getElementById("log-page-info").textContent = `第 ${page} / ${totalPages} 页 · 共 ${logState.total} 条`;
+    document.getElementById("log-prev").disabled = page <= 1;
+    document.getElementById("log-next").disabled = page >= totalPages;
+  } catch (e) {
+    body.innerHTML = '<div class="empty">加载失败</div>';
+  }
+}
+
+function changeLogPage(delta) {
+  const totalPages = Math.max(1, Math.ceil(logState.total / logState.pagesize));
+  const next = logState.page + delta;
+  if (next < 1 || next > totalPages) return;
+  logState.page = next;
+  loadLogPage();
+}
+
+async function clearLogs() {
+  if (!confirm("确定要清空该任务的日志历史吗？此操作不可恢复。")) return;
+  const r = await fetch(`${API}/tasks/logs/clear`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ task: logState.task }),
+  });
+  const j = await r.json();
+  if (j.ok) {
+    logState.page = 1;
+    loadLogPage();
+    loadAll();
+  } else {
+    alert(j.message || j.error || "清空失败");
+  }
+}
+
+loadAll();
+setInterval(loadAll, 5000);
+</script>
+</body>
+</html>

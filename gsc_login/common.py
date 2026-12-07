@@ -1,0 +1,380 @@
+"""公共工具：平台常量、凭据加载、数据库访问、线上预约单列表查询。
+
+供 crawler/ 与 web/ 下的模块复用，避免重复代码。
+"""
+
+import json
+import os
+import sqlite3
+import time
+from datetime import datetime
+
+from . import config
+from .crypto_protocol import (
+    build_fcontext,
+    build_functionid,
+    build_plain_body,
+    encrypt_request,
+)
+
+# ---- 平台常量 ----
+BASE = config.BASE_URL
+LIST_API = "/api/fastdweb/runtime/v1.0/MgrList/getListPage"
+
+# 预约单列表 styleId
+ORDER_SQL_ID = "af530589-3180-be81-5d3d-d0b9a0f93252"
+# 磅单（供货跟踪）styleId / 表名 YKT_BAMBOO_INSPECTION
+POUND_SQL_ID = "6db5f9d8-7693-4efa-a79b-b2cf2da08e8b"
+
+# 当前用户（创建者）ID，同时作为 userToken；来自 .env 的 GSC_CREATOR_ID
+CREATOR_ID = config.CREATOR_ID
+USER_TOKEN = CREATOR_ID
+
+# 质检 ID 查询配置
+INSPECTION_QUERY_CONFIG = "zmpykt_getInspectionIdByOrder"
+
+# 状态分组（OSSIYKTPREORDER.PREORDERSTATUS）
+GROUPS = {
+    "进行中": ["1", "2", "3", "7"],
+    "已完成": ["4", "5", "6"],
+}
+IN_PROGRESS_STATUS = GROUPS["进行中"]
+
+# 数据库与照片目录
+DB_PATH = config.DB_PATH
+IMAGE_DIR = config.IMAGE_DIR
+IMAGE_EXTS = (".jpg", ".jpeg", ".png")
+
+
+# ---- 凭据 ----
+def load_credentials():
+    """读取 .env 里的浪潮账号密码（INSPUR_USERNAME / INSPUR_PASSWORD）。"""
+    u = os.getenv("INSPUR_USERNAME", "")
+    p = os.getenv("INSPUR_PASSWORD", "")
+    env_path = os.path.join(config.BASE_DIR, ".env")
+    if os.path.exists(env_path):
+        for line in open(env_path, encoding="utf-8"):
+            line = line.strip()
+            if line.startswith("INSPUR_USERNAME=") and not u:
+                u = line.split("=", 1)[1].strip()
+            elif line.startswith("INSPUR_PASSWORD=") and not p:
+                p = line.split("=", 1)[1].strip()
+    return u, p
+
+
+# ---- 线上预约单列表（加密 getListPage） ----
+def fetch_orders_page(session, status_values, page, pagesize=100):
+    """拉取一页线上预约单列表，返回接口的 Data dict（含 Total / Rows）。"""
+    body = build_plain_body(ORDER_SQL_ID, status_values, USER_TOKEN, page, pagesize)
+    data, headers = encrypt_request(body)
+    functionid = build_functionid(USER_TOKEN, ORDER_SQL_ID)
+    headers["FContext"] = build_fcontext(USER_TOKEN, data, functionid)
+    r = session.post(BASE + LIST_API, data=data, headers=headers,
+                     timeout=config.REQUEST_TIMEOUT)
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code}")
+    try:
+        j = r.json()
+    except ValueError as e:
+        # 会话失效/网关抖动时，接口可能返回空响应或 HTML（非 JSON）
+        raise RuntimeError(
+            f"getListPage 返回非 JSON（HTTP {r.status_code}，"
+            f"响应前 200 字节：{r.text[:200]!r}）") from e
+    if j.get("Code") != "ok":
+        raise RuntimeError(f"API {j.get('Code')}")
+    return j["Data"]
+
+
+def iter_order_pages(session, status_values, pagesize=100):
+    """逐页拉取线上预约单，每次产出一页的 rows。
+
+    懒加载：只有取下一页时才发请求，调用方可随时停止翻页。
+    遇到空页或累计条数达到 Total 时结束。
+    """
+    page, got, total = 1, 0, None
+    while True:
+        data = fetch_orders_page(session, status_values, page, pagesize)
+        total = data.get("Total", 0) if total is None else total
+        rows = data.get("Rows") or []
+        if not rows:
+            return
+        yield rows
+        got += len(rows)
+        if total and got >= total:
+            return
+        page += 1
+        time.sleep(0.3)
+
+
+def fetch_all_orders(session, status_values, pagesize=100):
+    """拉取某状态分组的全部线上预约单，返回 rows 列表。"""
+    return [row for page in iter_order_pages(session, status_values, pagesize)
+            for row in page]
+
+
+# ---- 数据库：orders 表 ----
+def init_orders_table(conn):
+    """创建 orders 表（预约单列表）。"""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS orders (
+            id TEXT PRIMARY KEY, group_name TEXT NOT NULL,
+            bill_code TEXT, car_num TEXT, bill_type_name TEXT,
+            driver TEXT, driver_phone TEXT, product_type_name TEXT,
+            status TEXT, vendor_name TEXT, organization_name TEXT,
+            bill_date TEXT, enter_time TEXT, queue_time TEXT,
+            created_time TEXT, raw_json TEXT, fetched_at TEXT
+        )
+    """)
+    conn.commit()
+
+
+def save_orders(conn, group, rows):
+    """批量写入/覆盖 orders 表，返回入库条数。"""
+    cur = conn.cursor()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    n = 0
+    for r in rows:
+        rid = r.get("ID") or r.get("BILLCODE")
+        if not rid:
+            continue
+        cur.execute("""
+            INSERT OR REPLACE INTO orders
+            (id, group_name, bill_code, car_num, bill_type_name, driver,
+             driver_phone, product_type_name, status, vendor_name,
+             organization_name, bill_date, enter_time, queue_time,
+             created_time, raw_json, fetched_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """, (
+            rid, group,
+            r.get("BILLCODE"), r.get("CARNUM"), r.get("BILLTYPE_NAME"),
+            r.get("DRIVER"), r.get("DRIVERPHONE"), r.get("PRODUCTTYPE_NAME"),
+            r.get("STATUS"), r.get("VENDOR_NAME"), r.get("ORGANIZATION_NAME"),
+            r.get("BILLDATE"), r.get("ENTERTIME"), r.get("QUEUETIME"),
+            r.get("CREATEDTIME"), json.dumps(r, ensure_ascii=False), now,
+        ))
+        n += 1
+    conn.commit()
+    return n
+
+
+def upsert_order(row):
+    """单条覆盖订单（定时刷新用），根据 PREORDERSTATUS 归组。"""
+    rid = row.get("ID") or row.get("BILLCODE")
+    if not rid:
+        return None
+    status = row.get("PREORDERSTATUS")
+    group = "进行中" if status in IN_PROGRESS_STATUS else "已完成"
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_orders_table(conn)
+        save_orders(conn, group, [row])
+    finally:
+        conn.close()
+    return rid
+
+
+def _parse_raw(raw_json):
+    try:
+        return json.loads(raw_json) or {}
+    except (TypeError, ValueError):
+        return {}
+
+
+def _load_pounds(conn, order_ids):
+    """批量查磅单，返回 {order_id: 磅单 dict}。分批查询以避开 SQLite 变量数上限。"""
+    result = {}
+    for i in range(0, len(order_ids), 500):
+        chunk = order_ids[i:i + 500]
+        placeholders = ",".join(["?"] * len(chunk))
+        for r in conn.execute(
+                f"SELECT * FROM track_pound WHERE order_id IN ({placeholders})",
+                chunk):
+            result[r["order_id"]] = dict(r)
+    return result
+
+
+def query_orders(group=None, keyword=None, status=None, enter_date=None,
+                 product_type=None):
+    """按筛选条件查询本地预约单并关联磅单，返回行 dict 列表（新→旧）。
+
+    分组 / 关键词 在 SQL 里过滤；状态 / 入场日期 / 品类 存在 raw_json 里，
+    取出后在 Python 层过滤。列表页与 Excel 导出共用这一套筛选口径。
+    每行附带 _raw（接口原始字段）与 _pound（磅单记录，未抓到为 None）。
+    """
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        sql, params = "SELECT * FROM orders WHERE 1=1", []
+        if group:
+            sql += " AND group_name = ?"
+            params.append(group)
+        if keyword:
+            sql += (" AND (bill_code LIKE ? OR car_num LIKE ? OR driver LIKE ?"
+                    " OR vendor_name LIKE ?)")
+            kw = f"%{keyword}%"
+            params += [kw, kw, kw, kw]
+        sql += " ORDER BY created_time DESC, bill_date DESC"
+        rows = [dict(r) for r in conn.execute(sql, params)]
+        for r in rows:
+            r["_raw"] = _parse_raw(r.pop("raw_json", None))
+        if status:
+            rows = [r for r in rows if str(r["_raw"].get("PREORDERSTATUS", "")) == str(status)]
+        if enter_date:
+            rows = [r for r in rows if (r["_raw"].get("ENTERTIME") or "").startswith(enter_date)]
+        if product_type:
+            rows = [r for r in rows if r["_raw"].get("PRODUCTTYPE_NAME") == product_type]
+        pounds = _load_pounds(conn, [r["id"] for r in rows])
+        for r in rows:
+            r["_pound"] = pounds.get(r["id"])
+        return rows
+    finally:
+        conn.close()
+
+
+def get_order(order_id):
+    """按订单 ID 取单条预约单（含 _raw），不存在返回 None。"""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return None
+    d = dict(row)
+    d["_raw"] = _parse_raw(d.pop("raw_json", None))
+    return d
+
+
+def db_stats():
+    """各分组订单数与磅单总数。"""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        groups = {g: c for g, c in conn.execute(
+            "SELECT group_name, COUNT(*) FROM orders GROUP BY group_name")}
+        pound_count = conn.execute("SELECT COUNT(*) FROM track_pound").fetchone()[0]
+    finally:
+        conn.close()
+    return {"groups": groups, "pound_count": pound_count}
+
+
+# ---- 数据库：定时任务日志（持久化，进程重启后仍保留） ----
+def init_task_logs_table(conn):
+    """创建 task_logs 表（定时任务日志）。"""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS task_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_key TEXT NOT NULL,
+            time TEXT NOT NULL,
+            msg TEXT NOT NULL
+        )
+    """)
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_task_logs_key ON task_logs(task_key, id)"
+    )
+    conn.commit()
+
+
+def append_task_log(task_key, time_str, msg):
+    """追加一条任务日志到数据库。"""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_task_logs_table(conn)
+        conn.execute(
+            "INSERT INTO task_logs (task_key, time, msg) VALUES (?,?,?)",
+            (task_key, time_str, msg),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _task_log_rows(task_key, limit, offset=0):
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        cur = conn.cursor()
+        total = cur.execute(
+            "SELECT COUNT(*) AS c FROM task_logs WHERE task_key=?", (task_key,)
+        ).fetchone()["c"]
+        rows = cur.execute(
+            "SELECT time, msg FROM task_logs WHERE task_key=? "
+            "ORDER BY id DESC LIMIT ? OFFSET ?",
+            (task_key, limit, offset),
+        ).fetchall()
+    finally:
+        conn.close()
+    return total, [(r["time"], r["msg"]) for r in rows]
+
+
+def get_task_logs(task_key, limit=200):
+    """读取某任务的最近日志，倒序（最新在前），返回 [(time, msg), ...]。"""
+    return _task_log_rows(task_key, limit)[1]
+
+
+def get_task_logs_page(task_key, page=1, pagesize=50):
+    """分页读取某任务的历史日志，倒序（最新在前）。
+
+    返回 {"rows": [(time, msg), ...], "total": int, "page": int, "pagesize": int}。
+    """
+    total, rows = _task_log_rows(task_key, pagesize, max(0, (page - 1) * pagesize))
+    return {"rows": rows, "total": total, "page": page, "pagesize": pagesize}
+
+
+def clear_task_logs(task_key=None):
+    """清空任务日志。task_key 为 None 时清空全部。"""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        if task_key:
+            conn.execute("DELETE FROM task_logs WHERE task_key=?", (task_key,))
+        else:
+            conn.execute("DELETE FROM task_logs")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ---- 数据库：定时任务运行状态（持久化，重启后自动恢复） ----
+def init_task_state_table(conn):
+    """创建 task_state 表：记录每个任务的 cron 与运行开关。"""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS task_state (
+            task_key TEXT PRIMARY KEY,
+            cron TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT
+        )
+    """)
+    conn.commit()
+
+
+def save_task_state(task_key, cron, active):
+    """保存任务状态（cron + 是否在运行），供进程重启后恢复。"""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_task_state_table(conn)
+        conn.execute(
+            "INSERT INTO task_state (task_key, cron, active, updated_at) "
+            "VALUES (?,?,?,?) "
+            "ON CONFLICT(task_key) DO UPDATE SET "
+            "cron=excluded.cron, active=excluded.active, updated_at=excluded.updated_at",
+            (task_key, cron, 1 if active else 0,
+             datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def load_task_state(task_key):
+    """读取任务状态，返回 dict(cron, active, updated_at) 或 None。"""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        init_task_state_table(conn)
+        r = conn.execute(
+            "SELECT cron, active, updated_at FROM task_state WHERE task_key=?",
+            (task_key,)).fetchone()
+        return dict(r) if r else None
+    finally:
+        conn.close()

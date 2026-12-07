@@ -1,0 +1,170 @@
+"""纯 requests 实现「其他登录」（浪潮 InspurId CAS 单点登录）。
+
+已逆向的完整链路：
+1. GET  GSC /api/runtime/sys/v1.0/routerRedirect
+        -> 401 + redirect_uri (浪潮 OAuth2 授权地址，含 client_id)
+2. GET  浪潮 /oauth2.0/authorize?...  (无浪潮 Cookie)
+        -> 302 -> /login?service=...  (CAS 登录页)
+3. GET  浪潮 /login?service=...  -> 200 + execution token + SESSION cookie
+4. POST 浪潮 /login  {username, password, execution, _eventId=submit, geolocation}
+        -> 302 -> service (带 ticket) -> oauth code
+5. code 回调 GSC routerRedirect -> 建立 GSC 会话 Cookie
+
+用法：
+    from gsc_login.http_sso import InspurSsoSession
+    s = InspurSsoSession(inspur_user, inspur_pwd)
+    s.login()  # 完成后 s.gsc 会话持有 GSC Cookie，可用 cookies_dict() 查看
+"""
+
+import re
+
+import requests
+
+from . import config
+
+GSC_BASE = config.BASE_URL
+INSPUR_HOST = "https://id.inspuronline.com"
+ROUTER_REDIRECT = "/api/runtime/sys/v1.0/routerRedirect"
+
+
+class InspurSsoSession:
+    """浪潮 InspurId CAS SSO -> GSC 会话。"""
+
+    def __init__(self, inspur_username: str, inspur_password: str):
+        self.user = inspur_username
+        self.pwd = inspur_password
+        self.gsc = requests.Session()
+        self.gsc.headers.update({
+            "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                           "AppleWebKit/537.36 (KHTML, like Gecko) "
+                           "Chrome/120.0 Safari/537.36"),
+        })
+        self.cas = requests.Session()
+        self.cas.headers.update(self.gsc.headers)
+
+    # ---- 第1步：拿浪潮授权地址 ----
+    def _get_authorize_url(self):
+        r = self.gsc.get(GSC_BASE + ROUTER_REDIRECT,
+                         headers={"Accept": "application/json, text/plain, */*"},
+                         allow_redirects=False)
+        # 200 或 302 都说明已有有效会话（routerRedirect 不再返回 401 授权地址）
+        if r.status_code in (200, 301, 302, 303):
+            return None
+        try:
+            j = r.json()
+            return j["error"]["redirect_uri"]
+        except Exception:
+            raise RuntimeError(f"无法解析授权地址: HTTP {r.status_code} {r.text[:200]}")
+
+    # ---- 第2步：访问授权页 -> CAS 登录页 ----
+    def _open_cas_login(self, authorize_url):
+        """访问授权页并跟随重定向落到 CAS 登录页，返回 (登录页 URL, 页面 HTML)。"""
+        r = self.cas.get(authorize_url, allow_redirects=True)
+        return r.url, r.text
+
+    def _parse_execution(self, html):
+        m = re.search(r'name="execution" value="([^"]+)"', html)
+        if not m:
+            raise RuntimeError("未找到 execution token")
+        return m.group(1)
+
+    def _parse_form_action(self, html, base_url):
+        m = re.search(r'<form[^>]*action="([^"]*)"[^>]*id="fm1"', html)
+        if m:
+            action = m.group(1)
+            if action.startswith("http"):
+                return action
+            return base_url + action
+        # 无 action 属性时返回空，由调用方回退到当前页 URL
+        return ""
+
+    # ---- 第3步：CAS 登录 ----
+    def _cas_login(self, login_url, html):
+        execution = self._parse_execution(html)
+        action = self._parse_form_action(html, login_url)
+        if not action or action in ("", INSPUR_HOST + "/login"):
+            # form 无 action 时，POST 到当前登录页完整 URL（含 service 参数）
+            action = login_url
+
+        data = {
+            "username": self.user,
+            "password": self.pwd,
+            "execution": execution,
+            "_eventId": "submit",
+            "geolocation": "",
+        }
+        # POST 登录，禁止自动跳转以便拿 ticket
+        resp = self.cas.post(action, data=data, allow_redirects=False)
+        return resp
+
+    # ---- 主流程 ----
+    def login(self, force: bool = False) -> bool:
+        # CAS 会话每次都用全新的（清掉浪潮 TGC，否则会被记住登录态跳过表单页）
+        self.cas = requests.Session()
+        self.cas.headers.update(self.gsc.headers)
+        if force:
+            # 强制重登：清空 GSC 会话 Cookie，让 routerRedirect 重新返回授权地址
+            self.gsc.cookies.clear()
+            print("[sso] 已清空 GSC 会话 Cookie，强制重新登录…")
+        print("[sso] 第1步：获取浪潮授权地址…")
+        auth_url = self._get_authorize_url()
+        if auth_url is None:
+            print("[sso] GSC 会话已存在（复用现有 Cookie）")
+            return True
+
+        print("[sso] 第2步：访问授权页 -> CAS 登录页…")
+        login_url, html = self._open_cas_login(auth_url)
+        print(f"[sso]   CAS 登录页: {login_url}")
+
+        print("[sso] 第3步：提交 CAS 登录…")
+        resp = self._cas_login(login_url, html)
+        print(f"[sso]   CAS 登录响应: HTTP {resp.status_code}")
+
+        if resp.status_code in (301, 302, 303):
+            location = resp.headers.get("Location", "")
+            print(f"[sso]   302 跳转到: {location[:120]}…")
+            # 跟随跳转（带 CAS cookie），最终回到 GSC routerRedirect 带 code
+            # 用 cas session 跟随，但 code 回调是到 GSC 域名，需要把跳转交给 gsc session
+            return self._follow_to_gsc(location)
+        else:
+            # 登录失败，可能返回 200 带错误信息
+            print(f"[sso]   CAS 登录失败，响应体: {resp.text[:300]}")
+            return False
+
+    def _follow_to_gsc(self, location) -> bool:
+        """跟随 CAS 302 链，把最终回调带到 GSC 会话，建立 GSC Cookie。
+
+        跳转链跨两个域（id.inspuronline.com <-> gsc.jianhuipaper.com），
+        需要根据 URL 的 hostname 选择对应的 session 来携带正确的 Cookie。
+        注意：不能用子串匹配（query 参数里可能含另一域名），必须用 hostname。
+        """
+        from urllib.parse import urlparse
+        loc = location
+        hops = 0
+        while loc and hops < 15:
+            url = loc if loc.startswith("http") else INSPUR_HOST + loc
+            host = urlparse(url).hostname or ""
+            s = self.gsc if "jianhuipaper.com" in host else self.cas
+            r = s.get(url, allow_redirects=False)
+            hops += 1
+            if r.status_code in (301, 302, 303):
+                loc = r.headers.get("Location", "")
+                print(f"[sso]   [{hops}] {r.status_code} -> {loc[:90]}…")
+            else:
+                print(f"[sso]   [{hops}] {r.status_code} 到达终点 {url[:90]}…")
+                break
+
+        return self.probe_gsc_session()
+
+    def probe_gsc_session(self) -> bool:
+        r = self.gsc.get(GSC_BASE + "/api/runtime/sys/v1.0/websession",
+                         headers={"Accept": "application/json"})
+        if r.status_code != 200:
+            return False
+        try:
+            return bool(r.json().get("sessionId"))
+        except Exception:
+            return False
+
+    def cookies_dict(self):
+        return {c.name: c.value for c in self.gsc.cookies}

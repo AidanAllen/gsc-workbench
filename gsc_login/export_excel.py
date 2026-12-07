@@ -1,0 +1,459 @@
+"""按筛选条件导出「木片对账单」/「木片结算单」Excel。
+
+两种版式分别复刻用户提供的模板（工作簿1.xlsx、木片结算单（2026.11.30）.xlsx）：
+标题、表头、明细、合计、签名/盖章区，宋体 + 细实线边框，A4 横向打印。
+
+数据来源：orders 表（筛选）+ track_pound 表（磅单）。
+没有磅单的订单也会导出一行，重量类留空，便于现场核对。
+"""
+
+import datetime
+import io
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, Side
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.properties import PageSetupProperties
+
+from gsc_login.common import query_orders
+from gsc_login.deduct import quality_deduct_values
+
+# ---------------------------------------------------------------- 版式常量
+
+THIN = Side(style="thin", color="000000")
+BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+TITLE_FONT = Font(name="宋体", size=18, bold=True)
+HEAD_FONT = Font(name="宋体", size=12, bold=True)
+BODY_FONT = Font(name="宋体", size=12)
+TOTAL_FONT = Font(name="宋体", size=10)
+PARTY_FONT = Font(name="宋体", size=11, bold=True)
+NOTE_FONT = Font(name="宋体", size=11)
+SMALL_BOLD_FONT = Font(name="宋体", size=10, bold=True)
+CENTER = Alignment(horizontal="center", vertical="center")
+LEFT = Alignment(horizontal="left", vertical="center")
+
+# 单元格格式：文本 / 2 位、3 位小数；结算单的金额列负值显示为红色（会计式）
+FMT = {"text": "@", "dec2": "#,##0.00", "dec3": "#,##0.000"}
+MONEY_FMT = '0.00_);[Red]\\(0.00\\)'
+
+STATUS_MAP = {"1": "未取号", "2": "已取号", "3": "已入场", "4": "已完成"}
+
+
+# ---------------------------------------------------------------- 对账单
+
+TITLE = "广西贵港市鼎荣实业投资有限公司木片对账单"
+SHEET_NAME = "木片对账单"
+
+# (表头文字, 数据键, 类型)  类型: text / dec2 / dec3 / seq / money
+COLUMNS = [
+    ("序号", "__seq__", "seq"),
+    ("交易时间", "trade_date", "text"),
+    ("供货人", "vendor_name", "text"),
+    ("车牌号", "car_num", "text"),
+    ("品名", "product_name", "text"),
+    ("司磅重量", "gross_weight", "dec3"),
+    ("总扣点", "total_deduct", "dec2"),
+    ("水分", "moisture", "dec2"),
+    ("结算重量", "settle_weight", "dec3"),
+    ("销售含税单价", "settle_price", "dec2"),
+    ("销售含税总价", "settle_amount", "dec2"),
+    ("非合约木片", "deduct8", "dec2"),
+    ("过大片", "deduct2", "dec2"),
+    ("木屑", "deduct1", "dec2"),
+    ("树皮", "deduct5", "dec2"),
+    ("木节", "deduct4", "dec2"),
+    ("腐材", "deduct3", "dec2"),
+    ("杂物", "deduct7", "dec2"),
+    ("单号", "sno", "text"),
+    ("库位", "location", "text"),
+    ("备注", "remark", "text"),
+]
+
+# 模板列宽（px → 字符宽度：(px-5)/7）
+WIDTHS = [7.30, 11.86, 34.10, 10.10, 10.60, 9.70, 8.40, 8.40, 12.10, 13.00, 13.00,
+          11.10, 8.30, 8.30, 8.30, 8.30, 8.30, 9.10, 16.70, 7.70, 7.30]
+
+# 合计行求和列：司磅重量 / 结算重量 / 销售含税总价
+SUM_COLS = [(6, "dec3"), (9, "dec3"), (11, "dec2")]
+
+
+# ---------------------------------------------------------------- 结算单
+
+SETTLE_TITLE = "木片结算单（{period}）"
+SETTLE_SHEET = "结算单"
+SETTLE_PARTY_A = "广西贵港市鼎荣实业投资有限公司"   # 甲方（需方）
+SETTLE_PARTY_B = "广西妍宇贸易有限公司"             # 乙方（供方）
+SETTLE_CONTRACT = "YY-DR-JH-20261125"
+
+SETTLE_COLUMNS = [
+    ("序号", "__seq__", "seq"),
+    ("交易时间", "trade_date", "text"),
+    ("车牌号", "car_num", "text"),
+    ("品名", "product_name", "text"),
+    ("司磅重量", "gross_weight", "dec3"),
+    ("总扣点", "total_deduct", "dec2"),
+    ("水分", "moisture", "dec2"),
+    ("结算重量", "settle_weight", "dec3"),
+    ("含税单价", "settle_price", "dec2"),
+    ("含税总价", "settle_amount", "dec2"),
+    ("非合约木片", "deduct8", "dec2"),
+    ("过大片", "deduct2", "dec2"),
+    ("木屑", "deduct1", "dec2"),
+    ("树皮", "deduct5", "dec2"),
+    ("木节", "deduct4", "dec2"),
+    ("腐材", "deduct3", "dec2"),
+    ("杂物", "deduct7", "dec2"),
+    ("单号", "sno", "text"),
+    ("已支付进度款", "paid", "money"),
+    ("还应支付", "unpaid", "money"),
+    ("备注", "remark", "text"),
+]
+
+# 结算单列宽（px → (px-5)/7）
+SETTLE_WIDTHS = [5.00, 12.00, 12.00, 10.10, 11.30, 9.40, 8.30, 13.30, 12.10,
+                 15.90, 13.00, 11.10, 9.90, 8.30, 8.30, 11.00, 8.30, 15.40,
+                 15.40, 13.40, 7.60]
+
+# 本期合计求和列：司磅重量 / 结算重量 / 含税总价 / 已支付进度款 / 还应支付
+SETTLE_SUM_COLS = [(5, "dec3"), (8, "dec3"), (10, "dec2"), (19, "money"), (20, "money")]
+
+
+# ---------------------------------------------------------------- 取数
+
+def _date_part(v):
+    """从各种时间字符串里取 YYYY-MM-DD。"""
+    if not v:
+        return ""
+    s = str(v).strip().replace("T", " ")
+    return s[:10] if len(s) >= 10 else s
+
+
+def _first_time(*values):
+    """按顺序取第一个能解析出日期的时间值，返回其原始字符串；都没有返回 ""。"""
+    for v in values:
+        if v and _date_part(v):
+            return str(v).strip()
+    return ""
+
+
+def _num(v):
+    """字符串转数字；空值 / 非数字返回 None（单元格留空）。"""
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return v
+    s = str(v).strip().replace(",", "")
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def collect_rows(group=None, keyword=None, status=None, enter_date=None,
+                 product_type=None):
+    """按筛选条件取出订单 + 磅单，返回可直接写入表格的行 dict 列表。
+
+    筛选口径与列表页一致（共用 query_orders）。按交易时间先后升序，没有时间的排最后。
+    """
+    rows = []
+    for o in query_orders(group, keyword, status, enter_date, product_type):
+        p = o["_pound"] or {}
+        raw = o["_raw"]
+        trade = _first_time(p.get("enter_time"), p.get("out_time"),
+                           o.get("enter_time"), o.get("bill_date"),
+                           raw.get("ENTERTIME"))
+
+        # 司磅重量 = 净重 = 毛重 - 皮重（GSC 页面「司磅重量」即净重，非毛重）
+        gw = _num(p.get("gross_weight"))
+        tw = _num(p.get("tare_weight"))
+        net = round(gw - tw, 3) if gw is not None and tw is not None else None
+
+        # 质检扣点「值」：与网站详情页共用 gsc_login.deduct 的统一口径
+        dv = quality_deduct_values(p)
+
+        # 按完整交易时间先后排序（同一天内也有先后），表格里只展示日期
+        rows.append({
+            "_sort": (trade == "", trade.replace("T", " "),
+                      str(p.get("sno") or o.get("bill_code") or "")),
+            "trade_date": _date_part(trade),
+            "vendor_name": p.get("vendor_name") or o.get("vendor_name") or "",
+            "car_num": p.get("car_num") or o.get("car_num") or raw.get("CARNUM", ""),
+            "product_name": (p.get("product_name") or o.get("product_type_name")
+                             or raw.get("PRODUCTTYPE_NAME", "")),
+            "gross_weight": net,  # 司磅重量 = 净重
+            "total_deduct": p.get("total_deduct"),
+            "moisture": p.get("moisture"),
+            "settle_weight": p.get("settle_weight"),
+            "settle_price": p.get("settle_price"),
+            "settle_amount": p.get("settle_amount"),
+            "deduct8": dv["deduct8"],       # 非合约木片
+            "deduct2": dv["deduct2"],       # 过大片
+            "deduct1": dv["deduct1"],       # 木屑/碎末
+            "deduct5": dv["deduct5"],       # 树皮/树枝
+            "deduct4": dv["deduct4"],       # 木节
+            "deduct3": dv["deduct3"],       # 腐材
+            "deduct7": dv["deduct7"],       # 杂物
+            "sno": p.get("sno") or o.get("bill_code") or raw.get("BILLCODE", ""),
+            "location": "",
+            "remark": "",
+        })
+
+    rows.sort(key=lambda r: r.pop("_sort"))
+    return rows
+
+
+# ---------------------------------------------------------------- 写表（两种版式共用）
+
+def _new_sheet(title, widths):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = title
+    for i, w in enumerate(widths, 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    return wb, ws
+
+
+def _write_header(ws, columns, row):
+    for i, (head, _, _) in enumerate(columns, 1):
+        c = ws.cell(row, i, head)
+        c.font = HEAD_FONT
+        c.alignment = CENTER
+        c.border = BORDER
+        c.number_format = "@"
+    ws.row_dimensions[row].height = 20
+
+
+def _cell_value(row, key, typ, idx):
+    if typ == "seq":
+        return idx
+    if typ == "money":
+        return None   # 已支付进度款 / 还应支付：留空待填
+    val = row.get(key, "")
+    if typ != "text":
+        return _num(val)
+    return "" if val is None else val
+
+
+def _write_detail(ws, columns, start_row, rows, wrap_keys=()):
+    """写入明细行，返回下一行的行号。"""
+    r = start_row
+    for idx, row in enumerate(rows, 1):
+        for i, (_, key, typ) in enumerate(columns, 1):
+            c = ws.cell(r, i, _cell_value(row, key, typ, idx))
+            c.font = BODY_FONT
+            c.alignment = Alignment(horizontal="center", vertical="center",
+                                    wrap_text=key in wrap_keys)
+            c.border = BORDER
+            c.number_format = MONEY_FMT if typ == "money" else FMT.get(typ, "@")
+        ws.row_dimensions[r].height = 20
+        r += 1
+    return r
+
+
+def _write_sum(ws, row, ncol, label, label_col, sum_cols, first_row, last_row, font):
+    """写入合计行：整行加边框，label_col 写文字，sum_cols 写 SUM 公式。"""
+    for i in range(1, ncol + 1):
+        c = ws.cell(row, i)
+        c.font = font
+        c.alignment = CENTER
+        c.border = BORDER
+    ws.cell(row, label_col, label)
+    for col, fmt in sum_cols:
+        letter = get_column_letter(col)
+        c = ws.cell(row, col, f"=SUM({letter}{first_row}:{letter}{last_row})")
+        c.number_format = MONEY_FMT if fmt == "money" else FMT[fmt]
+    ws.row_dimensions[row].height = 20
+
+
+def _setup_print(ws, last_col, last_row, title_rows):
+    """打印设置：A4 横向、缩到一页宽、每页重复标题行。"""
+    ws.print_area = f"A1:{last_col}{last_row}"
+    ws.print_title_rows = title_rows
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+
+
+def _save(wb):
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+# ---------------------------------------------------------------- 木片对账单
+
+def build_workbook(rows):
+    """把行数据渲染成对账单版式的工作簿，返回 BytesIO。"""
+    wb, ws = _new_sheet(SHEET_NAME, WIDTHS)
+    ncol = len(COLUMNS)
+    last_col = get_column_letter(ncol)
+
+    # 标题（合并到最后一列）
+    ws.merge_cells(f"A1:{last_col}1")
+    c = ws.cell(1, 1, TITLE)
+    c.font = TITLE_FONT
+    c.alignment = CENTER
+    ws.row_dimensions[1].height = 61
+
+    _write_header(ws, COLUMNS, 2)
+    r = _write_detail(ws, COLUMNS, 3, rows)
+
+    # 备用空行（有边框，模板里也有这一行）
+    blank = r
+    for i in range(1, ncol + 1):
+        c = ws.cell(blank, i)
+        c.font = BODY_FONT
+        c.alignment = CENTER
+        c.border = BORDER
+    ws.row_dimensions[blank].height = 20
+
+    _write_sum(ws, blank + 1, ncol, "合计", 1, SUM_COLS, 3, blank, TOTAL_FONT)
+
+    # 空分隔行（无边框）后是送货 / 收货签名区（B 列、N 列）
+    ws.row_dimensions[blank + 2].height = 17
+    sign_start = blank + 3
+    for idx, (left, right) in enumerate([("送货经手人签名：", "收货经手人签名："),
+                                         ("送货单位盖章：", "收货单位盖章："),
+                                         ("日期：", "日期：")]):
+        for col, text in ((2, left), (14, right)):
+            c = ws.cell(sign_start + idx, col, text)
+            c.font = BODY_FONT
+            c.alignment = LEFT
+        ws.row_dimensions[sign_start + idx].height = 22
+
+    _setup_print(ws, last_col, sign_start + 2, "1:2")
+    return _save(wb)
+
+
+def make_filename(group=None, status=None, enter_date=None, product_type=None):
+    """木片对账单_已完成_松木精片_20261207_1305.xlsx"""
+    parts = ["木片对账单"]
+    if group:
+        parts.append(group)
+    if product_type:
+        parts.append(product_type)
+    if status:
+        parts.append(STATUS_MAP.get(str(status), str(status)))
+    if enter_date:
+        parts.append(enter_date)
+    parts.append(datetime.datetime.now().strftime("%Y%m%d_%H%M"))
+    # 文件名里的空格/斜杠换成下划线，避免下载失败
+    safe = "_".join(p.replace(" ", "").replace("/", "_") for p in parts if p)
+    return safe + ".xlsx"
+
+
+def export(group=None, keyword=None, status=None, enter_date=None,
+           product_type=None):
+    """导出对账单，返回 (文件字节流, 文件名, 行数)。"""
+    rows = collect_rows(group, keyword, status, enter_date, product_type)
+    return build_workbook(rows), make_filename(group, status, enter_date, product_type), len(rows)
+
+
+# ---------------------------------------------------------------- 木片结算单
+
+def _settle_filename(period=None):
+    """木片结算单_20261130_20261207_1505.xlsx"""
+    base = "木片结算单"
+    if period:
+        base += "_" + period.replace("-", "").replace(".", "").replace("/", "")
+    base += "_" + datetime.datetime.now().strftime("%Y%m%d_%H%M")
+    return base + ".xlsx"
+
+
+def build_settlement(rows, period=None):
+    """生成「结算单」版式的工作簿，返回 BytesIO。
+
+    period：结算期标签，写入标题括号里，如 "2026.11.30"；缺省取数据里最大交易日。
+    """
+    if period is None:
+        dates = [r["trade_date"] for r in rows if r.get("trade_date")]
+        period = max(dates) if dates else datetime.date.today().strftime("%Y.%m.%d")
+    # 统一成「2026.11.30」点分隔形式（模板风格）
+    period = str(period).replace("-", ".").replace("/", ".")
+    today = datetime.date.today()
+
+    wb, ws = _new_sheet(SETTLE_SHEET, SETTLE_WIDTHS)
+    ncol = len(SETTLE_COLUMNS)
+    last_col = get_column_letter(ncol)
+    wrap_left = Alignment(horizontal="left", vertical="center", wrap_text=True)
+
+    # 第 1 行：标题
+    ws.merge_cells(f"A1:{last_col}1")
+    c = ws.cell(1, 1, SETTLE_TITLE.format(period=period))
+    c.font = TITLE_FONT
+    c.alignment = CENTER
+    ws.row_dimensions[1].height = 60
+
+    # 第 2 行：甲乙双方名称
+    for col, text in ((2, f"甲方（需方）名称：{SETTLE_PARTY_A}"),
+                      (11, f"乙方（供方）名称：{SETTLE_PARTY_B}")):
+        c = ws.cell(2, col, text)
+        c.font = PARTY_FONT
+        c.alignment = LEFT
+    ws.row_dimensions[2].height = 31
+
+    # 第 3 行：合同说明 + 结算日期
+    c = ws.cell(3, 2, f"本结算对账单是编号为 {SETTLE_CONTRACT} 的《购销合同》项下的结算单")
+    c.font = NOTE_FONT
+    c.alignment = LEFT
+    c = ws.cell(3, 11, "结算日期：")
+    c.font = SMALL_BOLD_FONT
+    c.alignment = wrap_left
+    c = ws.cell(3, 12, today.strftime("%Y/%m/%d"))
+    c.font = SMALL_BOLD_FONT
+    c.alignment = wrap_left
+    c.number_format = "yyyy/m/d"
+    ws.row_dimensions[3].height = 31
+
+    # 第 4 行表头，第 5 行起明细，明细下一行本期合计（无备用空行）
+    _write_header(ws, SETTLE_COLUMNS, 4)
+    r = _write_detail(ws, SETTLE_COLUMNS, 5, rows, wrap_keys=("product_name",))
+    total = r
+    _write_sum(ws, total, ncol, "本期合计", 2, SETTLE_SUM_COLS, 5, max(r - 1, 4),
+               PARTY_FONT)
+
+    # 空 2 行后是盖章 / 经办人 / 部门审核 / 日期区
+    sign_start = total + 3
+    ws.row_dimensions[total + 1].height = 20
+    ws.row_dimensions[total + 2].height = 20
+    for idx, (left, right, height) in enumerate([
+            (f"需方（甲方）盖章：{SETTLE_PARTY_A}", f"供方（乙方）盖章： {SETTLE_PARTY_B}", 20),
+            ("经办人：", "经办人：", 31),
+            ("部门审核：", None, 31)]):
+        for col, text in ((2, left), (12, right)):
+            if text is None:
+                continue
+            c = ws.cell(sign_start + idx, col, text)
+            c.font = BODY_FONT
+            c.alignment = LEFT
+        ws.row_dimensions[sign_start + idx].height = height
+
+    # 日期：两侧各一个合并单元格
+    date_row = sign_start + 3
+    date_fmt = 'yyyy"年"m"月"d"日";@'
+    for label_col, value_col, end_col in ((2, 3, 4), (12, 13, 14)):
+        c = ws.cell(date_row, label_col, "日期：")
+        c.font = BODY_FONT
+        c.alignment = LEFT
+        ws.merge_cells(start_row=date_row, start_column=value_col,
+                       end_row=date_row, end_column=end_col)
+        c = ws.cell(date_row, value_col, today)
+        c.font = BODY_FONT
+        c.alignment = CENTER
+        c.number_format = date_fmt
+    ws.row_dimensions[date_row].height = 22
+
+    _setup_print(ws, last_col, date_row, "1:4")
+    return _save(wb)
+
+
+def export_settlement(group=None, keyword=None, status=None, enter_date=None,
+                      product_type=None, period=None):
+    """导出结算单，返回 (文件字节流, 文件名, 行数)。"""
+    rows = collect_rows(group, keyword, status, enter_date, product_type)
+    return build_settlement(rows, period), _settle_filename(period), len(rows)
