@@ -57,12 +57,18 @@ XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 # 查询串参数 -> 列表/导出函数的参数名
 _FILTER_KEYS = {"group": "group", "keyword": "keyword", "status": "status",
-                "enterDate": "enter_date", "productType": "product_type"}
+                "enterDateStart": "enter_date_start", "enterDateEnd": "enter_date_end",
+                "productType": "product_type"}
 
 
 def _filters(qs):
     """列表与导出共用的筛选参数（空串视为未筛选）。"""
-    return {param: qs.get(key, [""])[0] or None for key, param in _FILTER_KEYS.items()}
+    f = {param: qs.get(key, [""])[0] or None for key, param in _FILTER_KEYS.items()}
+    # 兼容旧链接里的单一 enterDate：等价于当天（起止相同）
+    legacy = qs.get("enterDate", [""])[0] or None
+    if legacy and not f["enter_date_start"] and not f["enter_date_end"]:
+        f["enter_date_start"] = f["enter_date_end"] = legacy
+    return f
 
 
 class Handler(BaseHandler):

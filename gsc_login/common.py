@@ -14,6 +14,7 @@ from .crypto_protocol import (
     build_fcontext,
     build_functionid,
     build_plain_body,
+    build_plain_body_fields,
     encrypt_request,
 )
 
@@ -112,9 +113,44 @@ def fetch_all_orders(session, status_values, pagesize=100):
             for row in page]
 
 
+def fetch_orders_by_billcodes(session, bill_codes):
+    """按单号批量查这些单线上是否仍存在（任意状态），返回 {bill_code: row}。
+
+    用于「移出进行中」订单的终态判定：线上还能查到 → 已完成/作废；查不到 →
+    已被删除。只按 BILLCODE 命中，不做状态筛选，page/pagesize 与入参一致。
+    """
+    bill_codes = [b for b in (bill_codes or []) if b]
+    if not bill_codes:
+        return {}
+    fields = [
+        {"Left": "", "Field": "OSSIYKTPREORDER.BILLCODE",
+         "Operate": "6", "IsExpress": False, "Value": bill_codes,
+         "Right": "", "Logic": "1"},
+        {"Left": "", "Field": " OSSIYKTPREORDER.CREATORID",
+         "Operate": "5", "IsExpress": False, "Value": CREATOR_ID,
+         "Right": " ", "Logic": ""},
+    ]
+    body = build_plain_body_fields(ORDER_SQL_ID, fields, 1, len(bill_codes))
+    data, headers = encrypt_request(body)
+    functionid = build_functionid(USER_TOKEN, ORDER_SQL_ID)
+    headers["FContext"] = build_fcontext(USER_TOKEN, data, functionid)
+    r = session.post(BASE + LIST_API, data=data, headers=headers,
+                     timeout=config.REQUEST_TIMEOUT)
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code}")
+    try:
+        j = r.json()
+    except ValueError as e:
+        raise RuntimeError(f"getListPage 返回非 JSON：{r.text[:200]!r}") from e
+    if j.get("Code") != "ok":
+        raise RuntimeError(f"API {j.get('Code')}")
+    rows = j.get("Data", {}).get("Rows") or []
+    return {row.get("BILLCODE"): row for row in rows if row.get("BILLCODE")}
+
+
 # ---- 数据库：orders 表 ----
 def init_orders_table(conn):
-    """创建 orders 表（预约单列表）。"""
+    """创建 orders 表（预约单列表），并给旧库补 deleted 列。"""
     conn.execute("""
         CREATE TABLE IF NOT EXISTS orders (
             id TEXT PRIMARY KEY, group_name TEXT NOT NULL,
@@ -122,9 +158,14 @@ def init_orders_table(conn):
             driver TEXT, driver_phone TEXT, product_type_name TEXT,
             status TEXT, vendor_name TEXT, organization_name TEXT,
             bill_date TEXT, enter_time TEXT, queue_time TEXT,
-            created_time TEXT, raw_json TEXT, fetched_at TEXT
+            created_time TEXT, raw_json TEXT, fetched_at TEXT,
+            deleted INTEGER NOT NULL DEFAULT 0
         )
     """)
+    # 旧库迁移：已存在但缺 deleted 列时补上
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(orders)")}
+    if "deleted" not in cols:
+        conn.execute("ALTER TABLE orders ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
     conn.commit()
 
 
@@ -149,8 +190,8 @@ def save_orders(conn, group, rows):
             (id, group_name, bill_code, car_num, bill_type_name, driver,
              driver_phone, product_type_name, status, vendor_name,
              organization_name, bill_date, enter_time, queue_time,
-             created_time, raw_json, fetched_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+             created_time, raw_json, fetched_at, deleted)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)
             ON CONFLICT(id) DO UPDATE SET
                 group_name        = excluded.group_name,
                 bill_code         = COALESCE(excluded.bill_code,         orders.bill_code),
@@ -167,7 +208,8 @@ def save_orders(conn, group, rows):
                 queue_time        = COALESCE(excluded.queue_time,        orders.queue_time),
                 created_time      = COALESCE(excluded.created_time,      orders.created_time),
                 raw_json          = excluded.raw_json,
-                fetched_at        = excluded.fetched_at
+                fetched_at        = excluded.fetched_at,
+                deleted           = 0
         """, (
             rid, group,
             r.get("BILLCODE"), r.get("CARNUM"), r.get("BILLTYPE_NAME"),
@@ -215,6 +257,23 @@ def move_order_group(order_id, group):
         conn.close()
 
 
+def mark_order_deleted(order_id):
+    """把一笔订单标记为「已删除」（线上已查不到），列表/导出统一隐藏。
+
+    只改 deleted 标记，不动 group_name 与历史数据，便于追溯；若之后线上又
+    出现该单，save_orders 的 UPSERT 会把 deleted 归零自动「复活」。
+    返回受影响行数（0 表示该单本地不存在）。
+    """
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_orders_table(conn)
+        cur = conn.execute("UPDATE orders SET deleted=1 WHERE id=?", (order_id,))
+        conn.commit()
+        return cur.rowcount
+    finally:
+        conn.close()
+
+
 def _parse_raw(raw_json):
     try:
         return json.loads(raw_json) or {}
@@ -235,18 +294,19 @@ def _load_pounds(conn, order_ids):
     return result
 
 
-def query_orders(group=None, keyword=None, status=None, enter_date=None,
-                 product_type=None):
+def query_orders(group=None, keyword=None, status=None, enter_date_start=None,
+                 enter_date_end=None, product_type=None):
     """按筛选条件查询本地预约单并关联磅单，返回行 dict 列表（新→旧）。
 
-    分组 / 关键词 在 SQL 里过滤；状态 / 入场日期 / 品类 存在 raw_json 里，
+    分组 / 关键词 在 SQL 里过滤；状态 / 入场日期范围 / 品类 存在 raw_json 里，
     取出后在 Python 层过滤。列表页与 Excel 导出共用这一套筛选口径。
+    入场日期为闭区间 [enter_date_start, enter_date_end]，只给一端表示单边开区间。
     每行附带 _raw（接口原始字段）与 _pound（磅单记录，未抓到为 None）。
     """
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
-        sql, params = "SELECT * FROM orders WHERE 1=1", []
+        sql, params = "SELECT * FROM orders WHERE COALESCE(deleted,0)=0", []
         if group:
             sql += " AND group_name = ?"
             params.append(group)
@@ -264,8 +324,14 @@ def query_orders(group=None, keyword=None, status=None, enter_date=None,
             r["_raw"] = _parse_raw(r.pop("raw_json", None))
         if status:
             rows = [r for r in rows if str(r["_raw"].get("PREORDERSTATUS", "")) == str(status)]
-        if enter_date:
-            rows = [r for r in rows if (r["_raw"].get("ENTERTIME") or "").startswith(enter_date)]
+        if enter_date_start or enter_date_end:
+            # ENTERTIME 形如 2026-12-07 10:20:30，取前 10 位按日期比较；两端都含
+            lo = enter_date_start or "0000-01-01"
+            hi = enter_date_end or "9999-12-31"
+            if lo > hi:
+                lo, hi = hi, lo
+            rows = [r for r in rows
+                    if lo <= (r["_raw"].get("ENTERTIME") or "")[:10] <= hi]
         if product_type:
             rows = [r for r in rows if r["_raw"].get("PRODUCTTYPE_NAME") == product_type]
         pounds = _load_pounds(conn, [r["id"] for r in rows])
@@ -296,7 +362,8 @@ def db_stats():
     conn = sqlite3.connect(DB_PATH)
     try:
         groups = {g: c for g, c in conn.execute(
-            "SELECT group_name, COUNT(*) FROM orders GROUP BY group_name")}
+            "SELECT group_name, COUNT(*) FROM orders WHERE COALESCE(deleted,0)=0 "
+            "GROUP BY group_name")}
         pound_count = conn.execute("SELECT COUNT(*) FROM track_pound").fetchone()[0]
     finally:
         conn.close()
