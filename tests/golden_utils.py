@@ -6,11 +6,15 @@
 - 快照有值、现在值不同         → 警告（被改写，需人工判断是否源端修正）
 - 快照为空、现在有值           → 正常（结算回填、照片补抓）
 
-【结算回填放行】过磅当刻的待质检空壳里，结算类字段常是占位零（'0'/0/0.00），
-质检完成后写入真实值。若把占位零当有效值，这类正常回填会被误判为「改写」，
-基准永远无法通过、也就失去了放行条件的意义。因此：当某行发生
-「未结算 → 已结算」跃迁，且改动仅限结算类字段由占位零变为非零时，
-单独记为 settlement_filled（明示可核），不计入失败；其余改写一律照旧报警。
+【占位零回填放行】过磅当刻的待质检空壳里，结算类字段常是占位零
+（'0'/0/0.00/None/空串），质检分批写入真实值：有的先填水分、有的先填总扣点，
+未必整行一次性「未结算 → 已结算」。若把占位零当有效值，这类正常回填会被
+误判为「改写」，基准永远无法通过、也就失去了放行条件的意义。
+
+规则：结算类字段「占位零 → 非零」一律记为 zero_backfill（明示可核、不计失败）；
+其余改写一律照旧报警，特别是「非零有效值 → 另一个非零值」（防改坏已有数据）、
+「非空 → 清空」（防丢数据）、以及任何非结算字段的改写。
+这样既不误报正常回填，也不放宽对真实改坏的拦截。
 """
 
 import hashlib
@@ -58,15 +62,15 @@ def _placeholder(v):
         return False
 
 
-def _settled(row):
-    """已结算判定，与 track_pound.is_unsettled 生成列互补：
-    settle_weight 有值 且 total_deduct > 0。"""
-    if _blank(row.get("settle_weight")):
-        return False
-    try:
-        return float(str(row.get("total_deduct") or "0").strip()) > 0
-    except (TypeError, ValueError):
-        return False
+def _is_zero_backfill(col, before, after):
+    """结算类字段由占位零回填为真实值 → 正常、可见、不计失败。
+
+    注意 before 必须是占位零（含 None/空串/0），after 必须是非零：
+    「非零有效值 → 另一个非零值」不在此列，仍按改写报警。
+    """
+    return (col in SETTLEMENT_FIELDS
+            and _placeholder(before)
+            and not _placeholder(after))
 
 
 def snapshot(db_path):
@@ -119,15 +123,13 @@ def compare(db_path, snap):
 
     baseline = snap["rows"]
     missing, cleared, changed, filled = [], [], [], 0
-    settlement_filled = []
+    zero_backfill = []
 
     for oid, old in baseline.items():
         if oid not in current:
             missing.append((oid, old.get("bill_code")))
             continue
         now = current[oid]
-        # 本行是否刚完成质检结算：快照未结算、当前已结算
-        transition = (not _settled(old)) and _settled(now)
         for col in COMPARE_FIELDS:
             before, after = old.get(col), now.get(col)
             if _blank(before):
@@ -139,11 +141,8 @@ def compare(db_path, snap):
                 continue
             if str(before) == str(after):
                 continue
-            # 仅在「结算跃迁」时，放行结算类字段由占位零回填为真实值；
-            # 其余任何改写（含已结算行被改写、非结算字段被改写）仍报警。
-            if (transition and col in SETTLEMENT_FIELDS
-                    and _placeholder(before) and not _placeholder(after)):
-                settlement_filled.append((oid, old.get("bill_code"), col, before, after))
+            if _is_zero_backfill(col, before, after):
+                zero_backfill.append((oid, old.get("bill_code"), col, before, after))
             else:
                 changed.append((oid, old.get("bill_code"), col, before, after))
 
@@ -154,7 +153,7 @@ def compare(db_path, snap):
         "missing": missing,
         "cleared": cleared,
         "changed": changed,
-        "settlement_filled": settlement_filled,
+        "zero_backfill": zero_backfill,
         "added_count": len(added),
         "filled_count": filled,
         "ok": not missing and not cleared,
@@ -176,9 +175,9 @@ def format_report(rep, changed_limit=15):
         lines.append("字段被清空 %d 处（失败）：" % len(rep["cleared"]))
         for oid, bc, col, before, after in rep["cleared"][:changed_limit]:
             lines.append("  - %s %s: %r -> %r" % (bc, col, before, after))
-    sf = rep.get("settlement_filled", [])
+    sf = rep.get("zero_backfill", [])
     if sf:
-        lines.append("结算跃迁回填 %d 处（正常放行，明细可核）：" % len(sf))
+        lines.append("结算占位零回填 %d 处（正常放行，明细可核）：" % len(sf))
         for oid, bc, col, before, after in sf[:changed_limit]:
             lines.append("  - %s %s: %r -> %r" % (bc, col, before, after))
         if len(sf) > changed_limit:
