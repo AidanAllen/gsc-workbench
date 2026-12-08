@@ -49,18 +49,16 @@
   }
   .filters .f:hover { background: var(--primary-soft); color: var(--primary); }
   .filters .f.active { color: var(--primary); background: var(--primary-soft); font-weight: 500; }
-  .date-filter { display: flex; align-items: center; gap: 4px; flex-shrink: 0; position: relative; }
-  .date-filter .date-icon {
-    font-size: 14px; line-height: 1; cursor: pointer;
-    border: none; background: transparent; padding: 6px;
-    border-radius: 7px; transition: background .15s; color: var(--text-2);
+  .date-filter { display: flex; align-items: center; gap: 2px; flex-shrink: 0; position: relative; }
+  .date-filter .date-trigger {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; color: var(--text-2); cursor: pointer; white-space: nowrap;
+    border: none; background: transparent; padding: 6px 8px;
+    border-radius: 7px; transition: background .15s, color .15s;
   }
-  .date-filter .date-icon:hover { background: #f7f8fa; }
-  .date-filter .date-icon.active { color: var(--primary); background: var(--primary-soft); }
-  .date-filter input[type=date] {
-    font-size: 12px; padding: 6px 8px; border: 1px solid var(--border);
-    border-radius: 7px; color: var(--text); background: #fff;
-  }
+  .date-filter .date-trigger:hover { background: #f7f8fa; }
+  .date-filter .date-trigger.active { color: var(--primary); background: var(--primary-soft); }
+  .date-filter .dt-icon { font-size: 13px; line-height: 1; }
   .date-clear { font-size: 12px; color: var(--text-3); cursor: pointer; border: none; background: none; padding: 4px; }
   .date-clear:hover { color: var(--primary); }
 
@@ -105,7 +103,7 @@
     display: grid;
     grid-template-columns: repeat(7, 1fr);
     grid-auto-rows: 30px;
-    gap: 1px;
+    gap: 0;
   }
   .date-popup .dp-day {
     display: flex;
@@ -122,23 +120,42 @@
   .date-popup .dp-day.empty { cursor: default; }
   .date-popup .dp-day.empty:hover { background: transparent; }
   .date-popup .dp-day.today { color: var(--primary); font-weight: 600; }
+  /* 区间内：浅色连成一条；起止两端实心 */
+  .date-popup .dp-day.in-range { background: var(--primary-soft); color: var(--primary); border-radius: 0; }
+  .date-popup .dp-day.in-range:hover { background: #e2ecff; }
+  .date-popup .dp-day.range-start { border-radius: 6px 0 0 6px; }
+  .date-popup .dp-day.range-end { border-radius: 0 6px 6px 0; }
+  .date-popup .dp-day.range-start.range-end { border-radius: 6px; }
   .date-popup .dp-day.selected { background: var(--primary); color: #fff; font-weight: 600; }
   .date-popup .dp-day.selected:hover { background: var(--primary-hover); }
+  .date-popup .dp-hint {
+    font-size: 11px; color: var(--text-3); text-align: center;
+    margin-top: 8px; line-height: 1.4;
+  }
   .date-popup .dp-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
     margin-top: 10px;
     padding-top: 10px;
     border-top: 1px solid var(--border);
   }
   .date-popup .dp-selected { font-size: 12px; color: var(--text-2); }
   .date-popup .dp-selected b { color: var(--primary); }
+  .date-popup .dp-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
   .date-popup .dp-clear {
     font-size: 12px; color: var(--primary); cursor: pointer;
     border: none; background: none; padding: 4px 6px;
   }
   .date-popup .dp-clear:hover { opacity: .8; }
+  .date-popup .dp-apply {
+    font-size: 12px; color: #fff; background: var(--primary); cursor: pointer;
+    border: none; padding: 5px 12px; border-radius: 6px;
+  }
+  .date-popup .dp-apply:hover { background: var(--primary-hover); }
+  .date-popup .dp-apply:disabled { opacity: .4; cursor: default; background: var(--primary); }
 
   /* ===== 标签页 ===== */
   .tabs {
@@ -318,10 +335,12 @@
           <span>🔍</span>
           <input id="search" placeholder="搜索单号、流水号、车牌、司机" oninput="debouncedLoad()">
           <div class="date-filter">
-            <button class="date-icon" id="dateIcon" onclick="toggleDatePicker(event)" title="按入场日期筛选">📅</button>
-            <input type="date" id="enterDate" onchange="load(true)" style="display:none;">
-            <button class="date-clear" id="clearDate" onclick="clearEnterDate()" style="display:none;">✕</button>
-            <!-- 自定义日历弹窗 -->
+            <button class="date-trigger" id="dateTrigger" onclick="toggleDatePicker(event)" title="按入场日期范围筛选">
+              <span class="dt-icon">📅</span>
+              <span class="dt-text" id="dateText">入场日期</span>
+            </button>
+            <button class="date-clear" id="clearDate" onclick="clearEnterDate(event)" style="display:none;">✕</button>
+            <!-- 自定义日历弹窗（区间选择） -->
             <div class="date-popup" id="datePopup">
               <div class="dp-head">
                 <button class="dp-nav" onclick="calPrevMonth()">‹</button>
@@ -332,9 +351,13 @@
                 <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
               </div>
               <div class="dp-days" id="dpDays"></div>
+              <div class="dp-hint" id="dpHint">先点开始日期，再点结束日期</div>
               <div class="dp-foot">
                 <span class="dp-selected" id="dpSelected">未选择</span>
-                <button class="dp-clear" onclick="clearEnterDate()">清除</button>
+                <div class="dp-actions">
+                  <button class="dp-clear" onclick="clearEnterDate(event)">清除</button>
+                  <button class="dp-apply" id="dpApply" onclick="applyDateRange()">确定</button>
+                </div>
               </div>
             </div>
           </div>
@@ -420,13 +443,12 @@ function renderStatusFilters() {
 function switchTab(group) {
   currentGroup = group;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.group === group));
-  // 切换 tab 后清除所有筛选（状态、品类、搜索关键词、日期）
+  // 切换 tab 后清除所有筛选（状态、品类、搜索关键词、日期范围）
   currentStatus = '';
   currentProduct = '';
   document.getElementById('search').value = '';
-  document.getElementById('enterDate').value = '';
-  document.getElementById('clearDate').style.display = 'none';
-  document.getElementById('dateIcon').classList.remove('active');
+  dateStart = ''; dateEnd = ''; picking = false;
+  syncDateUI();
   document.getElementById('datePopup').classList.remove('show');
   renderStatusFilters();
   renderProductFilters();
@@ -455,36 +477,70 @@ function renderProductFilters() {
   });
 }
 
-// ---- 自定义日历 ----
+// ---- 自定义日历（入场日期范围） ----
 let calYear = null;   // 当前展示的年份
 let calMonth = null;  // 当前展示的月份 (0-11)
+let dateStart = '';   // 范围开始 YYYY-MM-DD
+let dateEnd = '';     // 范围结束；只选一天时与 dateStart 相同
+let picking = false;  // 已点第一下，等待选结束日期
+
+// 2026-12-08 -> 12/08
+function fmtShort(d) { return d.slice(5).replace('-', '/'); }
+
+function dateLabel() {
+  const s = dateStart || dateEnd;
+  const e = dateEnd || dateStart;
+  if (!s) return '入场日期';
+  if (s === e) return fmtShort(s);
+  // 跨年时补上年份，避免 12/28 ~ 01/03 分不清年份
+  if (s.slice(0, 4) !== e.slice(0, 4)) {
+    return `${s.replace(/-/g, '/')} ~ ${e.replace(/-/g, '/')}`;
+  }
+  return `${fmtShort(s)} ~ ${fmtShort(e)}`;
+}
+
+function syncDateUI() {
+  const has = !!(dateStart || dateEnd);
+  document.getElementById('dateText').textContent = dateLabel();
+  document.getElementById('dateTrigger').classList.toggle('active', has);
+  document.getElementById('clearDate').style.display = has ? 'inline-block' : 'none';
+}
 
 function toggleDatePicker(e) {
   if (e) e.stopPropagation();
   const popup = document.getElementById('datePopup');
   const willShow = !popup.classList.contains('show');
   if (willShow) {
-    // 打开时定位到当前选中日期所在月份，否则当月
-    const cur = document.getElementById('enterDate').value;
-    if (cur) {
-      const [y, m] = cur.split('-');
+    // 打开时定位到已有筛选的起始月，否则当月
+    const anchor = dateStart || dateEnd;
+    if (anchor) {
+      const [y, m] = anchor.split('-');
       calYear = parseInt(y); calMonth = parseInt(m) - 1;
     } else {
       const now = new Date();
       calYear = now.getFullYear(); calMonth = now.getMonth();
     }
+    // 重新打开视为重新选范围：下一次点击从新的开始日期算起
+    picking = false;
     renderCalendar();
   }
   popup.classList.toggle('show', willShow);
 }
 
 function renderCalendar() {
+  if (calYear === null || calMonth === null) {
+    const now = new Date();
+    calYear = now.getFullYear(); calMonth = now.getMonth();
+  }
   document.getElementById('dpTitle').textContent = `${calYear}年${calMonth + 1}月`;
   const first = new Date(calYear, calMonth, 1);
   const startWeek = first.getDay(); // 1号是星期几
   const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
   const today = new Date();
-  const selected = document.getElementById('enterDate').value; // 'YYYY-MM-DD'
+  // 区间端点（顺序反了也按先后取）
+  let lo = dateStart || dateEnd;
+  let hi = dateEnd || dateStart;
+  if (lo && hi && lo > hi) { const t = lo; lo = hi; hi = t; }
 
   const daysEl = document.getElementById('dpDays');
   let html = '';
@@ -493,19 +549,31 @@ function renderCalendar() {
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     let cls = 'dp-day';
-    if (dateStr === selected) cls += ' selected';
-    else if (calYear === today.getFullYear() && calMonth === today.getMonth() && d === today.getDate()) cls += ' today';
+    if (lo && hi && dateStr >= lo && dateStr <= hi) {
+      cls += ' in-range';
+      if (dateStr === lo) cls += ' range-start selected';
+      if (dateStr === hi) cls += ' range-end selected';
+    } else if (calYear === today.getFullYear() && calMonth === today.getMonth() && d === today.getDate()) {
+      cls += ' today';
+    }
     html += `<div class="${cls}" onclick="pickDate('${dateStr}')">${d}</div>`;
   }
   daysEl.innerHTML = html;
 
   // 底部选中提示
   const selEl = document.getElementById('dpSelected');
-  if (selected) {
-    selEl.innerHTML = `已选 <b>${selected}</b>`;
+  const hintEl = document.getElementById('dpHint');
+  if (dateStart && dateEnd && dateStart !== dateEnd) {
+    selEl.innerHTML = `已选 <b>${fmtShort(dateStart)} ~ ${fmtShort(dateEnd)}</b>`;
+    hintEl.textContent = '点击日期可重新选择范围';
+  } else if (dateStart || dateEnd) {
+    selEl.innerHTML = `已选 <b>${fmtShort(dateStart || dateEnd)}</b>`;
+    hintEl.textContent = '再点一个日期可选范围；只选一天则按当天筛选';
   } else {
     selEl.textContent = '未选择';
+    hintEl.textContent = '先点开始日期，再点结束日期';
   }
+  document.getElementById('dpApply').disabled = !(dateStart || dateEnd);
 }
 
 function calPrevMonth() {
@@ -521,17 +589,42 @@ function calNextMonth() {
 }
 
 function pickDate(dateStr) {
-  document.getElementById('enterDate').value = dateStr;
-  document.getElementById('datePopup').classList.remove('show');
-  load(true); // 触发筛选，load 内部会同步图标高亮和清除按钮
+  if (picking && dateStart) {
+    // 第二次点击 = 结束日期，顺序反了自动交换，选完立即筛选
+    if (dateStr < dateStart) { dateEnd = dateStart; dateStart = dateStr; }
+    else dateEnd = dateStr;
+    picking = false;
+    renderCalendar();
+    syncDateUI();
+    document.getElementById('datePopup').classList.remove('show');
+    load(true);
+    return;
+  }
+  // 第一次点击 = 开始日期，等第二个日期（此时不改触发器文案，避免看着像已生效）
+  dateStart = dateStr;
+  dateEnd = '';
+  picking = true;
+  renderCalendar();
 }
 
-function clearEnterDate() {
-  document.getElementById('enterDate').value = '';
-  document.getElementById('clearDate').style.display = 'none';
-  document.getElementById('dateIcon').classList.remove('active');
+function applyDateRange() {
+  if (!dateStart && !dateEnd) return;
+  // 只选了一端 → 按单日筛选
+  if (!dateEnd) dateEnd = dateStart;
+  if (!dateStart) dateStart = dateEnd;
+  picking = false;
   document.getElementById('datePopup').classList.remove('show');
   renderCalendar();
+  syncDateUI();
+  load(true);
+}
+
+function clearEnterDate(e) {
+  if (e) e.stopPropagation();
+  dateStart = ''; dateEnd = ''; picking = false;
+  document.getElementById('datePopup').classList.remove('show');
+  renderCalendar();
+  syncDateUI();
   load(true);
 }
 
@@ -539,9 +632,11 @@ function clearEnterDate() {
 document.addEventListener('click', function (e) {
   const popup = document.getElementById('datePopup');
   const filter = document.querySelector('.date-filter');
-  if (popup && popup.classList.contains('show') && !filter.contains(e.target)) {
-    popup.classList.remove('show');
-  }
+  if (!popup || !popup.classList.contains('show')) return;
+  // 选日期时会重建日历格，e.target 已脱离文档（isConnected=false），
+  // 此时不能当成「点到了外面」，否则选完第一个日期弹窗就被关掉
+  if (filter.contains(e.target) || !e.target.isConnected) return;
+  popup.classList.remove('show');
 });
 
 function debouncedLoad() {
@@ -562,9 +657,7 @@ async function load(reset = false) {
   }
   loading = true;
   const kw = document.getElementById('search').value.trim();
-  const enterDate = document.getElementById('enterDate').value;
-  document.getElementById('clearDate').style.display = enterDate ? 'inline-block' : 'none';
-  document.getElementById('dateIcon').classList.toggle('active', !!enterDate);
+  syncDateUI();
   const params = new URLSearchParams({
     group: currentGroup,
     keyword: kw,
@@ -572,7 +665,8 @@ async function load(reset = false) {
     pagesize: PAGE_SIZE,
   });
   if (currentStatus) params.set('status', currentStatus);
-  if (enterDate) params.set('enterDate', enterDate);
+  if (dateStart) params.set('enterDateStart', dateStart);
+  if (dateEnd) params.set('enterDateEnd', dateEnd);
   if (currentProduct) params.set('productType', currentProduct);
   try {
     const r = await fetch(`${API}/api/orders?${params.toString()}`);
@@ -610,10 +704,10 @@ function loadMore() {
 function buildExportUrl(format) {
   const params = new URLSearchParams({ group: currentGroup });
   const kw = document.getElementById('search').value.trim();
-  const enterDate = document.getElementById('enterDate').value;
   if (kw) params.set('keyword', kw);
   if (currentStatus) params.set('status', currentStatus);
-  if (enterDate) params.set('enterDate', enterDate);
+  if (dateStart) params.set('enterDateStart', dateStart);
+  if (dateEnd) params.set('enterDateEnd', dateEnd);
   if (currentProduct) params.set('productType', currentProduct);
   if (format) params.set('format', format);
   return `${API}/api/export?${params.toString()}`;
