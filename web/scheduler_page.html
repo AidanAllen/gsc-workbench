@@ -178,13 +178,16 @@
   .skip-banner .s-list { color: #9a6a20; margin-top: 2px; }
   .refresh-hint { font-size: 12px; color: var(--text-3); text-align: center; margin-top: 18px; }
 
-  /* ===== 桌面：只有一张任务卡时，日志与操作区并排，避免右侧大片留白 ===== */
+  /* ===== 桌面：只有一张任务卡时，日志与操作区并排；限宽避免整卡铺满显得过胖 ===== */
   .tc-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   @media (min-width: 1024px) {
-    .task-card:only-child { display: flex; flex-direction: row; align-items: stretch; gap: 20px; }
+    .task-card:only-child {
+      display: flex; flex-direction: row; align-items: stretch;
+      max-width: 1040px; padding: 16px 18px; gap: 18px;
+    }
     .task-card:only-child > .tc-main { flex: 1 1 0; }
     /* 日志面板绝对定位填满右栏：高度跟随左栏内容，不反过来把卡片撑高 */
-    .task-card:only-child > .logs-wrap { position: relative; flex: 0 0 40%; min-width: 0; }
+    .task-card:only-child > .logs-wrap { position: relative; flex: 0 0 42%; min-width: 0; }
     .task-card:only-child > .logs-wrap > .logs { position: absolute; inset: 0; max-height: none; }
     /* 底部渐隐：提示日志还能往下翻，而不是被硬切一刀 */
     .task-card:only-child > .logs-wrap::after {
