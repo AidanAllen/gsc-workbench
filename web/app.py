@@ -125,7 +125,11 @@ class Handler(BaseHandler):
             return
 
         if path == "/api/tasks":
-            self._send({k: t.snapshot() for k, t in scheduler_service.TASKS.items()})
+            # 已并入统一同步的旧任务（orders / completed）不进面板：
+            # 后端仍保留别名对象，旧链接调用 start/stop 时还能给出「已合并」的明确提示，
+            # 但控制面板上只该出现真正会跑的任务。
+            self._send({k: t.snapshot() for k, t in scheduler_service.TASKS.items()
+                        if not t.deprecated})
             return
 
         if path == "/api/tasks/logs":
@@ -258,6 +262,8 @@ def restore_tasks():
         print(f"[启动] 迁移旧任务状态失败：{e}")
 
     for t in scheduler_service.TASKS.values():
+        if t.deprecated:
+            continue                  # 旧别名只用于兼容调用，不参与启动恢复
         try:
             state = t.restore_state()
         except Exception as e:

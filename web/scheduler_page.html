@@ -128,9 +128,6 @@
   }
   .skip-banner .s-title { font-weight: 600; color: #7a4c07; }
   .skip-banner .s-list { color: #9a6a20; }
-  /* ---- 已合并的旧任务：灰掉但不删，避免用户误以为任务丢了 ---- */
-  .task-card.deprecated { opacity: .62; background: #fbfcfd; }
-  .badge.deprecated-badge { background: var(--border); color: var(--text-2); }
   .refresh-hint { font-size: 12px; color: var(--text-3); text-align: center; margin-top: 18px; }
   @media (max-width: 768px) {
     .stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -224,7 +221,6 @@ function escapeHtml(s) {
 }
 
 function badgeFor(t) {
-  if (t.deprecated) return '<span class="badge deprecated-badge">已合并</span>';
   if (t.executing) return '<span class="badge exec"><span class="dot"></span>执行中</span>';
   if (t.active) return '<span class="badge running"><span class="dot"></span>运行中</span>';
   return '<span class="badge stopped"><span class="dot"></span>已停止</span>';
@@ -292,25 +288,6 @@ function renderSkipBanner(info) {
 
 function renderTask(t) {
   const running = t.active || t.executing;
-  // 已合并的旧任务：不渲染调度/按钮组，只留日志历史，避免点了报错
-  if (t.deprecated) {
-    return `
-    <div class="task-card deprecated" data-key="${t.key}">
-      <div class="top">
-        <div>
-          <div class="name">${escapeHtml(t.name)}</div>
-          <div class="desc">${escapeHtml(t.desc)}</div>
-        </div>
-        ${badgeFor(t)}
-      </div>
-      <div class="meta"><span>该任务的功能已并入「统一同步」，此处仅保留历史日志，不再调度。</span></div>
-      <div class="btn-row">
-        <button class="btn" onclick="openLogModal('${t.key}', '${escapeHtml(t.name)}')">日志历史</button>
-      </div>
-      <div class="logs">${renderLogs(t.logs)}</div>
-    </div>
-  `;
-  }
   return `
     <div class="task-card" data-key="${t.key}">
       <div class="top">
@@ -371,10 +348,8 @@ async function loadAll() {
     lastReceipt = (receipt && receipt.receipts && receipt.receipts[0]) || null;
     skipInfo = skips || null;
     const grid = document.getElementById("task-grid");
-    // 统一同步排最前，废弃的旧任务排最后
-    const ordered = Object.values(tasks).sort((a, b) =>
-      (a.deprecated ? 1 : 0) - (b.deprecated ? 1 : 0));
-    grid.innerHTML = ordered.map(renderTask).join("");
+    // 接口已过滤掉已合并的旧任务，这里直接按返回顺序渲染（统一同步在最前）
+    grid.innerHTML = Object.values(tasks).map(renderTask).join("");
     if (stats && stats.groups) {
       const g = stats.groups;
       document.getElementById("stat-inprogress").textContent = g["进行中"] ?? 0;
