@@ -472,6 +472,9 @@ def unsettled_pound_orders(limit=None, max_age_days=30):
     limit: 最多返回几条（None 不限），按抓取时间升序，先处理账龄最长的。
     max_age_days: 超过这么多天仍未结算的单退出每轮重抓（转人工核对），
                   避免极少数卡住的单每轮都发一次请求。
+
+    作废单不进队列：订单 PREORDERSTATUS=5 或带 CANCELTIME（作废时间）的，
+    线上不会再写结算数据，重抓不到结果，直接排除（过滤下推到 SQL）。
     """
     conn = sqlite3.connect(DB_PATH)
     try:
@@ -482,6 +485,15 @@ def unsettled_pound_orders(limit=None, max_age_days=30):
             where = ("settle_weight IS NULL OR TRIM(settle_weight)='' "
                      "OR total_deduct IS NULL OR TRIM(total_deduct)='' "
                      "OR CAST(total_deduct AS REAL) <= 0")
+        # 作废单（状态 5，或带作废时间 CANCELTIME）线上不会再写结算数据，
+        # 留在队列里只会每轮空抓一次直到账龄到期，这里直接排除。
+        # json_valid 先判：历史行 raw_json 不是合法 JSON 时不让整条查询报错。
+        raw_ok = "json_valid(o.raw_json)"
+        where = ("(" + where + ") AND NOT EXISTS ("
+                 "SELECT 1 FROM orders o WHERE o.id = track_pound.order_id AND ("
+                 f"(CASE WHEN {raw_ok} THEN json_extract(o.raw_json,'$.PREORDERSTATUS') END) = '5'"
+                 f" OR COALESCE(CASE WHEN {raw_ok} THEN json_extract(o.raw_json,'$.CANCELTIME') END, '') <> ''"
+                 "))")
         args = []
         if max_age_days:
             cutoff = (datetime.now() - timedelta(days=max_age_days)).strftime(

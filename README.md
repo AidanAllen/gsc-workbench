@@ -198,6 +198,7 @@ sqlId: 6db5f9d8-7693-4efa-a79b-b2cf2da08e8b（YKT_BAMBOO_INSPECTION）
 - **幂等**：`INSERT ... ON CONFLICT DO UPDATE`，内容无变化不写库、不涨 `data_version`。
 - **留痕**：每次运行写 `sync_receipt`（新增/变更/移出/磅单写入/照片/转结算/跳过/失败/耗时），被锁拦截、同轮去重、无质检 ID、抓取失败写 `sync_skip_log`，均在控制面板回执条与拦截横幅可见。
 - **状态跃迁审计**：`order_status_event` 记录每笔订单的状态变化（from → to）。
+- **未结算兜底重抓**：每轮重抓「已有磅单但结算列为空」的订单（每轮上限 50 笔、账龄 30 天内）。**作废单不进队列**：订单 `PREORDERSTATUS=5` 或带 `CANCELTIME`（作废时间）的，线上不会再写结算数据，重抓不到结果，直接排除。
 
 ## 配置
 
