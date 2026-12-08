@@ -150,7 +150,11 @@ def fetch_orders_by_billcodes(session, bill_codes):
 
 # ---- 数据库：orders 表 ----
 def init_orders_table(conn):
-    """创建 orders 表（预约单列表），并给旧库补 deleted 列。"""
+    """创建 orders 表（预约单列表），给旧库补 deleted / voided 列。
+
+    deleted = 线上已物理删除；voided = 预约作废(5)或过号作废(6)。
+    两者都由列表与导出统一隐藏，但保留本地记录便于追溯。
+    """
     conn.execute("""
         CREATE TABLE IF NOT EXISTS orders (
             id TEXT PRIMARY KEY, group_name TEXT NOT NULL,
@@ -159,13 +163,22 @@ def init_orders_table(conn):
             status TEXT, vendor_name TEXT, organization_name TEXT,
             bill_date TEXT, enter_time TEXT, queue_time TEXT,
             created_time TEXT, raw_json TEXT, fetched_at TEXT,
-            deleted INTEGER NOT NULL DEFAULT 0
+            deleted INTEGER NOT NULL DEFAULT 0,
+            voided INTEGER NOT NULL DEFAULT 0
         )
     """)
-    # 旧库迁移：已存在但缺 deleted 列时补上
     cols = {r[1] for r in conn.execute("PRAGMA table_info(orders)")}
     if "deleted" not in cols:
         conn.execute("ALTER TABLE orders ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
+    if "voided" not in cols:
+        conn.execute("ALTER TABLE orders ADD COLUMN voided INTEGER NOT NULL DEFAULT 0")
+    # 幂等回填：旧库中已落库的作废单补打标记（状态回转时 save_orders 会归零）
+    conn.execute("""
+        UPDATE orders SET voided = 1
+        WHERE COALESCE(voided, 0) = 0
+          AND json_valid(raw_json)
+          AND CAST(json_extract(raw_json, '$.PREORDERSTATUS') AS TEXT) IN ('5', '6')
+    """)
     conn.commit()
 
 
@@ -176,6 +189,7 @@ def save_orders(conn, group, rows):
     改为 ON CONFLICT(id) 原地更新：
     - group_name 直接覆盖（进行中 ↔ 已完成 的跃迁就靠它体现）
     - 其余字段 COALESCE(excluded.x, 原值)：源端本次没返回就不覆盖历史值
+    - deleted 恒归零（线上重现即复活）；voided 按本次状态重判（5/6 作废）
     prev_status / status_changed_at 由状态判定处显式维护，这里不动。
     """
     cur = conn.cursor()
@@ -185,13 +199,15 @@ def save_orders(conn, group, rows):
         rid = r.get("ID") or r.get("BILLCODE")
         if not rid:
             continue
+        raw = json.dumps(r, ensure_ascii=False)
+        voided = 1 if str(r.get("PREORDERSTATUS") or "") in ("5", "6") else 0
         cur.execute("""
             INSERT INTO orders
             (id, group_name, bill_code, car_num, bill_type_name, driver,
              driver_phone, product_type_name, status, vendor_name,
              organization_name, bill_date, enter_time, queue_time,
-             created_time, raw_json, fetched_at, deleted)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)
+             created_time, raw_json, fetched_at, deleted, voided)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)
             ON CONFLICT(id) DO UPDATE SET
                 group_name        = excluded.group_name,
                 bill_code         = COALESCE(excluded.bill_code,         orders.bill_code),
@@ -209,14 +225,15 @@ def save_orders(conn, group, rows):
                 created_time      = COALESCE(excluded.created_time,      orders.created_time),
                 raw_json          = excluded.raw_json,
                 fetched_at        = excluded.fetched_at,
-                deleted           = 0
+                deleted           = 0,
+                voided            = excluded.voided
         """, (
             rid, group,
             r.get("BILLCODE"), r.get("CARNUM"), r.get("BILLTYPE_NAME"),
             r.get("DRIVER"), r.get("DRIVERPHONE"), r.get("PRODUCTTYPE_NAME"),
             r.get("STATUS"), r.get("VENDOR_NAME"), r.get("ORGANIZATION_NAME"),
             r.get("BILLDATE"), r.get("ENTERTIME"), r.get("QUEUETIME"),
-            r.get("CREATEDTIME"), json.dumps(r, ensure_ascii=False), now,
+            r.get("CREATEDTIME"), raw, now, voided,
         ))
         n += 1
     conn.commit()
@@ -306,7 +323,8 @@ def query_orders(group=None, keyword=None, status=None, enter_date_start=None,
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
-        sql, params = "SELECT * FROM orders WHERE COALESCE(deleted,0)=0", []
+        sql, params = ("SELECT * FROM orders "
+                       "WHERE COALESCE(deleted,0)=0 AND COALESCE(voided,0)=0"), []
         if group:
             sql += " AND group_name = ?"
             params.append(group)
@@ -362,7 +380,8 @@ def db_stats():
     conn = sqlite3.connect(DB_PATH)
     try:
         groups = {g: c for g, c in conn.execute(
-            "SELECT group_name, COUNT(*) FROM orders WHERE COALESCE(deleted,0)=0 "
+            "SELECT group_name, COUNT(*) FROM orders "
+            "WHERE COALESCE(deleted,0)=0 AND COALESCE(voided,0)=0 "
             "GROUP BY group_name")}
         pound_count = conn.execute("SELECT COUNT(*) FROM track_pound").fetchone()[0]
     finally:

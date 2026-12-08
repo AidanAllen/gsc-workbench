@@ -473,8 +473,9 @@ def unsettled_pound_orders(limit=None, max_age_days=30):
     max_age_days: 超过这么多天仍未结算的单退出每轮重抓（转人工核对），
                   避免极少数卡住的单每轮都发一次请求。
 
-    作废单不进队列：订单 PREORDERSTATUS=5 或带 CANCELTIME（作废时间）的，
-    线上不会再写结算数据，重抓不到结果，直接排除（过滤下推到 SQL）。
+    作废单不进队列：订单 PREORDERSTATUS=5（预约作废）或 6（过号作废），
+    或带 CANCELTIME（作废时间）的，线上不会再写结算数据，重抓不到结果，
+    直接排除（过滤下推到 SQL）。判据与 orders.voided 标记一致。
     """
     conn = sqlite3.connect(DB_PATH)
     try:
@@ -485,13 +486,15 @@ def unsettled_pound_orders(limit=None, max_age_days=30):
             where = ("settle_weight IS NULL OR TRIM(settle_weight)='' "
                      "OR total_deduct IS NULL OR TRIM(total_deduct)='' "
                      "OR CAST(total_deduct AS REAL) <= 0")
-        # 作废单（状态 5，或带作废时间 CANCELTIME）线上不会再写结算数据，
-        # 留在队列里只会每轮空抓一次直到账龄到期，这里直接排除。
+        # 作废单（状态 5 预约作废 / 6 过号作废，或带作废时间 CANCELTIME）
+        # 线上不会再写结算数据，留在队列里只会每轮空抓一次直到账龄到期，直接排除。
         # json_valid 先判：历史行 raw_json 不是合法 JSON 时不让整条查询报错。
         raw_ok = "json_valid(o.raw_json)"
+        status_expr = ("CASE WHEN " + raw_ok +
+                       " THEN CAST(json_extract(o.raw_json,'$.PREORDERSTATUS') AS TEXT) END")
         where = ("(" + where + ") AND NOT EXISTS ("
                  "SELECT 1 FROM orders o WHERE o.id = track_pound.order_id AND ("
-                 f"(CASE WHEN {raw_ok} THEN json_extract(o.raw_json,'$.PREORDERSTATUS') END) = '5'"
+                 f"{status_expr} IN ('5','6')"
                  f" OR COALESCE(CASE WHEN {raw_ok} THEN json_extract(o.raw_json,'$.CANCELTIME') END, '') <> ''"
                  "))")
         args = []
