@@ -129,7 +129,14 @@ def init_orders_table(conn):
 
 
 def save_orders(conn, group, rows):
-    """批量写入/覆盖 orders 表，返回入库条数。"""
+    """批量写入订单，返回入库条数（幂等 UPSERT）。
+
+    不用 INSERT OR REPLACE：REPLACE 先删后插，会清掉未提供的新增列。
+    改为 ON CONFLICT(id) 原地更新：
+    - group_name 直接覆盖（进行中 ↔ 已完成 的跃迁就靠它体现）
+    - 其余字段 COALESCE(excluded.x, 原值)：源端本次没返回就不覆盖历史值
+    prev_status / status_changed_at 由状态判定处显式维护，这里不动。
+    """
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     n = 0
@@ -138,12 +145,29 @@ def save_orders(conn, group, rows):
         if not rid:
             continue
         cur.execute("""
-            INSERT OR REPLACE INTO orders
+            INSERT INTO orders
             (id, group_name, bill_code, car_num, bill_type_name, driver,
              driver_phone, product_type_name, status, vendor_name,
              organization_name, bill_date, enter_time, queue_time,
              created_time, raw_json, fetched_at)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET
+                group_name        = excluded.group_name,
+                bill_code         = COALESCE(excluded.bill_code,         orders.bill_code),
+                car_num           = COALESCE(excluded.car_num,           orders.car_num),
+                bill_type_name    = COALESCE(excluded.bill_type_name,    orders.bill_type_name),
+                driver            = COALESCE(excluded.driver,            orders.driver),
+                driver_phone      = COALESCE(excluded.driver_phone,      orders.driver_phone),
+                product_type_name = COALESCE(excluded.product_type_name, orders.product_type_name),
+                status            = COALESCE(excluded.status,            orders.status),
+                vendor_name       = COALESCE(excluded.vendor_name,       orders.vendor_name),
+                organization_name = COALESCE(excluded.organization_name, orders.organization_name),
+                bill_date         = COALESCE(excluded.bill_date,         orders.bill_date),
+                enter_time        = COALESCE(excluded.enter_time,        orders.enter_time),
+                queue_time        = COALESCE(excluded.queue_time,        orders.queue_time),
+                created_time      = COALESCE(excluded.created_time,      orders.created_time),
+                raw_json          = excluded.raw_json,
+                fetched_at        = excluded.fetched_at
         """, (
             rid, group,
             r.get("BILLCODE"), r.get("CARNUM"), r.get("BILLTYPE_NAME"),
