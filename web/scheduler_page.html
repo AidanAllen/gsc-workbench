@@ -13,6 +13,11 @@
   body { -webkit-tap-highlight-color: transparent; }
   button, .btn { touch-action: manipulation; }
 
+  /* 桌面统一内容列：页头 / 统计条 / 任务卡 / 底部提示共用同一宽度与左右边缘 */
+  @media (min-width: 1024px) {
+    .header, .stats-bar, .task-grid, .refresh-hint { max-width: 1040px; }
+  }
+
   /* ===== 页头 ===== */
   .header {
     display: flex;
@@ -183,7 +188,7 @@
   @media (min-width: 1024px) {
     .task-card:only-child {
       display: flex; flex-direction: row; align-items: stretch;
-      max-width: 1040px; padding: 16px 18px; gap: 18px;
+      padding: 16px 18px; gap: 18px;
     }
     .task-card:only-child > .tc-main { flex: 1 1 0; }
     /* 日志面板绝对定位填满右栏：高度跟随左栏内容，不反过来把卡片撑高 */
