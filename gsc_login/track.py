@@ -74,6 +74,38 @@ POUND_FIELD_MAP = {
 }
 
 
+# ---------------------------------------------------------------------------
+# 写边界（S2.4）：同一列只能有一个归属路径
+#
+# 三条写库路径（新增 / 状态跃迁 / 未结算兜底）共用 save_pound，
+# 但允许改写的列不同。不设边界时，兜底重抓会用「过磅当刻的值」
+# 覆盖掉后续跃迁写进去的结算值，反过来也一样。
+#
+# 口径：
+#   new / manual / transition  全部列可写，但「源端没返回或返回空」一律保留旧值
+#                              （实现见 _effective_row：空值不覆盖，等同 COALESCE 语义）
+#   unsettled                  仅结算类列，毛皮净 / 车牌 / 照片一律不碰
+#   backfill                   只读比对，一行都不写
+#
+# transition 之所以敢开全列：跃迁那一刻源端若已有结算数据，写进去是对的；
+# 若还没有，空值会被挡掉，不会把已结算的值冲成空。
+# ---------------------------------------------------------------------------
+
+# 结算类列：未结算兜底重抓（unsettled）唯一允许改写的范围
+POUND_SETTLE_COLUMNS = frozenset(
+    {"settle_weight", "settle_price", "settle_amount", "total_deduct", "moisture"}
+    | set(POUND_UDEC_FIELDS.values())
+)
+
+POUND_WRITE_SCOPE = {
+    "new": None,                       # None = 不限列
+    "manual": None,
+    "transition": None,
+    "unsettled": POUND_SETTLE_COLUMNS,
+    "backfill": frozenset(),           # 空集 = 不写
+}
+
+
 def init_track_table():
     """建 track_pound 表（幂等）。"""
     conn = sqlite3.connect(DB_PATH)
@@ -251,34 +283,52 @@ def _to_num(v):
         return None
 
 
+def _has_value(v):
+    """有值判定：None、空串、纯空白都算「源端没给」，不允许覆盖旧值。"""
+    return v is not None and str(v).strip() != ""
+
+
 def save_pound(order_id, bill_code, row, photo_count=0, source="manual"):
-    """磅单字段 + 照片计数写入 track_pound 表（幂等 UPSERT）。
+    """磅单字段 + 照片计数写入 track_pound 表（幂等 UPSERT，按写边界收窄）。
 
     不再用 INSERT OR REPLACE：REPLACE 是「先删后插」，会把 photo_count
     重置为传入值、把新增列（settled_at / data_version / last_sync_source）
     清成默认值。改用 ON CONFLICT 原地更新，规则如下：
-    - 普通字段 COALESCE(excluded.x, 原值)：源端本次没返回就不覆盖历史值
-    - photo_count 取两者较大值，避免某轮无照片把已有计数清零
-    - data_version 自增，用于判断同一行被写过几次
-    - settled_at 在首次「已结算」时打点，之后保持不变（供账龄统计）
-    source: 写入来源（new / transition / unsettled / backfill / manual），供反查
+
+    - 逐列先在 Python 侧算出「有效值」：源端有值用新值，无值（None/空串）保留旧值，
+      再把有效值整列写回。合并只有一处实现，避免 SQL 与 Python 两套口径不一致。
+    - photo_count 取「旧值与新值的较大者」，某轮没照片不会把已有计数清零。
+    - settled_at 在首次「已结算」时打点，之后保持不变（供账龄统计）。
+    - extra_fields 做合并而非整体覆盖，源端本次没返回的 UDEC 原值不会丢。
+    - data_version 只在真正发生写入时 +1，用于判断同一行被写过几次。
+
+    source: 写入来源，同时决定写边界（见 POUND_WRITE_SCOPE）
+            new / transition / unsettled / backfill / manual
+
+    返回 1 表示已写入（含首插与真实变更），0 表示未写入（该来源不允许写，或内容无变化）。
     """
+    if source not in POUND_WRITE_SCOPE:
+        raise ValueError("未知写入来源：%r（可选 %s）"
+                         % (source, "/".join(sorted(POUND_WRITE_SCOPE))))
+    allow = POUND_WRITE_SCOPE[source]
+
     conn = sqlite3.connect(DB_PATH)
     try:
         cur = conn.cursor()
+        have = {r[1] for r in cur.execute("PRAGMA table_info(track_pound)")}
+        if not have:
+            raise RuntimeError("track_pound 表不存在，请先执行 init_track_table()")
+        if allow is not None and not allow:
+            return 0                       # backfill：只读比对，不写库
+
         mapped = {"bill_code": bill_code}
-        extra = {}
         for field, col in POUND_FIELD_MAP.items():
             if field in row:
                 mapped[col] = row[field]
+        extra = {}
         for k, v in row.items():
             if k not in POUND_FIELD_MAP and v not in (None, ""):
                 extra[k] = v
-        # 净重兜底：NETWEIGHT 未结算时为 0/缺省，用 毛重 - 皮重
-        if not _to_num(mapped.get("net_weight")):
-            gw, tw = _to_num(mapped.get("gross_weight")), _to_num(mapped.get("tare_weight"))
-            if gw is not None and tw is not None:
-                mapped["net_weight"] = round(gw - tw, 3)
         # 扣点「值」UDEC 字段即便已映射进 deduct 列，也原样保留一份到 extra_fields：
         # 读取层（gsc_login.deduct）优先读这里的原始值，避免历史「率」映射口径污染。
         # 全集由 DEDUCT_FIELDS 的候选（含一段/二段、历史量口径）派生，新增扣点不会漏。
@@ -286,41 +336,79 @@ def save_pound(order_id, bill_code, row, photo_count=0, source="manual"):
             if udec_key in row and row[udec_key] not in (None, ""):
                 extra[udec_key] = row[udec_key]
 
-        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        have = {r[1] for r in cur.execute("PRAGMA table_info(track_pound)")}
+        # 净重兜底：NETWEIGHT 未结算时为 0/缺省，用 毛重 - 皮重
+        if not _to_num(mapped.get("net_weight")):
+            gw, tw = _to_num(mapped.get("gross_weight")), _to_num(mapped.get("tare_weight"))
+            if gw is not None and tw is not None:
+                mapped["net_weight"] = round(gw - tw, 3)
 
-        cols = ["order_id", "bill_code"] + list(POUND_FIELD_MAP.values()) + \
-               ["extra_fields", "photo_count", "fetched_at"]
-        vals = [order_id, bill_code] + [mapped.get(c) for c in POUND_FIELD_MAP.values()]
-        vals += [json.dumps(extra, ensure_ascii=False), photo_count, now]
+        # 写边界过滤：只留下本来源允许改写的列（bill_code 恒保留）
+        if allow is not None:
+            mapped = {k: v for k, v in mapped.items() if k == "bill_code" or k in allow}
+
+        old_row = cur.execute(
+            "SELECT * FROM track_pound WHERE order_id=?", (order_id,)).fetchone()
+        old = (dict(zip([d[0] for d in cur.description], old_row))
+               if old_row else None)
+
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cols = [c for c in (["order_id", "bill_code"] + list(POUND_FIELD_MAP.values())
+                            + ["extra_fields", "photo_count", "fetched_at"])
+                if c in have]
         if "last_sync_source" in have:
             cols.append("last_sync_source")
-            vals.append(source)
         if "settled_at" in have:
-            # 首次写入就已结算的单，必须在 INSERT 分支打点；
-            # 只在 ON CONFLICT 里算的话，新记录永远拿不到 settled_at。
-            settled_now = (bool(str(mapped.get("settle_weight") or "").strip())
-                           and (_to_num(mapped.get("total_deduct")) or 0) > 0)
             cols.append("settled_at")
-            vals.append(now if settled_now else None)
+        if "data_version" in have:
+            cols.append("data_version")     # 首插即 1，冲突分支 +1
 
-        set_parts = []
+        vals, dirty = [], False
         for c in cols:
             if c == "order_id":
+                vals.append(order_id)
+                continue
+            if c == "data_version":
+                vals.append(1)              # 新行：这是第 1 次写入
+                continue
+            if c == "fetched_at":
+                vals.append(now)
+                continue
+            if c == "last_sync_source":
+                vals.append(source)
                 continue
             if c == "photo_count":
-                set_parts.append(
-                    "photo_count = MAX(COALESCE(excluded.photo_count, 0), "
-                    "COALESCE(track_pound.photo_count, 0))")
-            elif c in ("fetched_at", "last_sync_source"):
-                set_parts.append("%s = excluded.%s" % (c, c))
+                v = max(int(photo_count or 0), int((old or {}).get("photo_count") or 0))
+            elif c == "extra_fields":
+                prev = {}
+                if old and old.get("extra_fields"):
+                    try:
+                        prev = json.loads(old["extra_fields"]) or {}
+                    except (TypeError, ValueError):
+                        prev = {}
+                v = json.dumps({**prev, **extra}, ensure_ascii=False)
             elif c == "settled_at":
-                # 已结算且历史上没打点 → 记首次转结算时间；否则保持原值
-                set_parts.append(
-                    "settled_at = COALESCE(track_pound.settled_at, excluded.settled_at)")
+                # 首次写入就已结算的单，必须在 INSERT 分支打点；
+                # 只在 ON CONFLICT 里算的话，新记录永远拿不到 settled_at。
+                settled_now = (_has_value(mapped.get("settle_weight"))
+                               and (_to_num(mapped.get("total_deduct")) or 0) > 0)
+                v = (old or {}).get("settled_at") or (now if settled_now else None)
+            elif c in mapped:
+                new_v = mapped.get(c)
+                v = new_v if _has_value(new_v) else (old or {}).get(c)
             else:
-                set_parts.append("%s = COALESCE(excluded.%s, track_pound.%s)" % (c, c, c))
-        if "data_version" in have:
+                # 本来源不允许写这一列：原样保留旧值，绝不会被清空
+                v = (old or {}).get(c)
+            vals.append(v)
+            # 按字符串比较：源端有时给数字、有时给字符串，同样的值不应算作变更
+            if old is not None and str(v) != str(old.get(c)):
+                dirty = True
+
+        if old is not None and not dirty:
+            return 0                       # 内容无变化：不写库、不涨 data_version
+
+        set_parts = ["%s = excluded.%s" % (c, c) for c in cols
+                     if c not in ("order_id", "data_version")]
+        if "data_version" in cols:
             set_parts.append("data_version = COALESCE(track_pound.data_version, 0) + 1")
 
         sql = ("INSERT INTO track_pound (%s) VALUES (%s) "
@@ -328,6 +416,7 @@ def save_pound(order_id, bill_code, row, photo_count=0, source="manual"):
                % (",".join(cols), ",".join(["?"] * len(cols)), ", ".join(set_parts)))
         cur.execute(sql, vals)
         conn.commit()
+        return 1
     finally:
         conn.close()
 
@@ -396,14 +485,19 @@ def update_photo_count(order_id, count):
     conn.close()
 
 
-def fetch_order_track(session, order_id, bill_code, with_images=True):
-    """单笔订单的完整磅单抓取（字段 + 照片），返回 (row, photo_count)。
+def resync_pound(session, order_id, bill_code, scope="new", with_images=True):
+    """单笔订单的完整磅单重抓（字段 + 照片）并按 scope 落库。
 
-    row 为 None 表示磅单查询失败（可能尚未过磅）。
-    照片包含：过磅照片/质检照片（用质检ID）+ 驾驶证照片（用订单ID）。
-    驾驶证照片不依赖质检ID（未取号/已取号订单也有），故先抓。
+    三条写库路径（新增 / 状态跃迁 / 未结算兜底）都调这里，区别只在 scope：
+    抓取与照片下载完全一致，写库范围由 POUND_WRITE_SCOPE 决定。
+
+    scope: new / transition / unsettled / backfill / manual（见 POUND_WRITE_SCOPE）
+
+    返回 (row, photo_count, err)：
+    - row 为 None 表示没拿到磅单，err 说明原因（无质检ID / 磅单查询失败）
+    - 照片包含过磅照片、质检照片（用质检ID）+ 驾驶证照片（用订单ID）；
+      驾驶证照片不依赖质检ID（未取号/已取号订单也有），故先抓。
     """
-    # 驾驶证照片（用订单ID查，与是否入场过磅无关；未取号/已取号订单也有）
     license_count = 0
     if with_images:
         try:
@@ -421,15 +515,25 @@ def fetch_order_track(session, order_id, bill_code, with_images=True):
     n = 0
     if with_images:
         n = fetch_photos(session, iid, bill_code)
-    save_pound(order_id, bill_code, row, photo_count=n)
+    save_pound(order_id, bill_code, row, photo_count=n, source=scope)
     return row, n, None
 
 
-def fetch_pound_for_orders(session, orders, with_images=True, log=None):
+def fetch_order_track(session, order_id, bill_code, with_images=True, scope="new"):
+    """单笔订单的完整磅单抓取（字段 + 照片），返回 (row, photo_count, err)。
+
+    兼容旧调用方，等价于 resync_pound(..., scope=scope)。
+    """
+    return resync_pound(session, order_id, bill_code,
+                        scope=scope, with_images=with_images)
+
+
+def fetch_pound_for_orders(session, orders, with_images=True, log=None, scope="new"):
     """批量抓磅单（供定时任务调用）。
 
     orders: [(order_id, bill_code), ...]
     log: 可选回调 log(msg)
+    scope: 写边界（new / transition / unsettled / manual），透传给 resync_pound
     返回 (成功数, 跳过数, 照片总数)。
     """
     init_track_table()
@@ -437,8 +541,8 @@ def fetch_pound_for_orders(session, orders, with_images=True, log=None):
     for oid, bill_code in orders:
         t0 = time.time()   # 每笔订单的耗时写进日志，照片多时一眼能看出是在跑还是卡住
         try:
-            row, n, err = fetch_order_track(session, oid, bill_code,
-                                            with_images=with_images)
+            row, n, err = resync_pound(session, oid, bill_code,
+                                       scope=scope, with_images=with_images)
             if err:
                 skip += 1
                 if log:

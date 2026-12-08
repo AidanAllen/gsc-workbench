@@ -279,13 +279,24 @@ def run_refresh_orders(sso, log):
     for rid, old, new in changed:
         log(f"  状态变更 {online[rid].get('BILLCODE')}（{old}→{new}）")
 
-    # 4. 同步抓磅单 + 照片（变更 + 新增订单）
+    # 4. 同步抓磅单 + 照片（新增 / 变更 分开走各自的写边界）
+    #    new：首次写入磅单，全列可写；transition：状态跃迁，同样全列但空值不覆盖，
+    #    两者分别打 last_sync_source 标记，事后能查出这行是哪条路径写的。
     pound_ok = img_total = 0
     if touched:
-        log(f"  同步抓磅单（{len(touched)} 笔）…")
-        targets = [(rid, online[rid].get("BILLCODE") or rid) for rid in touched]
-        pound_ok, _, img_total = tk.fetch_pound_for_orders(
-            sso.gsc, targets, with_images=True, log=log)
+        log(f"  同步抓磅单（新增 {len(new_ids)} / 变更 {len(changed)}）…")
+        if new_ids:
+            n, _, img = tk.fetch_pound_for_orders(
+                sso.gsc, [(rid, online[rid].get("BILLCODE") or rid) for rid in new_ids],
+                with_images=True, log=log, scope="new")
+            pound_ok += n
+            img_total += img
+        if changed:
+            n, _, img = tk.fetch_pound_for_orders(
+                sso.gsc, [(rid, online[rid].get("BILLCODE") or rid) for rid, _o, _n in changed],
+                with_images=True, log=log, scope="transition")
+            pound_ok += n
+            img_total += img
 
     # 5. 补抓驾驶证照片：驾驶证用订单 ID 查，未取号/已取号订单也有，且不依赖质检 ID
     license_count = 0
@@ -308,7 +319,7 @@ def run_refresh_orders(sso, log):
         log(f"  补抓已入场但缺磅单的订单（{len(retry)} 笔）…")
         n, _, img = tk.fetch_pound_for_orders(
             sso.gsc, [(rid, online[rid].get("BILLCODE") or rid) for rid in retry],
-            with_images=True, log=log)
+            with_images=True, log=log, scope="new")
         pound_ok += n
         img_total += img
 
@@ -317,7 +328,7 @@ def run_refresh_orders(sso, log):
     if missing := [(rid, bill_codes.get(rid) or rid) for rid in removed if not tk.has_pound(rid)]:
         log(f"  补抓移出进行中订单的磅单（{len(missing)} 笔）…")
         removed_pound, _, img = tk.fetch_pound_for_orders(
-            sso.gsc, missing, with_images=True, log=log)
+            sso.gsc, missing, with_images=True, log=log, scope="new")
         pound_ok += removed_pound
         img_total += img
 
@@ -374,7 +385,7 @@ def run_fetch_completed(sso, log):
     if missing:
         log(f"  共发现 {len(missing)} 笔缺磅单的已完成订单，开始抓取…")
         ok, skip, img_total = tk.fetch_pound_for_orders(
-            sso.gsc, missing, with_images=True, log=log)
+            sso.gsc, missing, with_images=True, log=log, scope="new")
     else:
         summary += " | 无缺磅单订单" + (" | 提前停止" if stopped_early else "")
 
@@ -386,8 +397,10 @@ def run_fetch_completed(sso, log):
     recheck = 0
     if unsettled:
         log(f"  重抓未结算磅单（{len(unsettled)} 笔）…")
+        # scope=unsettled：只允许改写结算类列，毛皮净 / 车牌 / 照片一律不碰，
+        # 避免「过磅当刻的空壳值」把跃迁时写入的结算数据冲掉。
         rok, rskip, rimg = tk.fetch_pound_for_orders(
-            sso.gsc, unsettled, with_images=True, log=log)
+            sso.gsc, unsettled, with_images=True, log=log, scope="unsettled")
         recheck = len(unsettled) - len(tk.unsettled_pound_orders())
         ok += rok
         skip += rskip
