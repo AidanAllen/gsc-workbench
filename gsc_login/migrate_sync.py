@@ -140,6 +140,25 @@ _INDEXES = {
 }
 
 
+def ensure_table(conn, name):
+    """建单张表（幂等）。
+
+    运行时组件（sync_lock / common 的拦截记录）各自按需调用，
+    即使还没跑过完整迁移也不会因为没有表而报错。
+
+    并发建表要容错：两个进程同时发现表不存在、同时 CREATE 时，
+    后到的那个在 Windows 上会拿到 "attempt to write a readonly database"。
+    此时只要表已经被对方建好，就算成功。
+    """
+    try:
+        conn.execute(_TABLES[name])
+    except sqlite3.OperationalError:
+        row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+        if not row:
+            raise
+
+
 def _add_column(conn, table, column, decl):
     """列不存在才加，返回 True 表示本次新增。"""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(%s)" % table)}

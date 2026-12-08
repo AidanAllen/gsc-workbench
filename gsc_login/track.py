@@ -18,6 +18,7 @@ from datetime import datetime
 
 from .common import (
     BASE, DB_PATH, IMAGE_DIR, IMAGE_EXTS, INSPECTION_QUERY_CONFIG, POUND_SQL_ID, USER_TOKEN,
+    append_skip_record, resolve_skip_records,
 )
 from .crypto_protocol import (
     build_fcontext,
@@ -493,8 +494,9 @@ def resync_pound(session, order_id, bill_code, scope="new", with_images=True):
 
     scope: new / transition / unsettled / backfill / manual（见 POUND_WRITE_SCOPE）
 
-    返回 (row, photo_count, err)：
+    返回 (row, photo_count, err, written)：
     - row 为 None 表示没拿到磅单，err 说明原因（无质检ID / 磅单查询失败）
+    - written 为 1 表示本次真的写了库，0 表示该来源不允许写或内容无变化
     - 照片包含过磅照片、质检照片（用质检ID）+ 驾驶证照片（用订单ID）；
       驾驶证照片不依赖质检ID（未取号/已取号订单也有），故先抓。
     """
@@ -508,52 +510,98 @@ def resync_pound(session, order_id, bill_code, scope="new", with_images=True):
     iid = query_inspection_id(session, order_id)
     if not iid:
         # 无质检ID（未取号/已取号，尚未入场过磅），但驾驶证照片已抓
-        return None, license_count, "无质检ID(驾驶证照片已抓)"
+        return None, license_count, "无质检ID(驾驶证照片已抓)", 0
     row = query_pound(session, iid)
     if not row:
-        return None, license_count, "磅单查询失败(可能尚未过磅)"
+        return None, license_count, "磅单查询失败(可能尚未过磅)", 0
     n = 0
     if with_images:
         n = fetch_photos(session, iid, bill_code)
-    save_pound(order_id, bill_code, row, photo_count=n, source=scope)
-    return row, n, None
+    written = save_pound(order_id, bill_code, row, photo_count=n, source=scope)
+    return row, n, None, written
 
 
 def fetch_order_track(session, order_id, bill_code, with_images=True, scope="new"):
     """单笔订单的完整磅单抓取（字段 + 照片），返回 (row, photo_count, err)。
 
-    兼容旧调用方，等价于 resync_pound(..., scope=scope)。
+    兼容旧调用方，等价于 resync_pound(..., scope=scope) 的前三项。
     """
-    return resync_pound(session, order_id, bill_code,
-                        scope=scope, with_images=with_images)
+    row, n, err, _written = resync_pound(session, order_id, bill_code,
+                                         scope=scope, with_images=with_images)
+    return row, n, err
 
 
-def fetch_pound_for_orders(session, orders, with_images=True, log=None, scope="new"):
-    """批量抓磅单（供定时任务调用）。
+def fetch_pound_for_orders(session, orders, with_images=True, log=None, scope="new",
+                           task_key=None, owner=None, record_skips=True):
+    """批量抓磅单（供定时任务调用），并把「跳过」拆成可区分的四类。
 
     orders: [(order_id, bill_code), ...]
     log: 可选回调 log(msg)
     scope: 写边界（new / transition / unsettled / manual），透传给 resync_pound
-    返回 (成功数, 跳过数, 照片总数)。
+    task_key / owner: 写拦截记录时标注来源，便于事后追责到具体进程
+    record_skips: 是否把跳过落库（手动抓取可关掉，避免噪音）
+
+    返回 dict：
+      ok          成功拿到磅单的笔数
+      skip        非失败的跳过（no_inspection 正常未入场 + dedup 本轮重复）
+      failed      抓取失败 / 抛异常的笔数
+      photos      本轮下载成功的照片数
+      written     真正写进库的行数（内容无变化时为 0，用于判断空闲轮）
+      by_reason   {reason: 笔数}：locked / dedup / no_inspection / failed
     """
     init_track_table()
-    ok = skip = img_total = 0
+    out = {"ok": 0, "skip": 0, "failed": 0, "photos": 0, "written": 0, "by_reason": {}}
+    seen = set()
+
+    def bump(reason):
+        out["by_reason"][reason] = out["by_reason"].get(reason, 0) + 1
+        if reason in ("no_inspection", "dedup"):
+            out["skip"] += 1
+        else:
+            out["failed"] += 1
+
+    def note(reason, order_id, bill_code, detail):
+        if not record_skips:
+            return
+        try:
+            append_skip_record(reason, source_task=task_key, source_owner=owner,
+                               order_id=order_id, bill_code=bill_code, detail=detail)
+        except Exception:
+            pass          # 留痕失败不影响抓取
+
     for oid, bill_code in orders:
+        if oid in seen:
+            # 同一轮里同一个订单被两条路径同时选中，只抓一次，另一条记为去重
+            bump("dedup")
+            continue
+        seen.add(oid)
         t0 = time.time()   # 每笔订单的耗时写进日志，照片多时一眼能看出是在跑还是卡住
         try:
-            row, n, err = resync_pound(session, oid, bill_code,
-                                       scope=scope, with_images=with_images)
+            row, n, err, written = resync_pound(session, oid, bill_code,
+                                                scope=scope, with_images=with_images)
             if err:
-                skip += 1
+                # 无质检ID 是正常状态（还没入场过磅），不计失败；其余算真失败
+                reason = "no_inspection" if err.startswith("无质检ID") else "failed"
+                bump(reason)
+                note(reason, oid, bill_code, err)
                 if log:
                     log(f"  {bill_code} {err}")
             else:
-                ok += 1
-                img_total += n
+                out["ok"] += 1
+                out["photos"] += n
+                out["written"] += written
                 if log:
                     log(f"  {bill_code} 磅单已更新（照片 {n} 张，用时 {time.time() - t0:.0f} 秒）")
         except Exception as e:
-            skip += 1
+            bump("failed")
+            note("failed", oid, bill_code, str(e))
             if log:
                 log(f"  {bill_code} 磅单抓取出错({e})")
-    return ok, skip, img_total
+
+    if out["ok"]:
+        # 本轮真抓到的订单，把之前挂着的拦截记录标为已覆盖
+        try:
+            resolve_skip_records(order_ids=list(seen), covered_by=owner)
+        except Exception:
+            pass
+    return out

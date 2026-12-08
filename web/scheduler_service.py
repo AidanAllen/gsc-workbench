@@ -10,12 +10,13 @@ from collections import deque
 from datetime import datetime
 from itertools import islice
 
+from gsc_login import sync_lock
 from gsc_login import track as tk
 from gsc_login.common import (
     DB_PATH, GROUPS, IMAGE_DIR, IMAGE_EXTS, IN_PROGRESS_STATUS,
-    append_task_log, fetch_all_orders, get_task_logs, init_orders_table,
-    iter_order_pages, load_credentials, load_task_state, save_orders,
-    save_task_state, upsert_order,
+    append_skip_record, append_task_log, fetch_all_orders, get_task_logs,
+    init_orders_table, iter_order_pages, load_credentials, load_task_state,
+    save_orders, save_task_state, upsert_order,
 )
 from gsc_login.http_sso import InspurSsoSession
 from gsc_login.scheduler import CronSchedule, CronError, describe
@@ -38,6 +39,7 @@ class TaskRunner:
         self._executing = False           # 是否正在执行单次
         self.last_run = None              # 上次完成时间 str
         self.last_result = ""             # 上次结果摘要
+        self._owner = ""                  # 本轮租约持有者标识（写拦截记录用）
         self.logs = deque(maxlen=200)     # 内存缓存（写库失败时兜底）
 
     # ---- 状态快照（供 API）----
@@ -171,6 +173,26 @@ class TaskRunner:
                 self._log("上一轮仍在执行，跳过本轮")
                 return
             self._executing = True
+
+        # 跨进程单写锁：多开窗口时两个服务各跑一份任务，靠它保证同一时刻只有一方在写
+        owner = sync_lock.make_owner(self.key)
+        self._owner = owner
+        got, holder = sync_lock.acquire(sync_lock.SCOPE_POUND, owner, task_key=self.key)
+        if not got:
+            msg = "本轮未执行：磅单写锁由 %s 持有（另一任务或另一窗口正在写）" % holder
+            self._log(msg)
+            try:
+                append_skip_record("locked", source_task=self.key, source_owner=owner,
+                                   covered_by=holder, detail=msg)
+            except Exception:
+                pass
+            with self._lock:
+                self._executing = False
+            return
+
+        hb_stop = threading.Event()
+        threading.Thread(target=self._heartbeat, args=(owner, hb_stop),
+                         name=f"{self.key}-heartbeat", daemon=True).start()
         try:
             u, p = load_credentials()
             if not u or not p:
@@ -187,8 +209,21 @@ class TaskRunner:
             self._log(f"✗ 执行出错：{e}")
             self._log(traceback.format_exc().strip().splitlines()[-1])
         finally:
+            hb_stop.set()
+            try:
+                sync_lock.release(sync_lock.SCOPE_POUND, owner)
+            except Exception:
+                pass
             with self._lock:
                 self._executing = False
+
+    def _heartbeat(self, owner, stop_event):
+        """执行期间续租：一轮跑太久（照片多）也不该被别人当成过期锁抢走。"""
+        while not stop_event.wait(300):
+            try:
+                sync_lock.renew(sync_lock.SCOPE_POUND, owner)
+            except Exception:
+                pass
 
     def _exec_with_retry(self, u, p):
         """执行任务，遇会话失效/瞬时故障时重新登录重试一次。"""
@@ -197,7 +232,7 @@ class TaskRunner:
             self._log("✗ SSO 登录失败")
             return None
         try:
-            return self.run_fn(sso, self._log)
+            return self.run_fn(sso, self._log, self._owner)
         except Exception as e:
             msg = str(e)
             transient = ("JSONDecodeError" in type(e).__name__ or "非 JSON" in msg
@@ -208,7 +243,7 @@ class TaskRunner:
             time.sleep(2)
             sso2 = InspurSsoSession(u, p)
             if sso2.login(force=True):
-                return self.run_fn(sso2, self._log)
+                return self.run_fn(sso2, self._log, self._owner)
             self._log("  重试登录失败")
             return None
 
@@ -248,7 +283,7 @@ def _orders_without_license():
     return need
 
 
-def run_refresh_orders(sso, log):
+def run_refresh_orders(sso, log, owner=None):
     """刷新进行中订单 + 同步抓取磅单、照片、驾驶证，返回结果摘要。"""
     # 1. 拉取线上进行中列表
     online = _online_by_id(fetch_all_orders(sso.gsc, IN_PROGRESS_STATUS))
@@ -279,24 +314,31 @@ def run_refresh_orders(sso, log):
     for rid, old, new in changed:
         log(f"  状态变更 {online[rid].get('BILLCODE')}（{old}→{new}）")
 
+    # 计数累加器：跳过与失败分开统计，跳过不计入成功
+    pound_ok = img_total = skip_cnt = fail_cnt = 0
+
+    def _acc(res):
+        nonlocal pound_ok, img_total, skip_cnt, fail_cnt
+        pound_ok += res["ok"]
+        img_total += res["photos"]
+        skip_cnt += res["skip"]
+        fail_cnt += res["failed"]
+
     # 4. 同步抓磅单 + 照片（新增 / 变更 分开走各自的写边界）
     #    new：首次写入磅单，全列可写；transition：状态跃迁，同样全列但空值不覆盖，
     #    两者分别打 last_sync_source 标记，事后能查出这行是哪条路径写的。
-    pound_ok = img_total = 0
     if touched:
         log(f"  同步抓磅单（新增 {len(new_ids)} / 变更 {len(changed)}）…")
         if new_ids:
-            n, _, img = tk.fetch_pound_for_orders(
+            _acc(tk.fetch_pound_for_orders(
                 sso.gsc, [(rid, online[rid].get("BILLCODE") or rid) for rid in new_ids],
-                with_images=True, log=log, scope="new")
-            pound_ok += n
-            img_total += img
+                with_images=True, log=log, scope="new",
+                task_key="orders", owner=owner))
         if changed:
-            n, _, img = tk.fetch_pound_for_orders(
+            _acc(tk.fetch_pound_for_orders(
                 sso.gsc, [(rid, online[rid].get("BILLCODE") or rid) for rid, _o, _n in changed],
-                with_images=True, log=log, scope="transition")
-            pound_ok += n
-            img_total += img
+                with_images=True, log=log, scope="transition",
+                task_key="orders", owner=owner))
 
     # 5. 补抓驾驶证照片：驾驶证用订单 ID 查，未取号/已取号订单也有，且不依赖质检 ID
     license_count = 0
@@ -317,27 +359,25 @@ def run_refresh_orders(sso, log):
              and not tk.has_pound(rid)]
     if retry:
         log(f"  补抓已入场但缺磅单的订单（{len(retry)} 笔）…")
-        n, _, img = tk.fetch_pound_for_orders(
+        _acc(tk.fetch_pound_for_orders(
             sso.gsc, [(rid, online[rid].get("BILLCODE") or rid) for rid in retry],
-            with_images=True, log=log, scope="new")
-        pound_ok += n
-        img_total += img
+            with_images=True, log=log, scope="new", task_key="orders", owner=owner))
 
     # 6. 补抓「移出进行中」订单的磅单（变成已完成，之前可能未抓磅单）
-    removed_pound = 0
-    if missing := [(rid, bill_codes.get(rid) or rid) for rid in removed if not tk.has_pound(rid)]:
-        log(f"  补抓移出进行中订单的磅单（{len(missing)} 笔）…")
-        removed_pound, _, img = tk.fetch_pound_for_orders(
-            sso.gsc, missing, with_images=True, log=log, scope="new")
-        pound_ok += removed_pound
-        img_total += img
+    removed_missing = [(rid, bill_codes.get(rid) or rid) for rid in removed
+                       if not tk.has_pound(rid)]
+    if removed_missing:
+        log(f"  补抓移出进行中订单的磅单（{len(removed_missing)} 笔）…")
+        _acc(tk.fetch_pound_for_orders(
+            sso.gsc, removed_missing, with_images=True, log=log, scope="new",
+            task_key="orders", owner=owner))
 
     return (f"线上 {len(online)} 条 | 变更 {len(changed)} | 新增 {len(new_ids)} | "
-            f"移出 {len(removed)} | 磅单 {pound_ok}/{len(touched) + len(retry) + removed_pound} "
-            f"| 补抓缺磅单 {len(retry)} | 照片 {img_total} 张 | 驾驶证 {license_count} 张")
+            f"移出 {len(removed)} | 磅单写入 {pound_ok} | 跳过 {skip_cnt} | 失败 {fail_cnt} "
+            f"| 照片 {img_total} 张 | 驾驶证 {license_count} 张")
 
 
-def run_fetch_completed(sso, log):
+def run_fetch_completed(sso, log, owner=None):
     """增量抓取「已完成」磅单：只翻最新的若干页，遇到已抓过的就停，避免全量请求。
 
     线上 getListPage 按创建时间倒序返回，越往后越老。每批拉 2 页（BATCH_PAGES），
@@ -381,11 +421,13 @@ def run_fetch_completed(sso, log):
     summary = f"扫描 {scanned_pages} 页 | 新增订单 {len(new_ids)}"
     missing = [(rid, r.get("BILLCODE") or rid) for r in rows
                if (rid := r.get("ID") or r.get("BILLCODE")) and not tk.has_pound(rid)]
-    ok = skip = img_total = 0
+    ok = skip = img_total = fail = 0
     if missing:
         log(f"  共发现 {len(missing)} 笔缺磅单的已完成订单，开始抓取…")
-        ok, skip, img_total = tk.fetch_pound_for_orders(
-            sso.gsc, missing, with_images=True, log=log, scope="new")
+        res = tk.fetch_pound_for_orders(
+            sso.gsc, missing, with_images=True, log=log, scope="new",
+            task_key="completed", owner=owner)
+        ok, skip, img_total, fail = res["ok"], res["skip"], res["photos"], res["failed"]
     else:
         summary += " | 无缺磅单订单" + (" | 提前停止" if stopped_early else "")
 
@@ -399,14 +441,16 @@ def run_fetch_completed(sso, log):
         log(f"  重抓未结算磅单（{len(unsettled)} 笔）…")
         # scope=unsettled：只允许改写结算类列，毛皮净 / 车牌 / 照片一律不碰，
         # 避免「过磅当刻的空壳值」把跃迁时写入的结算数据冲掉。
-        rok, rskip, rimg = tk.fetch_pound_for_orders(
-            sso.gsc, unsettled, with_images=True, log=log, scope="unsettled")
+        res = tk.fetch_pound_for_orders(
+            sso.gsc, unsettled, with_images=True, log=log, scope="unsettled",
+            task_key="completed", owner=owner)
+        ok += res["ok"]
+        skip += res["skip"]
+        fail += res["failed"]
+        img_total += res["photos"]
         recheck = len(unsettled) - len(tk.unsettled_pound_orders())
-        ok += rok
-        skip += rskip
-        img_total += rimg
 
-    return (f"{summary} | 抓磅单 {ok} | 跳过 {skip} | 照片 {img_total} 张"
+    return (f"{summary} | 磅单写入 {ok} | 跳过 {skip} | 失败 {fail} | 照片 {img_total} 张"
             + (f" | 重抓未结算 {len(unsettled)} 笔，其中已转结算 {recheck} 笔" if unsettled else "")
             + (" | 提前停止" if stopped_early else ""))
 

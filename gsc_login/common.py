@@ -7,7 +7,7 @@ import json
 import os
 import sqlite3
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import config
 from .crypto_protocol import (
@@ -403,5 +403,115 @@ def load_task_state(task_key):
             "SELECT cron, active, updated_at FROM task_state WHERE task_key=?",
             (task_key,)).fetchone()
         return dict(r) if r else None
+    finally:
+        conn.close()
+
+
+# ---- 数据库：拦截记录（可观测，S3.4） ----
+#
+# 「跳过」以前是个混装的口袋：无质检ID（正常未入场）、被锁挡住、本轮已抓过、
+# 抓取失败全算 skip，看日志分不清是正常还是出问题。这里把它们分开落库，
+# 且每条都要求能回答两个问题：谁挡的（covered_by）、后来有没有被补上（final_status）。
+
+SKIP_REASONS = {
+    "locked": "被其他任务/会话持锁",
+    "dedup": "本轮已抓取过",
+    "no_inspection": "无质检ID（尚未入场过磅）",
+    "failed": "抓取失败",
+}
+
+
+def init_skip_log_table(conn):
+    """建 sync_skip_log 表（权威定义在 migrate_sync._TABLES，此处为运行时自愈）。"""
+    from .migrate_sync import ensure_table     # 延迟导入：migrate_sync 反过来依赖本模块
+    ensure_table(conn, "sync_skip_log")
+
+
+def append_skip_record(reason, source_task=None, source_owner=None, order_id=None,
+                       bill_code=None, covered_by=None, detail=None):
+    """记录一条被拦截 / 被跳过的变更，返回新行 id。
+
+    reason: locked / dedup / no_inspection / failed（见 SKIP_REASONS）
+    covered_by: 谁覆盖了它（持锁方 owner、或后续补抓的任务与轮次）
+    """
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_skip_log_table(conn)
+        cur = conn.execute(
+            "INSERT INTO sync_skip_log (ts, source_task, source_owner, order_id, "
+            "bill_code, reason, covered_by, final_status, detail) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), source_task, source_owner,
+             order_id, bill_code, reason, covered_by,
+             "covered" if covered_by else "pending", detail))
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def query_skip_records(bill_code=None, limit=50, final_status=None, reason=None):
+    """按单号 / 状态 / 原因查拦截记录，最新在前，返回 dict 列表。"""
+    sql = ("SELECT id, ts, source_task, source_owner, order_id, bill_code, reason, "
+           "covered_by, final_status, detail FROM sync_skip_log WHERE 1=1")
+    args = []
+    if bill_code:
+        sql += " AND bill_code=?"
+        args.append(bill_code)
+    if final_status:
+        sql += " AND final_status=?"
+        args.append(final_status)
+    if reason:
+        sql += " AND reason=?"
+        args.append(reason)
+    sql += " ORDER BY id DESC LIMIT ?"
+    args.append(int(limit))
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        init_skip_log_table(conn)
+        return [dict(r) for r in conn.execute(sql, args)]
+    finally:
+        conn.close()
+
+
+def resolve_skip_records(bill_codes=(), order_ids=(), covered_by=None):
+    """把仍是 pending 的拦截记录标为 covered（本轮成功抓到时调用），返回更新行数。"""
+    codes = [c for c in (bill_codes or ()) if c]
+    ids = [o for o in (order_ids or ()) if o]
+    if not codes and not ids:
+        return 0
+    sets, args = ["final_status='covered'"], []
+    if covered_by:
+        sets.append("covered_by=?")
+        args.append(covered_by)
+    where = []
+    if codes:
+        where.append("bill_code IN (%s)" % ",".join(["?"] * len(codes)))
+        args += codes
+    if ids:
+        where.append("order_id IN (%s)" % ",".join(["?"] * len(ids)))
+        args += ids
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_skip_log_table(conn)
+        cur = conn.execute(
+            "UPDATE sync_skip_log SET %s WHERE final_status='pending' AND (%s)"
+            % (", ".join(sets), " OR ".join(where)), args)
+        conn.commit()
+        return cur.rowcount
+    finally:
+        conn.close()
+
+
+def skip_summary(since_hours=24):
+    """近 N 小时的拦截按原因汇总，返回 {"locked": 2, "dedup": 5, ...}。"""
+    cutoff = (datetime.now() - timedelta(hours=since_hours)).strftime("%Y-%m-%d %H:%M:%S")
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_skip_log_table(conn)
+        return {r[0]: r[1] for r in conn.execute(
+            "SELECT reason, COUNT(*) FROM sync_skip_log WHERE ts >= ? GROUP BY reason",
+            (cutoff,))}
     finally:
         conn.close()
