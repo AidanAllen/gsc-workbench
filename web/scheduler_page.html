@@ -2,44 +2,69 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f4f6fb">
 <title>木片预约 · 定时任务</title>
 <link rel="stylesheet" href="/common.css">
 <script>if(window.self!==window.top){document.documentElement.classList.add('embedded');}</script>
 <style>
-  /* 公共样式见 /common.css，本页只保留定时任务专属样式 */
+  /* 公共样式见 /common.css，本页只保留定时任务专属样式
+   * 断点：≤560 手机 / 561-1023 平板 / ≥1024 桌面（单卡时日志并排） */
+  body { -webkit-tap-highlight-color: transparent; }
+  button, .btn { touch-action: manipulation; }
+
+  /* ===== 页头 ===== */
   .header {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
     gap: 12px;
+    flex-wrap: wrap;
   }
+  .header .hd-text { min-width: 0; flex: 1 1 200px; }
   .header h1 { font-size: 20px; font-weight: 600; letter-spacing: .2px; }
-  .header .sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .header .sub {
+    font-size: 12px; color: var(--text-2); margin-top: 3px;
+    line-height: 1.6; overflow-wrap: anywhere;
+  }
+  .header .btn { flex-shrink: 0; }
+
+  /* ===== 统计条：4 列 → 2 列 ===== */
   .stats-bar {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-    margin-bottom: 16px;
+    gap: 10px;
+    margin-bottom: 14px;
   }
   .stat {
+    min-width: 0;
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 14px 16px;
+    padding: 12px 14px;
     box-shadow: var(--shadow-sm);
   }
-  .stat .num { font-size: 22px; font-weight: 600; line-height: 1.2; }
-  .stat .label { font-size: 12px; color: var(--text-2); margin-top: 4px; }
-  .stat-total { border-color: var(--border-strong); }
+  .stat .num {
+    font-size: 22px; font-weight: 600; line-height: 1.2;
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  }
+  .stat .label {
+    font-size: 12px; color: var(--text-2); margin-top: 3px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .stat-total { border-color: #cfdcff; background: linear-gradient(180deg, #f7faff 0%, #fff 70%); }
   .stat-total .num { color: var(--primary); }
+
+  /* ===== 任务卡 ===== */
   .task-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
     gap: 14px;
+    align-items: start;
   }
   .task-card {
+    min-width: 0;
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -54,56 +79,74 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 10px;
+    min-width: 0;
   }
+  .task-card .top .t-main { min-width: 0; }
   .task-card .name { font-size: 15px; font-weight: 600; }
-  .task-card .desc { font-size: 12px; color: var(--text-2); margin-top: 4px; line-height: 1.5; }
+  .task-card .desc {
+    font-size: 12px; color: var(--text-2); margin-top: 5px;
+    line-height: 1.65; overflow-wrap: anywhere;
+  }
+
+  /* 元信息：桌面并排，手机「左标签 / 右值」两列 */
+  .meta-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .meta {
-    display: flex;
-    gap: 16px;
-    font-size: 12px;
-    color: var(--text-2);
-    flex-wrap: wrap;
+    display: flex; flex-wrap: wrap; gap: 4px 16px;
+    font-size: 12px; color: var(--text-2); min-width: 0;
   }
-  .meta b { color: var(--text); font-weight: 500; }
+  .meta-item { display: inline-flex; gap: 2px; min-width: 0; max-width: 100%; align-items: baseline; }
+  .meta-item .k { flex-shrink: 0; }
+  .meta-item .k::after { content: "："; }
+  .meta-item .v { color: var(--text); font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+  .meta.long .v { font-weight: 400; color: var(--text-2); line-height: 1.65; }
+
+  /* cron 编辑行 */
   .interval-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    color: var(--text-2);
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    font-size: 12px; color: var(--text-2);
+    padding-top: 12px; border-top: 1px solid var(--border);
   }
+  .interval-row .k { flex-shrink: 0; }
+  .interval-row .k::after { content: "："; }
   .interval-row input {
-    width: 130px;
-    padding: 6px 8px;
+    flex: 1 1 120px; min-width: 0; width: auto;
+    padding: 7px 10px;
     border: 1px solid var(--border-strong);
-    border-radius: 7px;
-    font-size: 12px;
-    color: var(--text);
-    outline: none;
+    border-radius: 8px;
+    font-size: 12px; color: var(--text);
+    background: #fff; outline: none;
+    transition: border-color .15s, box-shadow .15s;
   }
-  .interval-row input:focus { border-color: var(--primary); }
+  .interval-row input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(51, 112, 255, .12);
+  }
+
   /* 任务卡片里的「停止」保持白底红字悬停，不用通用危险按钮的实心红 */
   .task-card .btn.danger {
     background: var(--card); border-color: var(--border-strong); color: var(--text);
   }
   .task-card .btn.danger:hover { border-color: var(--red); color: var(--red); }
+
   .logs {
     background: #f7f8fa;
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 8px 10px;
     max-height: 160px;
-    overflow-y: auto;
+    overflow: auto;
+    overscroll-behavior: contain;
     font-family: ui-monospace, "SF Mono", Consolas, monospace;
     font-size: 11px;
     line-height: 1.7;
+    overflow-wrap: anywhere;
   }
   .logs .empty { color: var(--text-2); font-family: inherit; }
+  .logs .line { overflow-wrap: anywhere; }
   .logs .line .t { color: var(--text-3); margin-right: 8px; }
   .logs .line.err { color: var(--red); }
   .logs .line.ok { color: var(--green); }
+
   /* ---- 每轮回执条：证明「这一轮真跑过、跑了多少」 ---- */
   .receipt {
     display: flex; flex-wrap: wrap; gap: 6px 14px;
@@ -111,11 +154,14 @@
     background: var(--primary-soft);
     border: 1px solid #dbe6ff;
     border-radius: 9px; padding: 9px 12px;
+    min-width: 0;
   }
-  .receipt .r-item b { color: var(--text); font-weight: 600; }
+  .receipt .r-item { white-space: nowrap; }
+  .receipt .r-item b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
   .receipt .r-item.zero b { color: var(--text-3); font-weight: 500; }
   .receipt .r-item.bad b { color: var(--red); }
-  .receipt .r-time { color: var(--text-3); margin-left: auto; }
+  .receipt .r-time { color: var(--text-3); margin-left: auto; white-space: nowrap; }
+
   /* ---- 拦截横幅：有变更被挡住时必须显眼，不能只躺在库里 ---- */
   .skip-banner {
     display: flex; align-items: flex-start; gap: 8px;
@@ -125,49 +171,165 @@
     border-left: 3px solid var(--amber);
     border-radius: 9px; padding: 9px 12px;
     color: #8a5a10;
+    overflow-wrap: anywhere;
+    min-width: 0;
   }
   .skip-banner .s-title { font-weight: 600; color: #7a4c07; }
-  .skip-banner .s-list { color: #9a6a20; }
+  .skip-banner .s-list { color: #9a6a20; margin-top: 2px; }
   .refresh-hint { font-size: 12px; color: var(--text-3); text-align: center; margin-top: 18px; }
-  @media (max-width: 768px) {
+
+  /* ===== 桌面：只有一张任务卡时，日志与操作区并排，避免右侧大片留白 ===== */
+  .tc-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  @media (min-width: 1024px) {
+    .task-card:only-child { display: flex; flex-direction: row; align-items: stretch; gap: 20px; }
+    .task-card:only-child > .tc-main { flex: 1 1 0; }
+    /* 日志面板绝对定位填满右栏：高度跟随左栏内容，不反过来把卡片撑高 */
+    .task-card:only-child > .logs-wrap { position: relative; flex: 0 0 40%; min-width: 0; }
+    .task-card:only-child > .logs-wrap > .logs { position: absolute; inset: 0; max-height: none; }
+    /* 底部渐隐：提示日志还能往下翻，而不是被硬切一刀 */
+    .task-card:only-child > .logs-wrap::after {
+      content: ""; position: absolute; left: 1px; right: 1px; bottom: 1px; height: 26px;
+      border-radius: 0 0 8px 8px; pointer-events: none;
+      background: linear-gradient(to bottom, rgba(247, 248, 250, 0), #f7f8fa 72%);
+    }
+  }
+
+  /* ===== 平板 ===== */
+  @media (max-width: 1023px) {
     .stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .task-grid { grid-template-columns: minmax(0, 1fr); }
   }
-  /* 日志历史模态框 */
+
+  /* ===== 手机 ===== */
+  @media (max-width: 560px) {
+    .header { margin-bottom: 12px; }
+    .header h1 { font-size: 18px; }
+    .header .btn { min-height: 40px; padding: 8px 14px; }
+    .stats-bar { gap: 8px; margin-bottom: 12px; }
+    .stat { padding: 10px 12px; border-radius: 12px; }
+    .stat .num { font-size: 19px; }
+    .stat .label { font-size: 11px; }
+
+    .task-grid { gap: 12px; }
+    .task-card { padding: 14px; gap: 10px; border-radius: 12px; }
+    .task-card .desc { font-size: 12px; line-height: 1.6; }
+
+    /* 元信息竖排：标签定宽，值右对齐不换行错位 */
+    .meta { flex-direction: column; gap: 7px; }
+    .meta-item { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 6px; align-items: baseline; }
+    .meta-item .v { text-align: right; }
+    /* 上次结果是长句，手机上单占一行左对齐才读得顺 */
+    .meta.long .meta-item { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .meta.long .meta-item .v { text-align: left; }
+
+    .interval-row { gap: 8px; padding-top: 10px; }
+    .interval-row input { flex: 1 1 100px; font-size: 16px; padding: 9px 10px; }  /* 16px 防 iOS 聚焦缩放 */
+    .interval-row .btn { min-height: 40px; padding: 8px 16px; }
+
+    /* 主操作占满一行，次操作两等分，拇指好点 */
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-row .btn { min-height: 42px; font-size: 13px; }
+    .btn-row .btn:first-child { grid-column: 1 / -1; }
+
+    /* 触屏没有 hover，停止按钮给一点红而不是纯白，避免误当成普通按钮 */
+    .task-card .btn.danger { border-color: #f0c9c9; color: #c02a2f; background: #fffafa; }
+    .task-card .btn.danger:active { background: var(--red-soft); }
+
+    .receipt { gap: 5px 12px; padding: 8px 10px; }
+    .receipt .r-time { margin-left: 0; width: 100%; font-size: 11px; }
+    .skip-banner { padding: 8px 10px; }
+    .logs { max-height: 180px; font-size: 11px; padding: 8px 9px; }
+    .refresh-hint { margin-top: 14px; }
+  }
+
+  /* ===== 日志历史模态框 ===== */
   .modal-mask {
     position: fixed; inset: 0; background: rgba(16,24,40,.35);
     display: none; align-items: center; justify-content: center; z-index: 100;
+    padding: 24px;
   }
   .modal-mask.show { display: flex; }
   .modal {
-    background: var(--card); border-radius: var(--radius); width: 720px; max-width: 92vw;
-    max-height: 80vh; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--card); border-radius: var(--radius);
+    width: 720px; max-width: 100%; max-height: min(80vh, 720px);
+    display: flex; flex-direction: column; overflow: hidden;
     box-shadow: var(--shadow-md);
   }
   .modal .m-head {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 16px 20px; border-bottom: 1px solid var(--border);
+    padding: 16px 20px; border-bottom: 1px solid var(--border); gap: 10px;
   }
-  .modal .m-head .m-title { font-size: 16px; font-weight: 600; }
-  .modal .m-head .m-close { cursor: pointer; font-size: 20px; color: var(--text-2); line-height: 1; border: none; background: none; }
-  .modal .m-body { flex: 1; overflow-y: auto; padding: 12px 20px; }
+  .modal .m-head .m-title { font-size: 16px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .modal .m-head .m-close {
+    cursor: pointer; font-size: 20px; color: var(--text-2); line-height: 1;
+    border: none; background: none; padding: 4px 8px; border-radius: 6px;
+    flex-shrink: 0;
+  }
+  .modal .m-head .m-close:hover { background: #f2f4f7; color: var(--text); }
+  .modal .m-body { flex: 1; overflow-y: auto; padding: 12px 20px; overscroll-behavior: contain; }
   .modal .m-foot {
     display: flex; align-items: center; justify-content: space-between;
     padding: 12px 20px; border-top: 1px solid var(--border); gap: 8px;
   }
   .modal .m-foot .pager { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
-  .log-hist .line { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-family: "SF Mono", Consolas, monospace; font-size: 12px; line-height: 1.6; }
+  .log-hist .line {
+    display: flex; gap: 8px; padding: 6px 0;
+    border-bottom: 1px dashed var(--border);
+    font-family: "SF Mono", Consolas, monospace; font-size: 12px; line-height: 1.6;
+  }
   .log-hist .line:last-child { border-bottom: none; }
   .log-hist .line .t { color: var(--text-3); white-space: nowrap; flex-shrink: 0; }
+  .log-hist .line .m { min-width: 0; overflow-wrap: anywhere; }
   .log-hist .line.err .m { color: var(--red); }
   .log-hist .line.ok .m { color: var(--green); }
   .log-hist .empty { color: var(--text-2); text-align: center; padding: 30px 0; font-family: inherit; }
+
+  /* 手机上日志模态框改为全屏面板，翻页/清空落在拇指区 */
+  @media (max-width: 640px) {
+    .modal-mask { padding: 0; align-items: stretch; }
+    .modal {
+      width: 100%; max-width: none;
+      height: 100vh; height: 100dvh; max-height: none;
+      border-radius: 0;
+    }
+    .modal .m-head {
+      padding: 12px 16px;
+      padding-top: calc(12px + env(safe-area-inset-top));
+    }
+    .modal .m-head .m-close { font-size: 26px; padding: 0 10px; min-height: 40px; }
+    .modal .m-body { padding: 8px 14px; }
+    .modal .m-foot {
+      display: grid; grid-template-columns: 1fr;
+      gap: 8px; padding: 10px 14px;
+      padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    }
+    .modal .m-foot .pager { justify-content: space-between; font-size: 12px; }
+    .modal .m-foot .pager .btn { min-height: 40px; flex: 0 0 auto; }
+    .modal .m-foot #log-clear-btn { width: 100%; min-height: 40px; }
+    .log-hist .line { flex-direction: column; gap: 2px; }
+  }
+
+  /* ===== 轻提示：替掉 alert，手机上不打断操作 ===== */
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+    background: #1b2430; color: #fff; font-size: 13px; line-height: 1.5;
+    padding: 10px 16px; border-radius: 10px; max-width: min(90vw, 420px);
+    box-shadow: 0 8px 24px rgba(16,24,40,.24); z-index: 200;
+    transition: opacity .18s ease, transform .18s ease;
+    text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.err { background: #b3261e; }
+
+  /* 模态框打开时锁住背景滚动 */
+  body.modal-open { overflow: hidden; }
 </style>
 </head>
 <body>
   <div class="topbar">
     <div class="brand">木片预约 <span class="hl">· 定时任务</span></div>
-    <div style="display:flex;align-items:center;gap:10px;">
+    <div class="right">
       <span class="user">广西贵港市鼎荣实业投资有限公司</span>
       <span class="avatar">鼎</span>
     </div>
@@ -175,11 +337,11 @@
 
   <div class="wrap">
     <div class="header">
-      <div>
+      <div class="hd-text">
         <h1>定时任务控制面板</h1>
         <div class="sub">建晖 GSC 平台 · 纯接口调度 · 数据源 gsc.jianhuipaper.com</div>
       </div>
-      <button class="btn" onclick="loadAll()">刷新状态</button>
+      <button class="btn" onclick="manualRefresh(this)">刷新状态</button>
     </div>
 
     <div class="stats-bar">
@@ -195,11 +357,11 @@
   </div>
 
   <!-- 日志历史模态框 -->
-  <div class="modal-mask" id="log-modal">
+  <div class="modal-mask" id="log-modal" role="dialog" aria-modal="true" aria-labelledby="log-modal-title" onclick="if(event.target===this)closeLogModal()">
     <div class="modal">
       <div class="m-head">
         <div class="m-title" id="log-modal-title">日志历史</div>
-        <button class="m-close" onclick="closeLogModal()">&times;</button>
+        <button class="m-close" onclick="closeLogModal()" aria-label="关闭">&times;</button>
       </div>
       <div class="m-body log-hist" id="log-modal-body"></div>
       <div class="m-foot">
@@ -290,35 +452,41 @@ function renderTask(t) {
   const running = t.active || t.executing;
   return `
     <div class="task-card" data-key="${t.key}">
-      <div class="top">
-        <div>
-          <div class="name">${escapeHtml(t.name)}</div>
-          <div class="desc">${escapeHtml(t.desc)}</div>
+      <div class="tc-main">
+        <div class="top">
+          <div class="t-main">
+            <div class="name">${escapeHtml(t.name)}</div>
+            <div class="desc">${escapeHtml(t.desc)}</div>
+          </div>
+          ${badgeFor(t)}
         </div>
-        ${badgeFor(t)}
+        ${renderReceipt(lastReceipt)}
+        ${renderSkipBanner(skipInfo)}
+        <div class="meta-block">
+          <div class="meta">
+            <span class="meta-item"><span class="k">调度</span><span class="v">${escapeHtml(t.cron_desc || t.cron || "—")}</span></span>
+            <span class="meta-item"><span class="k">下次执行</span><span class="v">${escapeHtml(t.next_run || "—")}</span></span>
+            <span class="meta-item"><span class="k">上次执行</span><span class="v">${escapeHtml(t.last_run || "—")}</span></span>
+          </div>
+          <div class="meta long">
+            <span class="meta-item"><span class="k">上次结果</span><span class="v">${escapeHtml(t.last_result || "—")}</span></span>
+          </div>
+        </div>
+        <div class="interval-row">
+          <span class="k">cron</span>
+          <input type="text" value="${escapeHtml(t.cron)}" id="cron-${t.key}" placeholder="0 8-23 * * *"
+                 inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <button class="btn" onclick="applyCron('${t.key}')">应用</button>
+        </div>
+        <div class="btn-row">
+          ${running
+            ? `<button class="btn danger" onclick="stopTask('${t.key}')">停止</button>`
+            : `<button class="btn primary" onclick="startTask('${t.key}')">启动</button>`}
+          <button class="btn" onclick="runOnce('${t.key}')" ${t.executing ? "disabled" : ""}>立即执行一次</button>
+          <button class="btn" onclick="openLogModal('${t.key}', '${escapeHtml(t.name)}')">日志历史</button>
+        </div>
       </div>
-      ${renderReceipt(lastReceipt)}
-      ${renderSkipBanner(skipInfo)}
-      <div class="meta">
-        <span>调度：<b>${escapeHtml(t.cron_desc || t.cron || "—")}</b></span>
-        <span>下次执行：<b>${escapeHtml(t.next_run || "—")}</b></span>
-        <span>上次执行：<b>${escapeHtml(t.last_run || "—")}</b></span>
-      </div>
-      <div class="meta">
-        <span>上次结果：<b>${escapeHtml(t.last_result || "—")}</b></span>
-      </div>
-      <div class="interval-row">
-        cron：<input type="text" value="${escapeHtml(t.cron)}" id="cron-${t.key}" placeholder="0 8-23 * * *">
-        <button class="btn" onclick="applyCron('${t.key}')">应用</button>
-      </div>
-      <div class="btn-row">
-        ${running
-          ? `<button class="btn danger" onclick="stopTask('${t.key}')">停止</button>`
-          : `<button class="btn primary" onclick="startTask('${t.key}')">启动</button>`}
-        <button class="btn" onclick="runOnce('${t.key}')" ${t.executing ? "disabled" : ""}>立即执行一次</button>
-        <button class="btn" onclick="openLogModal('${t.key}', '${escapeHtml(t.name)}')">日志历史</button>
-      </div>
-      <div class="logs">${renderLogs(t.logs)}</div>
+      <div class="logs-wrap"><div class="logs">${renderLogs(t.logs)}</div></div>
     </div>
   `;
 }
@@ -336,7 +504,50 @@ function renderLogs(logs) {
   }).join("");
 }
 
-async function loadAll() {
+// ---- 轻提示 ----
+let toastTimer = null;
+function toast(msg, type) {
+  let el = document.getElementById("toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.className = "toast show" + (type === "err" ? " err" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = "toast"; }, 2400);
+}
+
+// 重绘任务区时要保住正在编辑的 cron 输入：值、焦点、光标位置都不能被 5 秒轮询冲掉
+function renderGrid(tasks) {
+  const grid = document.getElementById("task-grid");
+  const act = document.activeElement;
+  const editingId = act && grid.contains(act) && act.tagName === "INPUT" ? act.id : null;
+  const editingVal = editingId ? act.value : null;
+  const caret = editingId ? act.selectionStart : null;
+
+  const list = Object.values(tasks || {});
+  grid.innerHTML = list.length
+    ? list.map(renderTask).join("")
+    : '<div class="card empty">暂无定时任务</div>';
+
+  if (editingId) {
+    const el = document.getElementById(editingId);
+    if (el) {
+      if (editingVal !== null && editingVal !== el.value) el.value = editingVal;
+      el.focus();
+      if (caret !== null) { try { el.setSelectionRange(caret, caret); } catch (e) {} }
+    }
+  }
+}
+
+let lastSig = "";
+
+async function loadAll(force) {
+  // 后台标签页不轮询，回前台立刻补一次
+  if (document.hidden && !force) return;
   try {
     const [tasks, stats, receipt, skips] = await Promise.all([
       fetch(API + "/tasks").then(r => r.json()),
@@ -347,9 +558,14 @@ async function loadAll() {
     ]);
     lastReceipt = (receipt && receipt.receipts && receipt.receipts[0]) || null;
     skipInfo = skips || null;
-    const grid = document.getElementById("task-grid");
-    // 接口已过滤掉已合并的旧任务，这里直接按返回顺序渲染（统一同步在最前）
-    grid.innerHTML = Object.values(tasks).map(renderTask).join("");
+
+    // 数据没变就不重绘，避免每 5 秒闪一下、也保住页面上的文字选中
+    const sig = JSON.stringify([tasks, lastReceipt, skipInfo]);
+    if (force || sig !== lastSig) {
+      lastSig = sig;
+      renderGrid(tasks);
+    }
+
     if (stats && stats.groups) {
       const g = stats.groups;
       document.getElementById("stat-inprogress").textContent = g["进行中"] ?? 0;
@@ -363,24 +579,34 @@ async function loadAll() {
   }
 }
 
-async function post(path, body) {
-  const r = await fetch(API + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const j = await r.json();
-  if (!j.ok) alert(j.message || j.error || "操作失败");
-  loadAll();
+function manualRefresh(btn) {
+  if (btn) { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 600); }
+  loadAll(true);
 }
 
-function startTask(key) { post("/tasks/start", { task: key }); }
-function stopTask(key) { post("/tasks/stop", { task: key }); }
-function runOnce(key) { post("/tasks/run_once", { task: key }); }
+async function post(path, body, okMsg) {
+  try {
+    const r = await fetch(API + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const j = await r.json();
+    if (!j.ok) toast(j.message || j.error || "操作失败", "err");
+    else if (okMsg) toast(okMsg);
+  } catch (e) {
+    toast("网络异常，操作未送达", "err");
+  }
+  loadAll(true);
+}
+
+function startTask(key) { post("/tasks/start", { task: key }, "已启动"); }
+function stopTask(key) { post("/tasks/stop", { task: key }, "已停止"); }
+function runOnce(key) { post("/tasks/run_once", { task: key }, "已触发一次执行"); }
 function applyCron(key) {
   const v = document.getElementById("cron-" + key).value.trim();
-  if (!v) { alert("cron 表达式不能为空"); return; }
-  post("/tasks/cron", { task: key, cron: v });
+  if (!v) { toast("cron 表达式不能为空", "err"); return; }
+  post("/tasks/cron", { task: key, cron: v }, "调度已更新");
 }
 
 // ---- 日志历史 ----
@@ -390,11 +616,13 @@ function openLogModal(task, name) {
   logState = { task, page: 1, pagesize: 50, total: 0 };
   document.getElementById("log-modal-title").textContent = "日志历史 · " + name;
   document.getElementById("log-modal").classList.add("show");
+  document.body.classList.add("modal-open");
   loadLogPage();
 }
 
 function closeLogModal() {
   document.getElementById("log-modal").classList.remove("show");
+  document.body.classList.remove("modal-open");
 }
 
 function renderLogLines(logs) {
@@ -437,23 +665,36 @@ function changeLogPage(delta) {
 
 async function clearLogs() {
   if (!confirm("确定要清空该任务的日志历史吗？此操作不可恢复。")) return;
-  const r = await fetch(`${API}/tasks/logs/clear`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ task: logState.task }),
-  });
-  const j = await r.json();
-  if (j.ok) {
-    logState.page = 1;
-    loadLogPage();
-    loadAll();
-  } else {
-    alert(j.message || j.error || "清空失败");
+  try {
+    const r = await fetch(`${API}/tasks/logs/clear`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task: logState.task }),
+    });
+    const j = await r.json();
+    if (j.ok) {
+      logState.page = 1;
+      loadLogPage();
+      loadAll(true);
+      toast("日志已清空");
+    } else {
+      toast(j.message || j.error || "清空失败", "err");
+    }
+  } catch (e) {
+    toast("网络异常，清空失败", "err");
   }
 }
 
-loadAll();
-setInterval(loadAll, 5000);
+// Esc 关闭日志面板；切回前台立刻刷新一次
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeLogModal();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) loadAll(true);
+});
+
+loadAll(true);
+setInterval(() => loadAll(), 5000);
 </script>
 </body>
 </html>
