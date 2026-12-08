@@ -24,6 +24,7 @@ from .crypto_protocol import (
     build_functionid,
     encrypt_request,
 )
+from .deduct import POUND_UDEC_FIELDS, UDEC_EXTRA_KEYS
 
 LIST_API = "/api/fastdweb/runtime/v1.0/MgrList/getListPage"
 
@@ -66,17 +67,10 @@ POUND_FIELD_MAP = {
     "UDEC4": "settle_amount",                 # 结算金额
     "TOTALDEDUCTIONPOINTS": "total_deduct",   # 总扣点
     "MOISTURE": "moisture",                   # 水分
-    # 扣点值（结算口径，UDEC 系列）—— 依据 GSC 表单设计元数据的官方 label
-    # （MobileForm/getAll, styleId=6db5f9d8；详见 gsc_login/deduct.py 顶部说明）
-    "UDEC12": "deduct1",                      # 木屑/碎末扣点
-    "UDEC11": "deduct2",                      # 过大片扣点（UDEC22 为杂木/竹类备用）
-    "UDEC17": "deduct3",                      # 腐材扣点
-    "UDEC16": "deduct4",                      # 木节扣点
-    "UDEC14": "deduct5",                      # 树皮/树枝扣点
-    "UDEC19": "deduct6",                      # 杂物个数扣点
-    "UDEC18": "deduct7",                      # 杂物扣点
-    "UDEC20": "deduct8",                      # 非合约木片扣点（UDEC2 为历史量口径）
-    "UDEC21": "deduct9",                      # 超大片扣点
+    # 扣点值（结算口径，UDEC 系列）不再在此内联维护：
+    # 唯一定义处为 gsc_login/deduct.py 的 DEDUCT_FIELDS（MAPPING_VERSION），
+    # 读写两侧共用，避免口径漂移。POUND_UDEC_FIELDS 由其派生，顺序即 deduct1~9。
+    **POUND_UDEC_FIELDS,
 }
 
 
@@ -287,10 +281,8 @@ def save_pound(order_id, bill_code, row, photo_count=0, source="manual"):
                 mapped["net_weight"] = round(gw - tw, 3)
         # 扣点「值」UDEC 字段即便已映射进 deduct 列，也原样保留一份到 extra_fields：
         # 读取层（gsc_login.deduct）优先读这里的原始值，避免历史「率」映射口径污染。
-        # 完整覆盖源码 label 中的所有扣点字段（含一段/二段、竹木类备用字段）。
-        for udec_key in ("UDEC1", "UDEC2", "UDEC5", "UDEC6", "UDEC11", "UDEC12",
-                         "UDEC13", "UDEC14", "UDEC15", "UDEC16", "UDEC17", "UDEC18",
-                         "UDEC19", "UDEC20", "UDEC21", "UDEC22"):
+        # 全集由 DEDUCT_FIELDS 的候选（含一段/二段、历史量口径）派生，新增扣点不会漏。
+        for udec_key in UDEC_EXTRA_KEYS:
             if udec_key in row and row[udec_key] not in (None, ""):
                 extra[udec_key] = row[udec_key]
 
