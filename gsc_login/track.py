@@ -14,7 +14,7 @@ import os
 import sqlite3
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .common import (
     BASE, DB_PATH, IMAGE_DIR, IMAGE_EXTS, INSPECTION_QUERY_CONFIG, POUND_SQL_ID, USER_TOKEN,
@@ -444,7 +444,7 @@ def has_pound(order_id):
     return r is not None
 
 
-def unsettled_pound_orders(limit=None):
+def unsettled_pound_orders(limit=None, max_age_days=30):
     """本地已有磅单但仍未结算的订单 [(order_id, bill_code), ...]。
 
     过磅当刻抓到的磅单可能是「待质检」空壳（结算重量/总扣点为空或 0），
@@ -456,6 +456,8 @@ def unsettled_pound_orders(limit=None):
     部分索引 idx_track_pound_unsettled，避免每轮全表扫描；旧库未迁移时
     自动回退到原 OR 条件，不会因缺列报错。
     limit: 最多返回几条（None 不限），按抓取时间升序，先处理账龄最长的。
+    max_age_days: 超过这么多天仍未结算的单退出每轮重抓（转人工核对），
+                  避免极少数卡住的单每轮都发一次请求。
     """
     conn = sqlite3.connect(DB_PATH)
     try:
@@ -466,12 +468,18 @@ def unsettled_pound_orders(limit=None):
             where = ("settle_weight IS NULL OR TRIM(settle_weight)='' "
                      "OR total_deduct IS NULL OR TRIM(total_deduct)='' "
                      "OR CAST(total_deduct AS REAL) <= 0")
+        args = []
+        if max_age_days:
+            cutoff = (datetime.now() - timedelta(days=max_age_days)).strftime(
+                "%Y-%m-%d %H:%M:%S")
+            where = "(" + where + ") AND COALESCE(fetched_at,'') >= ?"
+            args.append(cutoff)
         sql = ("SELECT order_id, bill_code FROM track_pound "
                "WHERE " + where + " ORDER BY fetched_at")
         if limit:
-            rows = conn.execute(sql + " LIMIT ?", (int(limit),)).fetchall()
+            rows = conn.execute(sql + " LIMIT ?", args + [int(limit)]).fetchall()
         else:
-            rows = conn.execute(sql).fetchall()
+            rows = conn.execute(sql, args).fetchall()
         return [(r[0], r[1] or r[0]) for r in rows]
     finally:
         conn.close()

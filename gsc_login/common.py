@@ -515,3 +515,90 @@ def skip_summary(since_hours=24):
             (cutoff,))}
     finally:
         conn.close()
+
+
+# ---- 数据库：状态跃迁事件 / 水位 / 每轮回执（S4 统一任务用） ----
+def append_status_event(order_id, bill_code, from_status, to_status,
+                        source_task=None, action=None):
+    """记一条状态跃迁，返回新行 id。
+
+    action: resync_pound（已刷新磅单）/ skip / noop
+    """
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        from .migrate_sync import ensure_table
+        ensure_table(conn, "order_status_event")
+        cur = conn.execute(
+            "INSERT INTO order_status_event (order_id, bill_code, from_status, to_status, "
+            "detected_at, source_task, action) VALUES (?,?,?,?,?,?,?)",
+            (order_id, bill_code, str(from_status), str(to_status),
+             datetime.now().strftime("%Y-%m-%d %H:%M:%S"), source_task, action))
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def get_watermark(key):
+    """读水位（如 'completed.max_id'），没有记录返回 None。"""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        from .migrate_sync import ensure_table
+        ensure_table(conn, "sync_watermark")
+        r = conn.execute("SELECT value FROM sync_watermark WHERE key=?", (key,)).fetchone()
+        return r[0] if r else None
+    finally:
+        conn.close()
+
+
+def set_watermark(key, value):
+    """写水位。"""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        from .migrate_sync import ensure_table
+        ensure_table(conn, "sync_watermark")
+        conn.execute(
+            "INSERT INTO sync_watermark (key, value, updated_at) VALUES (?,?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, "
+            "updated_at=excluded.updated_at",
+            (key, str(value), datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def save_receipt(run_id, task_key, summary="", **counts):
+    """写一条每轮回执。counts 的键须与表字段同名（new_cnt / upd_cnt / ...）。"""
+    fields = ["run_id", "ts", "task_key", "summary"]
+    values = [run_id, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), task_key, summary]
+    for k, v in counts.items():
+        fields.append(k)
+        values.append(int(v or 0))
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        from .migrate_sync import ensure_table
+        ensure_table(conn, "sync_receipt")
+        conn.execute("INSERT INTO sync_receipt (%s) VALUES (%s)"
+                     % (",".join(fields), ",".join(["?"] * len(fields))), values)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def latest_receipts(task_key=None, limit=10):
+    """读最近几轮回执，最新在前。"""
+    sql = "SELECT * FROM sync_receipt"
+    args = []
+    if task_key:
+        sql += " WHERE task_key=?"
+        args.append(task_key)
+    sql += " ORDER BY id DESC LIMIT ?"
+    args.append(int(limit))
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        from .migrate_sync import ensure_table
+        ensure_table(conn, "sync_receipt")
+        return [dict(r) for r in conn.execute(sql, args)]
+    finally:
+        conn.close()

@@ -36,7 +36,10 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 from gsc_login import config, export_excel
-from gsc_login.common import clear_task_logs, db_stats, get_order, get_task_logs_page
+from gsc_login.common import (
+    clear_task_logs, db_stats, get_order, get_task_logs_page,
+    load_task_state, save_task_state,
+)
 from gsc_login.http_utils import BaseHandler, serve_photo
 from web import orders_service, scheduler_service, session_service
 
@@ -215,6 +218,18 @@ class Handler(BaseHandler):
 
 def restore_tasks():
     """启动时恢复定时任务：重启前在运行的会自动重新拉起，不必手动点。"""
+    # 升级到「统一同步」的第一次启动：继承旧「进行中订单刷新」的 cron 与运行开关，
+    # 否则用户升级完发现任务没在跑，还得手动点一次。
+    try:
+        if not load_task_state("sync"):
+            legacy = load_task_state("orders")
+            if legacy:
+                save_task_state("sync", legacy.get("cron") or "0 8-23 * * *",
+                                bool(legacy.get("active")))
+                print("[启动] 已把旧「进行中订单刷新」的 cron 与开关迁移到「统一同步」")
+    except Exception as e:
+        print(f"[启动] 迁移旧任务状态失败：{e}")
+
     for t in scheduler_service.TASKS.values():
         try:
             state = t.restore_state()
@@ -225,6 +240,8 @@ def restore_tasks():
             print(f"[启动] 已自动恢复定时任务「{t.name}」（cron={t.cron}）")
         elif state == "stopped":
             print(f"[启动] 定时任务「{t.name}」上次为停止状态，保持停止")
+        elif state == "deprecated":
+            print(f"[启动] 定时任务「{t.name}」已并入统一同步，不再自动启动")
 
 
 class Server(ThreadingHTTPServer):

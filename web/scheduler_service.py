@@ -14,9 +14,9 @@ from gsc_login import sync_lock
 from gsc_login import track as tk
 from gsc_login.common import (
     DB_PATH, GROUPS, IMAGE_DIR, IMAGE_EXTS, IN_PROGRESS_STATUS,
-    append_skip_record, append_task_log, fetch_all_orders, get_task_logs,
-    init_orders_table, iter_order_pages, load_credentials, load_task_state,
-    save_orders, save_task_state, upsert_order,
+    append_skip_record, append_status_event, append_task_log, fetch_all_orders,
+    get_task_logs, init_orders_table, iter_order_pages, load_credentials,
+    load_task_state, save_orders, save_receipt, save_task_state, upsert_order,
 )
 from gsc_login.http_sso import InspurSsoSession
 from gsc_login.scheduler import CronSchedule, CronError, describe
@@ -25,13 +25,14 @@ from gsc_login.scheduler import CronSchedule, CronError, describe
 class TaskRunner:
     """单个定时任务：后台线程 + cron 表达式调度 + 状态/日志。"""
 
-    def __init__(self, key, name, desc, default_cron, run_fn):
+    def __init__(self, key, name, desc, default_cron, run_fn, deprecated=False):
         self.key = key
         self.name = name
         self.desc = desc
         self.cron = default_cron          # cron 表达式字符串
         self._schedule = CronSchedule(default_cron)
-        self.run_fn = run_fn              # callable(sso, log)->str 结果摘要
+        self.run_fn = run_fn              # callable(sso, log, owner)->str 结果摘要
+        self.deprecated = deprecated      # 已并入其它任务：保留展示但拒绝启动
         self._stop_event = threading.Event()
         self._thread = None
         self._lock = threading.Lock()
@@ -58,6 +59,7 @@ class TaskRunner:
                 "next_run": nxt,
                 "active": self._running,
                 "executing": self._executing,
+                "deprecated": self.deprecated,
                 "last_run": self.last_run,
                 "last_result": self.last_result,
             }
@@ -86,6 +88,8 @@ class TaskRunner:
             pass
 
     def start(self):
+        if self.deprecated:
+            return False, "该任务已并入「统一同步」，请启动「统一同步」"
         with self._lock:
             if self._running:
                 return False, "任务已在运行"
@@ -125,8 +129,11 @@ class TaskRunner:
     def restore_state(self):
         """按数据库里记录的状态恢复：cron 表达式 + 上次是否在运行。
 
-        返回 "resumed"（上次在运行，已自动启动）/ "stopped"（保持停止）/ None（无记录）。
+        返回 "resumed"（上次在运行，已自动启动）/ "stopped"（保持停止）/
+        "deprecated"（已并入其它任务，不再自动启动）/ None（无记录）。
         """
+        if self.deprecated:
+            return "deprecated"
         try:
             st = load_task_state(self.key)
         except Exception:
@@ -455,17 +462,205 @@ def run_fetch_completed(sso, log, owner=None):
             + (" | 提前停止" if stopped_early else ""))
 
 
+# ---------------------------------------------------------------------------
+# 统一同步（S4）：一轮同时完成「进行中刷新」与「已完成磅单抓取」
+# ---------------------------------------------------------------------------
+
+UNSETTLED_LIMIT = 50             # 每轮最多重抓多少笔未结算单
+EARLY_STOP_IDLE_BATCHES = 3      # 已完成扫描：连续多少批无新增/无缺口才停
+COMPLETED_BATCH_PAGES = 2
+COMPLETED_MAX_PAGES = 50
+
+
+def run_unified_sync(sso, log, owner=None):
+    """五段式统一同步，一个任务覆盖原来的两个任务。
+
+    ① 拉取  进行中全量 + 已完成按批扫描（带早停）
+    ② 判定  与本地比对出 新增 / 状态变更 / 移出进行中
+    ③ 分派  new→scope=new；changed 与 **移出进行中** →scope=transition
+    ④ 兜底  本地已有磅单但未结算的 → scope=unsettled（受 limit 与账龄约束）
+    ⑤ 回执  写 sync_receipt；跳过与失败单列，不并入成功
+
+    ③ 是这次整合的关键：旧实现里「移出进行中」的订单只补缺磅单的，
+    已有磅单但结算字段为空的一律不碰，全靠另一个任务兜底，而那个任务
+    又会提前停止——「状态变了但磅单没更新」就是这么来的。
+    """
+    t0 = time.time()
+    run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
+    st = {"ok": 0, "skip": 0, "fail": 0, "photos": 0, "written": 0}
+
+    def acc(res):
+        st["ok"] += res["ok"]
+        st["skip"] += res["skip"]
+        st["fail"] += res["failed"]
+        st["photos"] += res["photos"]
+        st["written"] += res["written"]
+
+    # ---- ① 拉取进行中（全量） ----
+    online = _online_by_id(fetch_all_orders(sso.gsc, IN_PROGRESS_STATUS))
+
+    # ---- ② 判定 ----
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        local = {}
+        for rid, raw, bc in conn.execute(
+                "SELECT id, raw_json, bill_code FROM orders WHERE group_name='进行中'"):
+            try:
+                local[rid] = (json.loads(raw).get("PREORDERSTATUS"), bc)
+            except (TypeError, ValueError):
+                local[rid] = (None, bc)
+        all_codes = dict(conn.execute("SELECT id, bill_code FROM orders"))
+    finally:
+        conn.close()
+
+    changed = [(rid, old, online[rid].get("PREORDERSTATUS"))
+               for rid, (old, _bc) in local.items()
+               if rid in online and str(old) != str(online[rid].get("PREORDERSTATUS"))]
+    new_ids = [rid for rid in online if rid not in local]
+    removed = [rid for rid in local if rid not in online]
+
+    for rid in new_ids:
+        row = online[rid]
+        upsert_order(row)
+        append_status_event(rid, row.get("BILLCODE"), None, row.get("PREORDERSTATUS"),
+                            "sync", "resync_pound")
+    for rid, old, new in changed:
+        row = online[rid]
+        upsert_order(row)
+        log(f"  状态变更 {row.get('BILLCODE')}（{old}→{new}）")
+        append_status_event(rid, row.get("BILLCODE"), old, new, "sync", "resync_pound")
+    for rid in removed:
+        bc = all_codes.get(rid) or rid
+        log(f"  移出进行中 {bc}（转为已完成，刷新磅单）")
+        append_status_event(rid, bc, local[rid][0], "removed", "sync", "resync_pound")
+
+    # ---- ③ 分派抓取 ----
+    if new_ids:
+        log(f"  新增订单抓磅单（{len(new_ids)} 笔）…")
+        acc(tk.fetch_pound_for_orders(
+            sso.gsc, [(rid, online[rid].get("BILLCODE") or rid) for rid in new_ids],
+            with_images=True, log=log, scope="new", task_key="sync", owner=owner))
+    if changed:
+        log(f"  状态变更抓磅单（{len(changed)} 笔）…")
+        acc(tk.fetch_pound_for_orders(
+            sso.gsc, [(rid, online[rid].get("BILLCODE") or rid) for rid, _o, _n in changed],
+            with_images=True, log=log, scope="transition", task_key="sync", owner=owner))
+    if removed:
+        log(f"  移出进行中抓磅单（{len(removed)} 笔，含已有磅单但结算为空的）…")
+        acc(tk.fetch_pound_for_orders(
+            sso.gsc, [(rid, all_codes.get(rid) or rid) for rid in removed],
+            with_images=True, log=log, scope="transition", task_key="sync", owner=owner))
+
+    # ---- ④ 已完成：按批扫描，连续 N 批既无新增也无缺口才停 ----
+    pages = iter_order_pages(sso.gsc, GROUPS["已完成"], 100)
+    scanned = idle = 0
+    stopped_early = False
+    completed_rows, new_completed = [], []
+    while scanned < COMPLETED_MAX_PAGES:
+        batch = list(islice(pages, COMPLETED_BATCH_PAGES))
+        if not batch:
+            break
+        batch_rows = [r for page in batch for r in page]
+        first = scanned + 1
+        scanned += len(batch)
+        completed_rows.extend(batch_rows)
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            init_orders_table(conn)
+            before = {r[0] for r in conn.execute(
+                "SELECT id FROM orders WHERE group_name='已完成'")}
+            save_orders(conn, "已完成", batch_rows)
+        finally:
+            conn.close()
+        fresh = []
+        for r in batch_rows:
+            rid = r.get("ID") or r.get("BILLCODE")
+            if rid and rid not in before:
+                fresh.append(rid)
+        new_completed += fresh
+        lacking = [r for r in batch_rows
+                   if not tk.has_pound(r.get("ID") or r.get("BILLCODE") or "")]
+        if fresh or lacking:
+            idle = 0
+            log(f"  已完成 第 {first}-{scanned} 页：新增 {len(fresh)} / 缺磅单 {len(lacking)}，继续")
+        else:
+            idle += 1
+            log(f"  已完成 第 {first}-{scanned} 页：无新增无缺口"
+                f"（连续 {idle}/{EARLY_STOP_IDLE_BATCHES}）")
+            if idle >= EARLY_STOP_IDLE_BATCHES:
+                stopped_early = True
+                break
+
+    missing = [(rid, r.get("BILLCODE") or rid) for r in completed_rows
+               if (rid := (r.get("ID") or r.get("BILLCODE"))) and not tk.has_pound(rid)]
+    if missing:
+        log(f"  已完成缺磅单抓取（{len(missing)} 笔）…")
+        acc(tk.fetch_pound_for_orders(
+            sso.gsc, missing, with_images=True, log=log, scope="new",
+            task_key="sync", owner=owner))
+
+    # ---- ⑤ 兜底：本地已有磅单但仍未结算 ----
+    unsettled = tk.unsettled_pound_orders(limit=UNSETTLED_LIMIT)
+    recheck = 0
+    if unsettled:
+        log(f"  重抓未结算磅单（{len(unsettled)} 笔，上限 {UNSETTLED_LIMIT}）…")
+        acc(tk.fetch_pound_for_orders(
+            sso.gsc, unsettled, with_images=True, log=log, scope="unsettled",
+            task_key="sync", owner=owner))
+        recheck = len(unsettled) - len(tk.unsettled_pound_orders(limit=UNSETTLED_LIMIT))
+
+    # 驾驶证照片（用订单 ID 查，不依赖质检 ID）
+    license_count = 0
+    try:
+        need_license = _orders_without_license()
+    except Exception:
+        need_license = []
+    if need_license:
+        log(f"  补抓驾驶证照片（{len(need_license)} 笔）…")
+        for rid, bc in need_license:
+            try:
+                license_count += tk.fetch_license_photos(sso.gsc, rid, bc)
+            except Exception:
+                pass
+            time.sleep(0.15)
+
+    # ---- ⑥ 回执 ----
+    dur = int(time.time() - t0)
+    summary = (f"进行中 {len(online)} 条（新增 {len(new_ids)} / 变更 {len(changed)} / "
+               f"移出 {len(removed)}）"
+               f" | 已完成扫描 {scanned} 页（新增 {len(new_completed)}"
+               f"{'，提前停止' if stopped_early else ''}）"
+               f" | 磅单写入 {st['written']} | 跳过 {st['skip']} | 失败 {st['fail']}"
+               f" | 照片 {st['photos']} 张 | 驾驶证 {license_count} 张"
+               f" | 未结算重抓 {len(unsettled)}（转结算 {recheck}）| 用时 {dur}s")
+    try:
+        save_receipt(run_id, "sync", summary,
+                     new_cnt=len(new_ids) + len(new_completed),
+                     upd_cnt=len(changed) + len(removed),
+                     skip_cnt=st["skip"], pound_written=st["written"],
+                     img_updated=st["photos"], settled_cnt=recheck,
+                     unsettled_left=len(tk.unsettled_pound_orders(limit=UNSETTLED_LIMIT)),
+                     failed_cnt=st["fail"], duration_s=dur)
+    except Exception as e:
+        log(f"  回执写入失败：{e}")
+    return summary
+
+
 TASKS = {
+    "sync": TaskRunner(
+        "sync", "统一同步",
+        "一轮同时完成「进行中订单刷新」与「已完成磅单抓取」：拉进行中全量比对状态，"
+        "新增/变更/**移出进行中**的订单统一刷新磅单与照片，再按批扫描已完成（连续 3 批无变化才停），"
+        "最后重抓本地已有磅单但未结算的订单（受每轮上限与账龄约束）；三条路径共用幂等写入口，"
+        "跨进程单写锁保护，跳过与失败分开计数并留痕",
+        "0 8-23 * * *", run_unified_sync),
     "orders": TaskRunner(
-        "orders", "进行中订单刷新",
-        "按 cron 调度（默认 8-23 点整点每小时一次），拉取进行中预约单列表，"
-        "比对状态变化（未取号/已取号/已入场/已完成），对变更/新增订单同步抓取磅单数据与现场照片，"
-        "补抓驾驶证照片，并对移出进行中（新完成）的订单补抓磅单",
-        "0 8-23 * * *", run_refresh_orders),
+        "orders", "进行中订单刷新（已并入统一同步）",
+        "旧入口，已并入「统一同步」。保留仅为兼容与回滚，启动会被拒绝；"
+        "cron 与运行开关升级时自动迁移到 sync",
+        "0 8-23 * * *", run_refresh_orders, deprecated=True),
     "completed": TaskRunner(
-        "completed", "已完成磅单抓取",
-        "按 cron 调度（默认 8-23 点整点每小时一次），同步线上已完成订单列表，"
-        "抓取新增已完成磅单，并每轮重抓「已有磅单但仍未结算」的订单（结算重量/扣点为空），"
-        "直到 GSC 质检完成写入结算数据；含磅单数据（毛重/皮重/净重/结算价/扣点）+ 照片，照片有文件去重",
-        "0 8-23 * * *", run_fetch_completed),
+        "completed", "已完成磅单抓取（已并入统一同步）",
+        "旧入口，已并入「统一同步」。保留仅为兼容与回滚，启动会被拒绝",
+        "1 8-22 * * *", run_fetch_completed, deprecated=True),
 }
