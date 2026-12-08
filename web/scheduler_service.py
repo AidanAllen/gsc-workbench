@@ -398,11 +398,11 @@ def run_refresh_orders(sso, log, owner=None):
 def run_fetch_completed(sso, log, owner=None):
     """增量抓取「已完成」磅单：只翻最新的若干页，遇到已抓过的就停，避免全量请求。
 
-    线上 getListPage 按创建时间倒序返回，越往后越老。每批拉 2 页（BATCH_PAGES），
+    线上 getListPage 按创建时间倒序返回，越往后越老。每批拉 3 页（BATCH_PAGES），
     若这批里没有任何缺磅单的订单，说明更老的都是已抓过的，停止翻页。
     """
     PAGE_SIZE = 100
-    BATCH_PAGES = 2          # 每批拉 2 页
+    BATCH_PAGES = 3          # 每批拉 3 页
     MAX_PAGES = 50           # 安全上限，防止异常时无限翻页
 
     rows, new_ids, scanned_pages = [], [], 0
@@ -479,7 +479,7 @@ def run_fetch_completed(sso, log, owner=None):
 
 UNSETTLED_LIMIT = 50             # 每轮最多重抓多少笔未结算单
 EARLY_STOP_IDLE_BATCHES = 3      # 已完成扫描：连续多少批无新增/无缺口才停
-COMPLETED_BATCH_PAGES = 2
+COMPLETED_BATCH_PAGES = 3        # 已完成扫描：每批拉 3 页
 COMPLETED_MAX_PAGES = 50
 
 

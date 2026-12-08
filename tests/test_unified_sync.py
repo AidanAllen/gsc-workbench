@@ -149,8 +149,8 @@ def early_stop_case(tmp):
     print("\n-- 场景 2：已完成扫描连续 3 批无变化才停 --")
     path = new_db(tmp)
     seed_orders(path, [])
-    # 每批拉 2 页：前 3 批共 6 页全空 → 连续 3 批无变化即停，第 7 页不该被扫到
-    batches = [[]] * 6 + [[{"ID": "Z", "BILLCODE": "BZ", "PREORDERSTATUS": 4}]]
+    # 每批拉 3 页：前 3 批共 9 页全空 → 连续 3 批无变化即停，第 10 页不该被扫到
+    batches = [[]] * 9 + [[{"ID": "Z", "BILLCODE": "BZ", "PREORDERSTATUS": 4}]]
 
     def fake_pages(session, status_values, pagesize=100):
         for b in batches:
@@ -167,7 +167,7 @@ def early_stop_case(tmp):
                                        "photos": 0, "written": 0, "by_reason": {}})[1])
 
     summary = ss.run_unified_sync(FakeSSO(), lambda m: None, "owner-2")
-    check("第 3 批就停（未扫到第 5 批）", "扫描 6 页" in summary, True)
+    check("第 3 批就停（未扫到第 4 批）", "扫描 9 页" in summary, True)
     check("摘要标注提前停止", "提前停止" in summary, True)
 
 
@@ -175,10 +175,10 @@ def counter_reset_case(tmp):
     print("\n-- 场景 3：中途有新增时，早停计数必须清零继续扫 --")
     path = new_db(tmp)
     seed_orders(path, [])
-    # 每批 2 页：第 1 批空 → idle=1；第 2 批带一条新单 → 清零；
-    # 之后连续 3 批空 → 到第 9 页才停。若计数不清零，第 6 页就会误停。
-    batches = [[], [], [{"ID": "M", "BILLCODE": "BM", "PREORDERSTATUS": 4}],
-               [], [], [], [], [], []]
+    # 每批 3 页：第 1 批（页1-3）空 → idle=1；第 2 批（页4-6）页4 带新单 → 清零；
+    # 之后连续 3 批空 → 扫到第 14 页才停。若计数不清零，第 9 页就会误停。
+    batches = [[], [], [], [{"ID": "M", "BILLCODE": "BM", "PREORDERSTATUS": 4}],
+               [], [], [], [], [], [], [], [], [], []]
 
     def fake_pages(session, status_values, pagesize=100):
         for b in batches:
@@ -193,7 +193,7 @@ def counter_reset_case(tmp):
         "ok": 0, "skip": 0, "failed": 0, "photos": 0, "written": 0, "by_reason": {}})
 
     summary = ss.run_unified_sync(FakeSSO(), lambda m: None, "owner-3")
-    check("新增把计数清零后继续扫到第 9 页", "扫描 9 页" in summary, True)
+    check("新增把计数清零后继续扫到第 14 页", "扫描 14 页" in summary, True)
     check("计数清零后仍会提前停止", "提前停止" in summary, True)
     check("有新增时不误报无变化", "新增 1" in summary, True)
 
