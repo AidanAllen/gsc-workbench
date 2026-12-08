@@ -104,6 +104,37 @@
   .logs .line .t { color: var(--text-3); margin-right: 8px; }
   .logs .line.err { color: var(--red); }
   .logs .line.ok { color: var(--green); }
+  /* ---- 每轮回执条：证明「这一轮真跑过、跑了多少」 ---- */
+  .receipt {
+    display: flex; flex-wrap: wrap; gap: 6px 14px;
+    font-size: 12px; color: var(--text-2);
+    background: var(--primary-soft);
+    border: 1px solid #dbe6ff;
+    border-radius: 9px; padding: 9px 12px;
+  }
+  .receipt .r-item b { color: var(--text); font-weight: 600; }
+  .receipt .r-item.zero b { color: var(--text-3); font-weight: 500; }
+  .receipt .r-item.bad b { color: var(--red); }
+  .receipt .r-time { color: var(--text-3); margin-left: auto; }
+  /* ---- 拦截横幅：有变更被挡住时必须显眼，不能只躺在库里 ---- */
+  .skip-banner {
+    display: flex; align-items: flex-start; gap: 8px;
+    font-size: 12px; line-height: 1.6;
+    background: var(--amber-soft);
+    border: 1px solid #f5d9b0;
+    border-left: 3px solid var(--amber);
+    border-radius: 9px; padding: 9px 12px;
+    color: #8a5a10;
+  }
+  .skip-banner .s-title { font-weight: 600; color: #7a4c07; }
+  .skip-banner .s-list { color: #9a6a20; }
+  /* ---- 已合并的旧任务：灰掉但不删，避免用户误以为任务丢了 ---- */
+  .task-card.deprecated { opacity: .62; background: #fbfcfd; }
+  .task-card.deprecated .name::after {
+    content: "已合并"; margin-left: 8px; font-size: 11px; font-weight: 500;
+    color: var(--text-2); background: var(--border); border-radius: 5px; padding: 1px 6px;
+  }
+  .badge.deprecated-badge { background: var(--border); color: var(--text-2); }
   .refresh-hint { font-size: 12px; color: var(--text-3); text-align: center; margin-top: 18px; }
   @media (max-width: 768px) {
     .stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -197,26 +228,85 @@ function escapeHtml(s) {
 }
 
 function badgeFor(t) {
+  if (t.deprecated) return '<span class="badge deprecated-badge">已合并</span>';
   if (t.executing) return '<span class="badge exec"><span class="dot"></span>执行中</span>';
   if (t.active) return '<span class="badge running"><span class="dot"></span>运行中</span>';
   return '<span class="badge stopped"><span class="dot"></span>已停止</span>';
 }
 
-function renderLogs(logs) {
-  if (!logs || logs.length === 0) {
-    return '<div class="empty">暂无日志</div>';
-  }
-  // 后端已按倒序返回（最新在前），这里直接渲染
-  return logs.map(([t, m]) => {
-    let cls = "";
-    if (m.includes("✗") || m.includes("出错") || m.includes("失败")) cls = "err";
-    else if (m.includes("完成") || m.includes("入库") || m.includes("启动")) cls = "ok";
-    return `<div class="line ${cls}"><span class="t">${escapeHtml(t)}</span>${escapeHtml(m)}</div>`;
-  }).join("");
+// 上一轮回执 / 最近被拦截的变更（由 loadAll 一起拉，renderTask 只负责展示）
+let lastReceipt = null;
+let skipInfo = null;
+
+function formatDuration(s) {
+  if (s === null || s === undefined) return "—";
+  s = Number(s);
+  if (!s) return "0s";
+  return s >= 60 ? `${Math.floor(s / 60)}m${Math.round(s % 60)}s` : `${s}s`;
+}
+
+// 回执条：数字为 0 的项淡化，失败的项标红，一眼看出这轮「真干了活还是空转」
+function renderReceipt(r) {
+  if (!r) return '<div class="empty" style="font-size:12px;color:var(--text-3)">暂无回执（本轮尚未执行）</div>';
+  const item = (label, val, cls) =>
+    `<span class="r-item ${cls || ""}">${label} <b>${escapeHtml(val)}</b></span>`;
+  const zero = v => (!v ? "zero" : "");
+  return `<div class="receipt">
+    ${item("新增", r.new_cnt ?? 0, zero(r.new_cnt))}
+    ${item("变更/移出", r.upd_cnt ?? 0, zero(r.upd_cnt))}
+    ${item("磅单写入", r.pound_written ?? 0, zero(r.pound_written))}
+    ${item("照片", r.img_updated ?? 0, zero(r.img_updated))}
+    ${item("转结算", r.settled_cnt ?? 0, zero(r.settled_cnt))}
+    ${item("跳过", r.skip_cnt ?? 0, zero(r.skip_cnt))}
+    ${item("失败", r.failed_cnt ?? 0, r.failed_cnt ? "bad" : "zero")}
+    ${item("耗时", formatDuration(r.duration_s))}
+    <span class="r-time">${escapeHtml(r.ts || "")}</span>
+  </div>`;
+}
+
+// 拦截横幅：被锁挡住 / 重复单 / 无质检ID 的变更，在页面上必须有位置
+function renderSkipBanner(info) {
+  if (!info) return "";
+  const pending = (info.records || []).filter(r => r.final_status === "pending");
+  const summary = info.summary || {};
+  const total = Object.values(summary).reduce((a, b) => a + Number(b || 0), 0);
+  if (!total && !pending.length) return "";
+  const label = { locked: "被锁拦截", dedup: "同轮重复", no_inspection: "无质检ID", failed: "抓取失败" };
+  const parts = Object.entries(summary)
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${label[k] || k} ${v}`);
+  const rows = pending.slice(0, 3).map(r =>
+    `${escapeHtml(r.bill_code || r.order_id || "?")}（${label[r.reason] || r.reason}${r.covered_by ? "，由 " + escapeHtml(r.covered_by) + " 覆盖" : "，待补抓"}）`
+  ).join("；");
+  return `<div class="skip-banner">
+    <div>
+      <div class="s-title">近 24 小时有 ${total} 条变更未即时写入：${parts.join(" / ")}</div>
+      ${rows ? `<div class="s-list">${rows}${pending.length > 3 ? ` 等 ${pending.length} 笔` : ""}</div>` : ""}
+    </div>
+  </div>`;
 }
 
 function renderTask(t) {
   const running = t.active || t.executing;
+  // 已合并的旧任务：不渲染调度/按钮组，只留日志历史，避免点了报错
+  if (t.deprecated) {
+    return `
+    <div class="task-card deprecated" data-key="${t.key}">
+      <div class="top">
+        <div>
+          <div class="name">${escapeHtml(t.name)}</div>
+          <div class="desc">${escapeHtml(t.desc)}</div>
+        </div>
+        ${badgeFor(t)}
+      </div>
+      <div class="meta"><span>该任务的功能已并入「统一同步」，此处仅保留历史日志，不再调度。</span></div>
+      <div class="btn-row">
+        <button class="btn" onclick="openLogModal('${t.key}', '${escapeHtml(t.name)}')">日志历史</button>
+      </div>
+      <div class="logs">${renderLogs(t.logs)}</div>
+    </div>
+  `;
+  }
   return `
     <div class="task-card" data-key="${t.key}">
       <div class="top">
@@ -226,6 +316,8 @@ function renderTask(t) {
         </div>
         ${badgeFor(t)}
       </div>
+      ${renderReceipt(lastReceipt)}
+      ${renderSkipBanner(skipInfo)}
       <div class="meta">
         <span>调度：<b>${escapeHtml(t.cron_desc || t.cron || "—")}</b></span>
         <span>下次执行：<b>${escapeHtml(t.next_run || "—")}</b></span>
@@ -250,14 +342,35 @@ function renderTask(t) {
   `;
 }
 
+function renderLogs(logs) {
+  if (!logs || logs.length === 0) {
+    return '<div class="empty">暂无日志</div>';
+  }
+  // 后端已按倒序返回（最新在前），这里直接渲染
+  return logs.map(([t, m]) => {
+    let cls = "";
+    if (m.includes("✗") || m.includes("出错") || m.includes("失败")) cls = "err";
+    else if (m.includes("完成") || m.includes("入库") || m.includes("启动")) cls = "ok";
+    return `<div class="line ${cls}"><span class="t">${escapeHtml(t)}</span>${escapeHtml(m)}</div>`;
+  }).join("");
+}
+
 async function loadAll() {
   try {
-    const [tasks, stats] = await Promise.all([
+    const [tasks, stats, receipt, skips] = await Promise.all([
       fetch(API + "/tasks").then(r => r.json()),
       fetch(API + "/scheduler_stats").then(r => r.json()),
+      // 回执与拦截记录：读不到也不该让整页崩，各自 catch 成 null
+      fetch(API + "/tasks/receipt?limit=1").then(r => r.json()).catch(() => null),
+      fetch(API + "/tasks/skips?hours=24&limit=10").then(r => r.json()).catch(() => null),
     ]);
+    lastReceipt = (receipt && receipt.receipts && receipt.receipts[0]) || null;
+    skipInfo = skips || null;
     const grid = document.getElementById("task-grid");
-    grid.innerHTML = Object.values(tasks).map(renderTask).join("");
+    // 统一同步排最前，废弃的旧任务排最后
+    const ordered = Object.values(tasks).sort((a, b) =>
+      (a.deprecated ? 1 : 0) - (b.deprecated ? 1 : 0));
+    grid.innerHTML = ordered.map(renderTask).join("");
     if (stats && stats.groups) {
       const g = stats.groups;
       document.getElementById("stat-inprogress").textContent = g["进行中"] ?? 0;

@@ -38,7 +38,8 @@ for _stream in (sys.stdout, sys.stderr):
 from gsc_login import config, export_excel
 from gsc_login.common import (
     clear_task_logs, db_stats, get_order, get_task_logs_page,
-    load_task_state, save_task_state,
+    latest_receipts, load_task_state, query_skip_records, save_task_state,
+    skip_summary,
 )
 from gsc_login.http_utils import BaseHandler, serve_photo
 from web import orders_service, scheduler_service, session_service
@@ -134,6 +135,32 @@ class Handler(BaseHandler):
             except ValueError:
                 page, pagesize = 1, 50
             self._send(get_task_logs_page(qs.get("task", [""])[0], page, pagesize))
+            return
+
+        if path == "/api/tasks/receipt":
+            # 每轮回执：前端任务卡顶部的「上一轮」条，证明任务真跑过、跑了多少
+            try:
+                limit = int(qs.get("limit", ["5"])[0])
+            except ValueError:
+                limit = 5
+            task = qs.get("task", [""])[0] or None
+            self._send({"receipts": latest_receipts(task, limit=max(1, min(limit, 50)))})
+            return
+
+        if path == "/api/tasks/skips":
+            # 被拦截 / 被跳过的变更：默认只看最近 24 小时，且默认只列还挂着的
+            try:
+                hours = int(qs.get("hours", ["24"])[0])
+                limit = int(qs.get("limit", ["20"])[0])
+            except ValueError:
+                hours, limit = 24, 20
+            status = qs.get("status", [""])[0]
+            self._send({
+                "summary": skip_summary(since_hours=max(1, min(hours, 24 * 30))),
+                "records": query_skip_records(
+                    limit=max(1, min(limit, 200)),
+                    final_status=(status or "pending")),
+            })
             return
 
         if path == "/api/scheduler_stats":

@@ -106,6 +106,13 @@ POUND_WRITE_SCOPE = {
     "backfill": frozenset(),           # 空集 = 不写
 }
 
+# 这些来源拿到「0」时按「源端还没结算」处理，不覆盖已有的正值。
+# 兜底重抓的整条链路就是为了「补还没写进库的结算数据」，而 GSC 在质检完成前
+# 对 UDEC3 / TOTALDEDUCTIONPOINTS 等列给的是 0 而不是空。0 一旦照写，
+# 会把跃迁时已经落库的真实扣点冲成 0，同时还让该单重新满足 is_unsettled，
+# 于是每轮都被重抓、每轮都被冲一次，永远补不回来。
+POUND_ZERO_AS_ABSENT_SCOPES = frozenset({"unsettled"})
+
 
 def init_track_table():
     """建 track_pound 表（幂等）。"""
@@ -312,6 +319,7 @@ def save_pound(order_id, bill_code, row, photo_count=0, source="manual"):
         raise ValueError("未知写入来源：%r（可选 %s）"
                          % (source, "/".join(sorted(POUND_WRITE_SCOPE))))
     allow = POUND_WRITE_SCOPE[source]
+    zero_as_absent = source in POUND_ZERO_AS_ABSENT_SCOPES
 
     conn = sqlite3.connect(DB_PATH)
     try:
@@ -395,7 +403,13 @@ def save_pound(order_id, bill_code, row, photo_count=0, source="manual"):
                 v = (old or {}).get("settled_at") or (now if settled_now else None)
             elif c in mapped:
                 new_v = mapped.get(c)
-                v = new_v if _has_value(new_v) else (old or {}).get(c)
+                if (zero_as_absent and c in POUND_SETTLE_COLUMNS
+                        and _to_num(new_v) == 0
+                        and (_to_num((old or {}).get(c)) or 0) > 0):
+                    # 兜底重抓拿到 0：源端还没结算，保留已落库的正值（见常量注释）
+                    v = (old or {}).get(c)
+                else:
+                    v = new_v if _has_value(new_v) else (old or {}).get(c)
             else:
                 # 本来源不允许写这一列：原样保留旧值，绝不会被清空
                 v = (old or {}).get(c)
@@ -599,7 +613,13 @@ def fetch_pound_for_orders(session, orders, with_images=True, log=None, scope="n
                 out["photos"] += n
                 out["written"] += written
                 if log:
-                    log(f"  {bill_code} 磅单已更新（照片 {n} 张，用时 {time.time() - t0:.0f} 秒）")
+                    # 没写库不等于没干活：抓到了、比对完确认与库内一致，如实说「已校验」
+                    # 只有真改动了列才说「已更新」，否则每轮日志会骗人
+                    took = time.time() - t0
+                    if written:
+                        log(f"  {bill_code} 磅单已更新（照片 {n} 张，用时 {took:.0f} 秒）")
+                    else:
+                        log(f"  {bill_code} 已校验无变化（照片 {n} 张，用时 {took:.0f} 秒）")
         except Exception as e:
             bump("failed")
             note("failed", oid, bill_code, str(e))

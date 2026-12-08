@@ -167,6 +167,33 @@ def early_stop_case(tmp):
     check("摘要标注提前停止", "提前停止" in summary, True)
 
 
+def counter_reset_case(tmp):
+    print("\n-- 场景 3：中途有新增时，早停计数必须清零继续扫 --")
+    path = new_db(tmp)
+    seed_orders(path, [])
+    # 每批 2 页：第 1 批空 → idle=1；第 2 批带一条新单 → 清零；
+    # 之后连续 3 批空 → 到第 9 页才停。若计数不清零，第 6 页就会误停。
+    batches = [[], [], [{"ID": "M", "BILLCODE": "BM", "PREORDERSTATUS": 4}],
+               [], [], [], [], [], []]
+
+    def fake_pages(session, status_values, pagesize=100):
+        for b in batches:
+            yield b
+
+    patch(ss, fetch_all_orders=lambda s, st: [])
+    patch(ss, iter_order_pages=fake_pages)
+    patch(ss, _orders_without_license=lambda: [])
+    patch(tk, has_pound=lambda oid: False)
+    patch(tk, unsettled_pound_orders=lambda **kw: [])
+    patch(tk, fetch_pound_for_orders=lambda *a, **k: {
+        "ok": 0, "skip": 0, "failed": 0, "photos": 0, "written": 0, "by_reason": {}})
+
+    summary = ss.run_unified_sync(FakeSSO(), lambda m: None, "owner-3")
+    check("新增把计数清零后继续扫到第 9 页", "扫描 9 页" in summary, True)
+    check("计数清零后仍会提前停止", "提前停止" in summary, True)
+    check("有新增时不误报无变化", "新增 1" in summary, True)
+
+
 def main():
     try:
         with tempfile.TemporaryDirectory() as tmp:
@@ -174,6 +201,9 @@ def main():
         restore()
         with tempfile.TemporaryDirectory() as tmp:
             early_stop_case(tmp)
+        restore()
+        with tempfile.TemporaryDirectory() as tmp:
+            counter_reset_case(tmp)
     finally:
         restore()
 
