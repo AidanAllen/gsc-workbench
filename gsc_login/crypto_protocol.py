@@ -53,6 +53,23 @@ def rsa_encrypt(data: str) -> str:
     return base64.b64encode(enc).decode()
 
 
+def build_plain_body_fields(sql_id, fields, page=1, pagesize=100):
+    """按任意 fields 条件构建明文请求体（fields 结构与 build_plain_body 相同）。
+
+    供「按单号查线上存在性」等需要非状态筛选的查询复用，避免再拼一份结构。
+    """
+    return {
+        "sqlId": sql_id,
+        "fields": fields,
+        "orders": [],
+        "count": True,
+        "bizOpId": "",
+        "bizId": "",
+        "page": page,
+        "pagesize": pagesize,
+    }
+
+
 def build_plain_body(sql_id, status_values, creator_id, page=1, pagesize=100):
     return {
         "sqlId": sql_id,

@@ -15,9 +15,9 @@ from gsc_login import track as tk
 from gsc_login.common import (
     DB_PATH, GROUPS, IMAGE_DIR, IMAGE_EXTS, IN_PROGRESS_STATUS,
     append_skip_record, append_status_event, append_task_log, fetch_all_orders,
-    get_task_logs, init_orders_table, iter_order_pages, latest_receipts,
-    load_credentials, load_task_state, move_order_group, save_orders, save_receipt,
-    save_task_state, upsert_order,
+    fetch_orders_by_billcodes, get_task_logs, init_orders_table, iter_order_pages,
+    latest_receipts, load_credentials, load_task_state, mark_order_deleted,
+    save_orders, save_receipt, save_task_state, upsert_order,
 )
 from gsc_login.http_sso import InspurSsoSession
 from gsc_login.scheduler import CronSchedule, CronError, describe
@@ -540,13 +540,25 @@ def run_unified_sync(sso, log, owner=None):
         upsert_order(row)
         log(f"  状态变更 {row.get('BILLCODE')}（{old}→{new}）")
         append_status_event(rid, row.get("BILLCODE"), old, new, "sync", "resync_pound")
+    # 「移出进行中」未必是变已完成，也可能是被删除（线上彻底查不到）。
+    # 先按单号回查线上，存在 → 已完成/作废（刷新）；查不到 → 标记已删除并隐藏。
+    removed_rows = fetch_orders_by_billcodes(
+        sso.gsc, [all_codes.get(rid) or rid for rid in removed])
+    removed_active = []
     for rid in removed:
         bc = all_codes.get(rid) or rid
-        log(f"  移出进行中 {bc}（转为已完成，刷新磅单）")
-        # 关键：把这单从「进行中」挪到「已完成」，否则下一轮它仍被读进 local、
-        # 仍不在 online，于是被反复判成「移出」无限循环。
-        move_order_group(rid, "已完成")
-        append_status_event(rid, bc, local[rid][0], "removed", "sync", "resync_pound")
+        row = removed_rows.get(bc)
+        if row:
+            upsert_order(row)  # 按新状态归组 + 刷新 raw_json
+            removed_active.append(rid)
+            log(f"  移出进行中 {bc}（转 {row.get('PREORDERSTATUS') or '已完成'}，刷新磅单）")
+            append_status_event(rid, bc, local[rid][0],
+                                row.get("PREORDERSTATUS"), "sync", "resync_pound")
+        else:
+            # 线上查不到：已删除，隐藏不再展示。group_name 留在已完成，仅打 deleted 标记。
+            mark_order_deleted(rid)
+            log(f"  移出进行中 {bc}（线上已删除，隐藏）")
+            append_status_event(rid, bc, local[rid][0], "deleted", "sync", "resync_pound")
 
     # ---- ③ 分派抓取 ----
     if new_ids:
@@ -559,10 +571,10 @@ def run_unified_sync(sso, log, owner=None):
         acc(tk.fetch_pound_for_orders(
             sso.gsc, [(rid, online[rid].get("BILLCODE") or rid) for rid, _o, _n in changed],
             with_images=True, log=log, scope="transition", task_key="sync", owner=owner))
-    if removed:
-        log(f"  移出进行中抓磅单（{len(removed)} 笔，含已有磅单但结算为空的）…")
+    if removed_active:
+        log(f"  移出进行中抓磅单（{len(removed_active)} 笔，含已有磅单但结算为空的）…")
         acc(tk.fetch_pound_for_orders(
-            sso.gsc, [(rid, all_codes.get(rid) or rid) for rid in removed],
+            sso.gsc, [(rid, all_codes.get(rid) or rid) for rid in removed_active],
             with_images=True, log=log, scope="transition", task_key="sync", owner=owner))
 
     # ---- ④ 已完成：按批扫描，连续 N 批既无新增也无缺口才停 ----
@@ -641,7 +653,7 @@ def run_unified_sync(sso, log, owner=None):
     # ---- ⑥ 回执 ----
     dur = int(time.time() - t0)
     summary = (f"进行中 {len(online)} 条（新增 {len(new_ids)} / 变更 {len(changed)} / "
-               f"移出 {len(removed)}）"
+               f"移出 {len(removed)}，其中删除 {len(removed) - len(removed_active)}）"
                f" | 已完成扫描 {scanned} 页（新增 {len(new_completed)}"
                f"{'，提前停止' if stopped_early else ''}）"
                f" | 磅单写入 {st['written']} | 跳过 {st['skip']} | 失败 {st['fail']}"

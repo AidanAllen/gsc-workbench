@@ -104,6 +104,9 @@ def run_case(tmp):
         {"ID": "A", "BILLCODE": "BA", "PREORDERSTATUS": 3},      # 状态变更
         {"ID": "C", "BILLCODE": "BC", "PREORDERSTATUS": 1},      # 新增
     ])
+    # 移出的 B 线上仍存在（已完成）→ 应刷新归组到已完成，而不是判成已删除
+    patch(ss, fetch_orders_by_billcodes=lambda s, bcs: {
+        "BB": {"ID": "B", "BILLCODE": "BB", "PREORDERSTATUS": 4}})
     patch(ss, iter_order_pages=fake_pages)
     patch(ss, _orders_without_license=lambda: [])
     patch(tk, has_pound=lambda oid: oid == "B")                   # B 已有磅单
