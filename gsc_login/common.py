@@ -235,13 +235,12 @@ def _load_pounds(conn, order_ids):
     return result
 
 
-def query_orders(group=None, keyword=None, status=None, enter_date_start=None,
-                 enter_date_end=None, product_type=None):
+def query_orders(group=None, keyword=None, status=None, enter_date=None,
+                 product_type=None):
     """按筛选条件查询本地预约单并关联磅单，返回行 dict 列表（新→旧）。
 
-    分组 / 关键词 在 SQL 里过滤；状态 / 入场日期范围 / 品类 存在 raw_json 里，
+    分组 / 关键词 在 SQL 里过滤；状态 / 入场日期 / 品类 存在 raw_json 里，
     取出后在 Python 层过滤。列表页与 Excel 导出共用这一套筛选口径。
-    入场日期为闭区间 [enter_date_start, enter_date_end]，只给一端表示单边开区间。
     每行附带 _raw（接口原始字段）与 _pound（磅单记录，未抓到为 None）。
     """
     conn = sqlite3.connect(DB_PATH)
@@ -265,14 +264,8 @@ def query_orders(group=None, keyword=None, status=None, enter_date_start=None,
             r["_raw"] = _parse_raw(r.pop("raw_json", None))
         if status:
             rows = [r for r in rows if str(r["_raw"].get("PREORDERSTATUS", "")) == str(status)]
-        if enter_date_start or enter_date_end:
-            # ENTERTIME 形如 2026-12-07 10:20:30，取前 10 位按日期比较；两端都含
-            lo = enter_date_start or "0000-01-01"
-            hi = enter_date_end or "9999-12-31"
-            if lo > hi:
-                lo, hi = hi, lo
-            rows = [r for r in rows
-                    if lo <= (r["_raw"].get("ENTERTIME") or "")[:10] <= hi]
+        if enter_date:
+            rows = [r for r in rows if (r["_raw"].get("ENTERTIME") or "").startswith(enter_date)]
         if product_type:
             rows = [r for r in rows if r["_raw"].get("PRODUCTTYPE_NAME") == product_type]
         pounds = _load_pounds(conn, [r["id"] for r in rows])

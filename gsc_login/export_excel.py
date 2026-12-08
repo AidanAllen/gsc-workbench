@@ -154,17 +154,14 @@ def _num(v):
         return None
 
 
-def collect_rows(group=None, keyword=None, status=None, enter_date_start=None,
-                 enter_date_end=None, product_type=None):
+def collect_rows(group=None, keyword=None, status=None, enter_date=None,
+                 product_type=None):
     """按筛选条件取出订单 + 磅单，返回可直接写入表格的行 dict 列表。
 
     筛选口径与列表页一致（共用 query_orders）。按交易时间先后升序，没有时间的排最后。
     """
     rows = []
-    for o in query_orders(group=group, keyword=keyword, status=status,
-                          enter_date_start=enter_date_start,
-                          enter_date_end=enter_date_end,
-                          product_type=product_type):
+    for o in query_orders(group, keyword, status, enter_date, product_type):
         p = o["_pound"] or {}
         raw = o["_raw"]
         trade = _first_time(p.get("enter_time"), p.get("out_time"),
@@ -336,8 +333,7 @@ def build_workbook(rows):
     return _save(wb)
 
 
-def make_filename(group=None, status=None, enter_date_start=None,
-                  enter_date_end=None, product_type=None):
+def make_filename(group=None, status=None, enter_date=None, product_type=None):
     """木片对账单_已完成_松木精片_20261207_1305.xlsx"""
     parts = ["木片对账单"]
     if group:
@@ -346,26 +342,19 @@ def make_filename(group=None, status=None, enter_date_start=None,
         parts.append(product_type)
     if status:
         parts.append(STATUS_MAP.get(str(status), str(status)))
-    if enter_date_start or enter_date_end:
-        # 日期范围：单日只写一个日期，跨日写 起_止
-        if enter_date_start and enter_date_end and enter_date_start != enter_date_end:
-            parts.append(f"{enter_date_start}_{enter_date_end}")
-        else:
-            parts.append(enter_date_start or enter_date_end)
+    if enter_date:
+        parts.append(enter_date)
     parts.append(datetime.datetime.now().strftime("%Y%m%d_%H%M"))
     # 文件名里的空格/斜杠换成下划线，避免下载失败
     safe = "_".join(p.replace(" ", "").replace("/", "_") for p in parts if p)
     return safe + ".xlsx"
 
 
-def export(group=None, keyword=None, status=None, enter_date_start=None,
-           enter_date_end=None, product_type=None):
+def export(group=None, keyword=None, status=None, enter_date=None,
+           product_type=None):
     """导出对账单，返回 (文件字节流, 文件名, 行数)。"""
-    rows = collect_rows(group, keyword, status, enter_date_start, enter_date_end,
-                        product_type)
-    return (build_workbook(rows),
-            make_filename(group, status, enter_date_start, enter_date_end, product_type),
-            len(rows))
+    rows = collect_rows(group, keyword, status, enter_date, product_type)
+    return build_workbook(rows), make_filename(group, status, enter_date, product_type), len(rows)
 
 
 # ---------------------------------------------------------------- 木片结算单
@@ -504,9 +493,8 @@ def build_settlement(rows, period=None):
     return _save(wb)
 
 
-def export_settlement(group=None, keyword=None, status=None, enter_date_start=None,
-                      enter_date_end=None, product_type=None, period=None):
+def export_settlement(group=None, keyword=None, status=None, enter_date=None,
+                      product_type=None, period=None):
     """导出结算单，返回 (文件字节流, 文件名, 行数)。"""
-    rows = collect_rows(group, keyword, status, enter_date_start, enter_date_end,
-                        product_type)
+    rows = collect_rows(group, keyword, status, enter_date, product_type)
     return build_settlement(rows, period), _settle_filename(period), len(rows)
