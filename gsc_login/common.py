@@ -197,6 +197,24 @@ def upsert_order(row):
     return rid
 
 
+def move_order_group(order_id, group):
+    """把一笔订单显式挪到指定分组（不带线上数据，仅改归组）。
+
+    「移出进行中」的订单已不在线上进行中列表里，拿不到新的 PREORDERSTATUS，
+    不能靠 upsert_order 推断归组，只能直接改 group_name。否则它下一轮仍被
+    读进 local、仍不在 online，于是被反复判成「移出」，无限循环。
+    返回受影响行数（0 表示该单本地不存在）。
+    """
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_orders_table(conn)
+        cur = conn.execute("UPDATE orders SET group_name=? WHERE id=?", (group, order_id))
+        conn.commit()
+        return cur.rowcount
+    finally:
+        conn.close()
+
+
 def _parse_raw(raw_json):
     try:
         return json.loads(raw_json) or {}

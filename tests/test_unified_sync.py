@@ -136,9 +136,13 @@ def run_case(tmp):
     conn = sqlite3.connect(path)
     try:
         ev = conn.execute("SELECT COUNT(*) FROM order_status_event").fetchone()[0]
+        # 移出进行中的 B 必须被挪到「已完成」，否则下一轮又判成移出、无限循环
+        bg = conn.execute(
+            "SELECT group_name FROM orders WHERE id='B'").fetchone()
     finally:
         conn.close()
     check("跃迁事件已留痕", ev >= 3, True)
+    check("移出进行中后归组改为已完成", bg[0] if bg else None, "已完成")
 
 
 def early_stop_case(tmp):

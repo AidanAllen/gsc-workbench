@@ -16,8 +16,8 @@ from gsc_login.common import (
     DB_PATH, GROUPS, IMAGE_DIR, IMAGE_EXTS, IN_PROGRESS_STATUS,
     append_skip_record, append_status_event, append_task_log, fetch_all_orders,
     get_task_logs, init_orders_table, iter_order_pages, latest_receipts,
-    load_credentials, load_task_state, save_orders, save_receipt, save_task_state,
-    upsert_order,
+    load_credentials, load_task_state, move_order_group, save_orders, save_receipt,
+    save_task_state, upsert_order,
 )
 from gsc_login.http_sso import InspurSsoSession
 from gsc_login.scheduler import CronSchedule, CronError, describe
@@ -543,6 +543,9 @@ def run_unified_sync(sso, log, owner=None):
     for rid in removed:
         bc = all_codes.get(rid) or rid
         log(f"  移出进行中 {bc}（转为已完成，刷新磅单）")
+        # 关键：把这单从「进行中」挪到「已完成」，否则下一轮它仍被读进 local、
+        # 仍不在 online，于是被反复判成「移出」无限循环。
+        move_order_group(rid, "已完成")
         append_status_event(rid, bc, local[rid][0], "removed", "sync", "resync_pound")
 
     # ---- ③ 分派抓取 ----
