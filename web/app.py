@@ -27,6 +27,14 @@ from urllib.parse import parse_qs, urlparse
 # 允许从子目录直接运行：把项目根加入 sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# 日志统一为 UTF-8：start.bat 用 >> 重定向 stdout，Windows 默认按系统代码页（GBK）
+# 编码，会和任务日志（UTF-8）混在同一个文件里造成部分行乱码。此处显式指定。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 from gsc_login import config, export_excel
 from gsc_login.common import clear_task_logs, db_stats, get_order, get_task_logs_page
 from gsc_login.http_utils import BaseHandler, serve_photo
