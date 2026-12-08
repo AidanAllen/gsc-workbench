@@ -368,13 +368,33 @@ def run_fetch_completed(sso, log):
             break
 
     summary = f"扫描 {scanned_pages} 页 | 新增订单 {len(new_ids)}"
-    if not (missing := [(rid, r.get("BILLCODE") or rid) for r in rows
-                        if (rid := r.get("ID") or r.get("BILLCODE")) and not tk.has_pound(rid)]):
-        return summary + " | 无缺磅单订单" + (" | 提前停止" if stopped_early else "")
+    missing = [(rid, r.get("BILLCODE") or rid) for r in rows
+               if (rid := r.get("ID") or r.get("BILLCODE")) and not tk.has_pound(rid)]
+    ok = skip = img_total = 0
+    if missing:
+        log(f"  共发现 {len(missing)} 笔缺磅单的已完成订单，开始抓取…")
+        ok, skip, img_total = tk.fetch_pound_for_orders(
+            sso.gsc, missing, with_images=True, log=log)
+    else:
+        summary += " | 无缺磅单订单" + (" | 提前停止" if stopped_early else "")
 
-    log(f"  共发现 {len(missing)} 笔缺磅单的已完成订单，开始抓取…")
-    ok, skip, img_total = tk.fetch_pound_for_orders(sso.gsc, missing, with_images=True, log=log)
+    # 重抓「已有磅单但仍未结算」的订单：
+    # 过磅当刻抓到的是待质检空壳（结算重量/扣点为空），GSC 数小时后才写入结算数据，
+    # 这类单已有磅单记录，not has_pound() 会永远跳过，导致结算字段一直停在旧值。
+    # 每轮只抓仍未结算的（结算后自动退出列表），photos 有文件去重不会重复下载。
+    unsettled = tk.unsettled_pound_orders()
+    recheck = 0
+    if unsettled:
+        log(f"  重抓未结算磅单（{len(unsettled)} 笔）…")
+        rok, rskip, rimg = tk.fetch_pound_for_orders(
+            sso.gsc, unsettled, with_images=True, log=log)
+        recheck = len(unsettled) - len(tk.unsettled_pound_orders())
+        ok += rok
+        skip += rskip
+        img_total += rimg
+
     return (f"{summary} | 抓磅单 {ok} | 跳过 {skip} | 照片 {img_total} 张"
+            + (f" | 重抓未结算 {len(unsettled)} 笔，其中已转结算 {recheck} 笔" if unsettled else "")
             + (" | 提前停止" if stopped_early else ""))
 
 
@@ -388,7 +408,7 @@ TASKS = {
     "completed": TaskRunner(
         "completed", "已完成磅单抓取",
         "按 cron 调度（默认 8-23 点整点每小时一次），同步线上已完成订单列表，"
-        "只抓取 track_pound 缺失的新增已完成磅单（排除已抓过的），"
-        "含磅单数据（毛重/皮重/净重/结算价/扣点）+ 照片（过磅/质检/驾驶证）",
+        "抓取新增已完成磅单，并每轮重抓「已有磅单但仍未结算」的订单（结算重量/扣点为空），"
+        "直到 GSC 质检完成写入结算数据；含磅单数据（毛重/皮重/净重/结算价/扣点）+ 照片，照片有文件去重",
         "0 8-23 * * *", run_fetch_completed),
 }

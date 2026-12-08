@@ -316,6 +316,27 @@ def has_pound(order_id):
     return r is not None
 
 
+def unsettled_pound_orders():
+    """本地已有磅单但仍未结算的订单 [(order_id, bill_code), ...]。
+
+    过磅当刻抓到的磅单可能是「待质检」空壳（结算重量/总扣点为空或 0），
+    GSC 质检在数小时后才写入结算数据；这些单已有磅单记录，增量抓取的
+    not has_pound() 条件会永远跳过它们。此函数筛出这类单供定时重抓。
+    已结算判据：settle_weight(UDEC3) 有值 且 total_deduct(TOTALDEDUCTIONPOINTS) > 0。
+    """
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        rows = conn.execute(
+            "SELECT order_id, bill_code FROM track_pound "
+            "WHERE settle_weight IS NULL OR TRIM(settle_weight)='' "
+            "   OR total_deduct IS NULL OR TRIM(total_deduct)='' "
+            "   OR CAST(total_deduct AS REAL) <= 0"
+        ).fetchall()
+        return [(r[0], r[1] or r[0]) for r in rows]
+    finally:
+        conn.close()
+
+
 def update_photo_count(order_id, count):
     """仅更新某订单的照片计数。"""
     conn = sqlite3.connect(DB_PATH)
