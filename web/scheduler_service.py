@@ -15,8 +15,9 @@ from gsc_login import track as tk
 from gsc_login.common import (
     DB_PATH, GROUPS, IMAGE_DIR, IMAGE_EXTS, IN_PROGRESS_STATUS,
     append_skip_record, append_status_event, append_task_log, fetch_all_orders,
-    get_task_logs, init_orders_table, iter_order_pages, load_credentials,
-    load_task_state, save_orders, save_receipt, save_task_state, upsert_order,
+    get_task_logs, init_orders_table, iter_order_pages, latest_receipts,
+    load_credentials, load_task_state, save_orders, save_receipt, save_task_state,
+    upsert_order,
 )
 from gsc_login.http_sso import InspurSsoSession
 from gsc_login.scheduler import CronSchedule, CronError, describe
@@ -134,6 +135,16 @@ class TaskRunner:
         """
         if self.deprecated:
             return "deprecated"
+        # 重启后内存里的「上次结果」是空的，页面会显示「—」，像是从没跑过。
+        # 从回执表把上一轮的真实摘要捞回来：数据库里记着才叫「上次」。
+        try:
+            rec = latest_receipts(self.key, 1)
+            if rec:
+                with self._lock:
+                    self.last_run = rec[0].get("ts")
+                    self.last_result = rec[0].get("summary") or ""
+        except Exception:
+            pass                          # 回执读不到不影响调度恢复
         try:
             st = load_task_state(self.key)
         except Exception:

@@ -130,10 +130,6 @@
   .skip-banner .s-list { color: #9a6a20; }
   /* ---- 已合并的旧任务：灰掉但不删，避免用户误以为任务丢了 ---- */
   .task-card.deprecated { opacity: .62; background: #fbfcfd; }
-  .task-card.deprecated .name::after {
-    content: "已合并"; margin-left: 8px; font-size: 11px; font-weight: 500;
-    color: var(--text-2); background: var(--border); border-radius: 5px; padding: 1px 6px;
-  }
   .badge.deprecated-badge { background: var(--border); color: var(--text-2); }
   .refresh-hint { font-size: 12px; color: var(--text-3); text-align: center; margin-top: 18px; }
   @media (max-width: 768px) {
@@ -275,13 +271,21 @@ function renderSkipBanner(info) {
   const parts = Object.entries(summary)
     .filter(([, v]) => v)
     .map(([k, v]) => `${label[k] || k} ${v}`);
-  const rows = pending.slice(0, 3).map(r =>
+  // 同一单号可能跨多轮反复被拦，横幅上只保留一条，避免刷屏
+  const seenKeys = new Set();
+  const uniq = pending.filter(r => {
+    const key = `${r.bill_code || r.order_id}|${r.reason}`;
+    if (seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    return true;
+  });
+  const rows = uniq.slice(0, 3).map(r =>
     `${escapeHtml(r.bill_code || r.order_id || "?")}（${label[r.reason] || r.reason}${r.covered_by ? "，由 " + escapeHtml(r.covered_by) + " 覆盖" : "，待补抓"}）`
   ).join("；");
   return `<div class="skip-banner">
     <div>
       <div class="s-title">近 24 小时有 ${total} 条变更未即时写入：${parts.join(" / ")}</div>
-      ${rows ? `<div class="s-list">${rows}${pending.length > 3 ? ` 等 ${pending.length} 笔` : ""}</div>` : ""}
+      ${rows ? `<div class="s-list">${rows}${uniq.length > 3 ? ` 等 ${uniq.length} 笔` : ""}</div>` : ""}
     </div>
   </div>`;
 }
