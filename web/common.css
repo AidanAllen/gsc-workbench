@@ -84,7 +84,8 @@ html.embedded .topbar { display: none; }
 
 /* ===== 内容容器 ===== */
 .container, .wrap {
-  max-width: 1360px;
+  /* 三个面板统一内容列宽度，切换导航时左右边缘不跳动 */
+  max-width: 1040px;
   margin: 0 auto;
   padding: 22px 24px 60px;
 }

@@ -173,7 +173,8 @@
   /* ===== 卡片列表：按行从左到右排列 ===== */
   .waterfall {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* 三页统一 1040px 内容列后，4 列每列仅 240px 过窄，固定 3 列 */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: start;
     gap: 14px;
   }
