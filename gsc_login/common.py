@@ -9,7 +9,7 @@ import sqlite3
 import time
 from datetime import datetime, timedelta
 
-from . import config
+from . import config, identity
 from .crypto_protocol import (
     build_fcontext,
     build_functionid,
@@ -27,9 +27,9 @@ ORDER_SQL_ID = "af530589-3180-be81-5d3d-d0b9a0f93252"
 # 磅单（供货跟踪）styleId / 表名 YKT_BAMBOO_INSPECTION
 POUND_SQL_ID = "6db5f9d8-7693-4efa-a79b-b2cf2da08e8b"
 
-# 当前用户（创建者）ID，同时作为 userToken；来自 .env 的 GSC_CREATOR_ID
-CREATOR_ID = config.CREATOR_ID
-USER_TOKEN = CREATOR_ID
+# 当前用户（创建者）ID，同时作为 userToken。
+# 登录后由 http_sso 从 GSC userinfos/data 自动注入；未登录时用 .env 的
+# GSC_CREATOR_ID 兼容回退。统一走 identity 动态读取，避免导入时固化旧值。
 
 # 质检 ID 查询配置
 INSPECTION_QUERY_CONFIG = "zmpykt_getInspectionIdByOrder"
@@ -66,10 +66,11 @@ def load_credentials():
 # ---- 线上预约单列表（加密 getListPage） ----
 def fetch_orders_page(session, status_values, page, pagesize=100):
     """拉取一页线上预约单列表，返回接口的 Data dict（含 Total / Rows）。"""
-    body = build_plain_body(ORDER_SQL_ID, status_values, USER_TOKEN, page, pagesize)
+    token = identity.get_creator_id()
+    body = build_plain_body(ORDER_SQL_ID, status_values, token, page, pagesize)
     data, headers = encrypt_request(body)
-    functionid = build_functionid(USER_TOKEN, ORDER_SQL_ID)
-    headers["FContext"] = build_fcontext(USER_TOKEN, data, functionid)
+    functionid = build_functionid(token, ORDER_SQL_ID)
+    headers["FContext"] = build_fcontext(token, data, functionid)
     r = session.post(BASE + LIST_API, data=data, headers=headers,
                      timeout=config.REQUEST_TIMEOUT)
     if r.status_code != 200:
@@ -127,13 +128,14 @@ def fetch_orders_by_billcodes(session, bill_codes):
          "Operate": "6", "IsExpress": False, "Value": bill_codes,
          "Right": "", "Logic": "1"},
         {"Left": "", "Field": " OSSIYKTPREORDER.CREATORID",
-         "Operate": "5", "IsExpress": False, "Value": CREATOR_ID,
+         "Operate": "5", "IsExpress": False, "Value": identity.get_creator_id(),
          "Right": " ", "Logic": ""},
     ]
     body = build_plain_body_fields(ORDER_SQL_ID, fields, 1, len(bill_codes))
     data, headers = encrypt_request(body)
-    functionid = build_functionid(USER_TOKEN, ORDER_SQL_ID)
-    headers["FContext"] = build_fcontext(USER_TOKEN, data, functionid)
+    token = identity.get_creator_id()
+    functionid = build_functionid(token, ORDER_SQL_ID)
+    headers["FContext"] = build_fcontext(token, data, functionid)
     r = session.post(BASE + LIST_API, data=data, headers=headers,
                      timeout=config.REQUEST_TIMEOUT)
     if r.status_code != 200:

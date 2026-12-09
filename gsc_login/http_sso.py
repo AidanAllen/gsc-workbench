@@ -20,7 +20,7 @@ import re
 
 import requests
 
-from . import config
+from . import config, identity
 
 GSC_BASE = config.BASE_URL
 INSPUR_HOST = "https://id.inspuronline.com"
@@ -125,6 +125,7 @@ class InspurSsoSession:
         auth_url = self._get_authorize_url()
         if auth_url is None:
             print("[sso] GSC 会话已存在（复用现有 Cookie）")
+            identity.ensure_from_session(self.gsc)
             return True
 
         print("[sso] 第2步：访问授权页 -> CAS 登录页…")
@@ -140,7 +141,10 @@ class InspurSsoSession:
             print(f"[sso]   302 跳转到: {location[:120]}…")
             # 跟随跳转（带 CAS cookie），最终回到 GSC routerRedirect 带 code
             # 用 cas session 跟随，但 code 回调是到 GSC 域名，需要把跳转交给 gsc session
-            return self._follow_to_gsc(location)
+            ok = self._follow_to_gsc(location)
+            if ok:
+                identity.ensure_from_session(self.gsc)
+            return ok
         else:
             # 登录失败，可能返回 200 带错误信息
             print(f"[sso]   CAS 登录失败，响应体: {resp.text[:300]}")

@@ -42,14 +42,15 @@ pip install -r requirements.txt
 
 ### 2. 配置凭据
 
-复制 `.env.example` 为 `.env`，填入浪潮 GSC 账号密码和当前用户 ID：
+复制 `.env.example` 为 `.env`，只需填浪潮 GSC 账号密码：
 
 ```ini
 INSPUR_USERNAME=<浪潮账号手机号>
 INSPUR_PASSWORD=<浪潮账号密码>
-GSC_CREATOR_ID=<GSC 当前用户 ID，用作请求体 userId / userToken>
 ```
 
+> **用户 ID 无需配置**：登录后自动从 GSC `userinfos/data` 接口获取（`userInfo.id`，同时用作请求体 `userId` 和 `userToken`），通过 `gsc_login/identity.py` 动态注入抓取与加密两侧。`.env` 里的 `GSC_CREATOR_ID` 仅作为未登录时的兼容回退，正常留空即可。换账号也不用手改。
+>
 > `.env` 含明文密码，已在 `.gitignore` 中排除，**切勿提交或外发**。代码实际读取的是 `INSPUR_USERNAME / INSPUR_PASSWORD`；`.env.example` 里另有 `GSC_USERNAME / GSC_PASSWORD` 为预留登录方式，当前版本不使用。
 
 ### 3. 启动
@@ -145,7 +146,7 @@ cron 支持 `*`、数字、范围 `a-b`、步进 `*/n`、列表 `a,b`。
 
 ```
 gsc-workbench/
-├── .env                      # 浪潮账号密码、用户 ID（不提交）
+├── .env                      # 浪潮账号密码（用户 ID 自动获取，不提交）
 ├── .env.example              # 配置模板
 ├── requirements.txt          # 依赖：requests / openpyxl
 ├── launcher.py               # Windows 可视化控制面板源码
@@ -158,6 +159,7 @@ gsc-workbench/
 │   ├── common.py             #   公共常量 + 凭据加载 + 列表翻页 + 数据库查询
 │   ├── crypto_protocol.py    #   加密协议（AES-128-CBC + RSA）
 │   ├── http_sso.py           #   浪潮 InspurId CAS 单点登录
+│   ├── identity.py           #   当前用户 ID（登录后自动获取，抓取/加密共用）
 │   ├── track.py              #   磅单字段 + 照片抓取核心（爬取 / 定时共用）
 │   ├── deduct.py             #   质检扣点的统一映射（抓取 / 网站 / 导出共用）
 │   ├── export_excel.py       #   Excel 导出（对账单 / 结算单）
@@ -280,6 +282,7 @@ sqlId: 6db5f9d8-7693-4efa-a79b-b2cf2da08e8b（YKT_BAMBOO_INSPECTION）
 
 ```bash
 python tests/test_deduct_mapping.py       # 扣点字段映射
+python tests/test_identity.py             # 用户 ID 自动注入（无需 .env 配置）
 python tests/test_sync_lock.py            # 单写锁互斥 / 过期抢占 / 身份校验
 python tests/test_skip_classify.py        # 跳过原因分类 / 同轮去重 / 覆盖
 python tests/test_write_scope.py          # 各来源写边界

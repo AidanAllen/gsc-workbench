@@ -35,5 +35,6 @@ def env_value(key, default=""):
     return default
 
 
-# 当前用户 ID（请求体 userId，同时作为 userToken），在 .env 的 GSC_CREATOR_ID 配置
+# 当前用户 ID 的兼容回退值：正常登录后由 identity 模块从 GSC 自动获取并注入。
+# 这里仅保留给「尚未登录却需发请求」的特殊场景，.env 无需配置。
 CREATOR_ID = env_value("GSC_CREATOR_ID")

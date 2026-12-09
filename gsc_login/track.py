@@ -16,8 +16,9 @@ import threading
 import time
 from datetime import datetime, timedelta
 
+from . import identity
 from .common import (
-    BASE, DB_PATH, IMAGE_DIR, IMAGE_EXTS, INSPECTION_QUERY_CONFIG, POUND_SQL_ID, USER_TOKEN,
+    BASE, DB_PATH, IMAGE_DIR, IMAGE_EXTS, INSPECTION_QUERY_CONFIG, POUND_SQL_ID,
     append_skip_record, resolve_skip_records,
 )
 from .crypto_protocol import (
@@ -164,8 +165,9 @@ def query_pound(session, inspection_id):
         "page": 1, "pagesize": 100,
     }
     data, headers = encrypt_request(plain)
-    functionid = build_functionid(USER_TOKEN, POUND_SQL_ID)
-    headers["FContext"] = build_fcontext(USER_TOKEN, data, functionid)
+    token = identity.get_creator_id()
+    functionid = build_functionid(token, POUND_SQL_ID)
+    headers["FContext"] = build_fcontext(token, data, functionid)
 
     r = session.post(BASE + LIST_API, data=data, headers=headers, timeout=30)
     if r.status_code != 200:
