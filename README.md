@@ -8,6 +8,10 @@
 gsc-login/
 ├── .env                      # 浪潮账号密码（不提交）
 ├── requirements.txt          # 依赖
+├── launcher.py               # Windows 可视化控制面板（启停/重启/打开 Web/开机自启/托盘）
+├── 启动面板.bat              # 双击启动面板（自动挑带 tkinter 的解释器，无黑窗）
+├── start.bat                 # 命令行启动服务（日志重定向到 logs/web.log）
+├── assets/gsc.ico            # 面板与托盘图标（首次运行自动生成）
 ├── gsc_orders.db             # SQLite 数据库
 ├── images/                   # 照片（每订单一文件夹）
 │   └── <订单号>/             #   质检照片 + 过磅照片
@@ -104,6 +108,26 @@ python web/app.py                 # 默认 127.0.0.1:8788
 
 浏览器打开 `http://127.0.0.1:8788/` 即可访问统一工作台「建晖 GSC 平台」（左侧导航切换三个面板），只读，无新增/删除/编辑。
 也可双击 `start.bat` 启动（日志写入 `logs/web.log`）。
+
+### 3.-1 可视化控制面板（推荐日常使用）
+
+双击 **`启动面板.bat`** 打开图形控制面板（`launcher.py`，Windows），不用再守着一个黑窗口：
+
+| 功能 | 说明 |
+| --- | --- |
+| 启动 / 停止 / 重启服务 | 面板以独立子进程方式拉起 `web/app.py --port 8788`，面板退出不影响服务 |
+| 打开 Web | 浏览器直达 `http://127.0.0.1:8788/`（未运行时询问是否先启动） |
+| 开机自启 | 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\GSCWorkbench`，登录后自动起服务并收进托盘 |
+| 托盘常驻 | 关窗即缩到托盘，右键托盘图标可直接启停/重启/打开 Web；托盘菜单「退出（服务继续运行）」可只关面板 |
+
+约定与细节：
+
+- **接管已有服务**：若服务是 `start.bat` 起的（端口已被占用），面板打开后会直接显示「运行中 + PID」，停止/重启照常可用，不必先关黑窗口。
+- **日志被占用自动降级**：`start.bat` 用 `>>` 重定向会独占 `logs/web.log`，此时面板启动改用 `logs/web-<端口>.log` 并在面板里提示，日志区自动跟随切换。
+- **解释器自动探测**：面板自身需要 tkinter（`启动面板.bat` 会依次试 `py -3.14 / py -3 / …`）；被拉起的服务解释器按 `start.bat` 的顺序挑，校验 `requests + openpyxl` 可用后使用，也可用环境变量 `GSC_PYTHON` 指定。
+- **托盘图标找不到**：Win11 默认把新图标收进任务栏 `^` 溢出区，拖动即可固定到任务栏。
+- 面板自绘 UI（`RoundButton` / 矢量图标），只依赖标准库，不需要 `pip install` 任何东西；`assets/gsc.ico` 首次运行时自动生成。
+- 命令行也能用：`pythonw launcher.py --tray`（静默进托盘）、`python launcher.py --port 9000`。
 
 ### 3.0 界面与共用样式
 
