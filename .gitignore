@@ -36,3 +36,9 @@ logs/
 Thumbs.db
 .idea/
 .vscode/
+
+# 打包产物（exe 由 build_exe.py 生成，不入库）
+build/
+dist/
+*.spec
+GSC工作台.exe

@@ -1,10 +1,16 @@
 @echo off
 REM ==========================================================
-REM  GSC 工作台控制面板 - 双击启动（pythonw 拉起，无黑窗）
-REM  自动挑选一个带 tkinter 的 Python 解释器
+REM  GSC 工作台控制面板 - 双击启动（无黑窗）
+REM  1) 有打包好的 GSC工作台.exe 就直接用它
+REM  2) 否则找一个带 tkinter 的 Python，用 pythonw 拉起 launcher.py
 REM ==========================================================
 setlocal
 cd /d "%~dp0"
+
+if exist "%~dp0GSC工作台.exe" (
+  start "" "%~dp0GSC工作台.exe" %*
+  exit /b 0
+)
 
 set "RUNNER="
 call :try "py -3.14"
@@ -15,8 +21,9 @@ call :try "C:/Python/Python314/python.exe"
 call :try "python"
 
 if not defined RUNNER (
-  echo [错误] 没找到带 tkinter 的 Python，无法打开图形面板。
-  echo        请安装 Python 3.11 以上版本（安装时勾选 tcl/tk）后重试。
+  echo [错误] 没找到 GSC工作台.exe，也没找到带 tkinter 的 Python。
+  echo        可安装 Python 3.11 以上版本（安装时勾选 tcl/tk），
+  echo        或执行 python build_exe.py 打包成 exe 后重试。
   pause
   exit /b 1
 )

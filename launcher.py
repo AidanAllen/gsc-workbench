@@ -39,7 +39,11 @@ except Exception:                                            # pragma: no cover
     sys.stderr.write("当前 Python 缺少 tkinter，无法启动图形面板\n")
     raise
 
-ROOT = Path(__file__).resolve().parent
+FROZEN = bool(getattr(sys, "frozen", False))     # 是否由 PyInstaller 打包成 exe 运行
+# 打包后 __file__ 指向临时解包目录，程序根目录要按 exe 所在位置算
+ROOT = (Path(sys.executable).resolve().parent if FROZEN
+        else Path(__file__).resolve().parent)
+LAUNCHER_PATH = Path(sys.executable).resolve() if FROZEN else Path(__file__).resolve()
 LOGS_DIR = ROOT / "logs"
 LOG_FILE = LOGS_DIR / "web.log"
 SETTINGS_FILE = LOGS_DIR / "launcher_settings.json"
@@ -187,8 +191,10 @@ def find_server_python():
         cands.append(Path(os.environ["GSC_PYTHON"]))
     home = Path(os.environ.get("USERPROFILE", str(Path.home())))
     cands.append(home / ".workbuddy" / "binaries" / "python" / "versions" / "3.13.12" / "python.exe")
-    exe = Path(sys.executable)
-    cands.append(exe.with_name("python.exe") if exe.name.lower() == "pythonw.exe" else exe)
+    # 打包成 exe 后 sys.executable 是面板自身，不能拿去当 Python 探测（会再开一个面板）
+    if not FROZEN:
+        exe = Path(sys.executable)
+        cands.append(exe.with_name("python.exe") if exe.name.lower() == "pythonw.exe" else exe)
     for name in ("python", "python3"):
         p = shutil.which(name)
         if p:
@@ -221,9 +227,11 @@ def pythonw_of(exe):
 # ============================ 开机自启 ============================
 
 def autostart_command():
-    """写进注册表的命令行：pythonw launcher.py --tray"""
+    """写进注册表的命令：exe 直接带 --tray；脚本方式则用 pythonw 起 launcher.py。"""
+    if FROZEN:
+        return f'"{LAUNCHER_PATH}" --tray'
     exe = pythonw_of(Path(sys.executable))
-    return f'"{exe}" "{Path(__file__).resolve()}" --tray'
+    return f'"{exe}" "{LAUNCHER_PATH}" --tray'
 
 
 def autostart_enabled():
@@ -333,10 +341,16 @@ def _ico_image_blob(rows):
 
 
 def ensure_icon(path=ICON_FILE):
-    """首次运行时生成托盘/窗口图标，避免依赖外部图片资源。"""
+    """返回可用图标路径：优先项目里的 assets/gsc.ico；打包版退回 exe 内嵌副本；
+    都没有才用内置代码画一个占位图标（保证任何情况下都不会没图标）。"""
+    path = Path(path)
     try:
         if path.exists() and path.stat().st_size > 0:
             return path
+        if FROZEN:
+            bundled = Path(getattr(sys, "_MEIPASS", "")) / "assets" / "gsc.ico"
+            if bundled.exists() and bundled.stat().st_size > 0:
+                return bundled
         path.parent.mkdir(parents=True, exist_ok=True)
         sizes = [16, 24, 32, 48, 64]
         blobs = [(s, _ico_image_blob(_render_icon(s))) for s in sizes]
@@ -889,7 +903,7 @@ STATE_STYLE = {
 
 class App:
 
-    def __init__(self, start_hidden=False):
+    def __init__(self, start_hidden=False, autostart_service=False):
         self.settings = load_settings()
         self.port = int(self.settings.get("port", DEFAULT_PORT))
         self.q = queue.Queue()
@@ -921,8 +935,9 @@ class App:
 
         if start_hidden:
             self.root.after(400, self.hide_to_tray)
-            if self.settings.get("autostart_service", True):
-                self.root.after(1500, lambda: self.do_start(silent=True))
+        if autostart_service:
+            # 面板就绪后自动拉起服务（开机自启 / --start 都走这里）
+            self.root.after(1200, self.do_start)
 
     # ---------- 界面搭建 ----------
     def _build_ui(self):
@@ -1327,9 +1342,26 @@ def enable_dpi_awareness():
             pass
 
 
+def _report_crash(exc_text):
+    """打包成无控制台 exe 后崩溃是「点了没反应」，必须留下痕迹并弹窗告诉用户。"""
+    try:
+        ensure_dirs()
+        with open(LOGS_DIR / "launcher_error.log", "a", encoding="utf-8") as fh:
+            fh.write(f"\n==== {now_str()} ====\n{exc_text}\n")
+    except Exception:
+        pass
+    try:
+        ctypes.windll.user32.MessageBoxW(
+            None, f"面板启动失败：\n\n{exc_text[-600:]}\n\n详见 logs\\launcher_error.log",
+            APP_TITLE, 0x10)
+    except Exception:
+        pass
+
+
 def main():
     parser = argparse.ArgumentParser(description="GSC 工作台控制面板")
     parser.add_argument("--tray", action="store_true", help="启动后直接收进托盘（开机自启用）")
+    parser.add_argument("--start", action="store_true", help="打开面板并立即启动服务")
     parser.add_argument("--port", type=int, default=None, help="覆盖默认端口")
     args = parser.parse_args()
 
@@ -1345,8 +1377,13 @@ def main():
         save_settings(port=args.port)
 
     enable_dpi_awareness()
-    app = App(start_hidden=args.tray)
-    app.run()
+    try:
+        app = App(start_hidden=args.tray, autostart_service=(args.tray or args.start))
+        app.run()
+    except Exception:
+        import traceback
+        _report_crash(traceback.format_exc())
+        return 1
     return 0
 
 
