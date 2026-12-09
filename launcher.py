@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """GSC 工作台控制面板（Windows 可视化启动器）
 
-双击「启动面板.bat」或运行 pythonw launcher.py 即可打开；关闭窗口后留在系统托盘常驻。
+双击「GSC工作台.exe」即可打开（源码方式用 pythonw launcher.py）；关闭窗口后留在系统托盘常驻。
 
 功能：
 - 运行 / 停止 / 重启 Web 服务（web/app.py，默认 8788 端口）
