@@ -38,7 +38,7 @@
 pip install -r requirements.txt
 ```
 
-只有两个依赖：`requests`（抓取）、`openpyxl`（导出 Excel）。Python 3.8+ 均可。
+三个运行时依赖：`requests`（抓取 / 登录）、`openpyxl`（导出 Excel）、`pycryptodome`（`import Crypto`，磅单字段的 AES/RSA 解密，**缺了核心模块无法 import**）。Python 3.8+ 均可。打包 exe 另需 `pyinstaller`，仅构建时用、正常运行不用。
 
 ### 2. 配置凭据
 
