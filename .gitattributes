@@ -1,0 +1,16 @@
+# 统一换行符，避免跨平台被自动转换
+* text=auto
+
+# shell 脚本必须 LF，CRLF 会让 bash 报 "bad interpreter: /bin/sh^M"
+*.sh    text eol=lf
+
+# 批处理必须 CRLF
+*.bat   text eol=crlf
+
+# 二进制，不做任何处理
+*.ico   binary
+*.exe   binary
+*.db    binary
+*.png   binary
+*.jpg   binary
+*.zip   binary
