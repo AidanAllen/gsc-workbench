@@ -27,6 +27,7 @@
 - [测试](#测试)
 - [数据库与备份约定](#数据库与备份约定)
 - [注意事项](#注意事项)
+- [项目交接与恢复指南](docs/PROJECT_HANDOVER.md)（换电脑 / 新环境必读）
 
 ---
 
@@ -187,6 +188,9 @@ gsc-workbench/
 │   ├── build_exe.py          #   一键打包 exe（PyInstaller，带图标与版本信息）
 │   └── start.sh              #   Git Bash / Linux 下启动服务
 ├── docs/
+│   ├── PROJECT_HANDOVER.md   #   换电脑恢复 + 全部会话改动总览（交接必读）
+│   ├── CHANGELOG-2026-12-09-identity.md
+│   │                         #   用户 ID 自动获取改动说明
 │   └── _source_evidence.md   #   字段与接口取值的源码级核查记录
 ├── assets/gsc.ico            #   面板 / exe / 托盘图标（九档）
 ├── tests/                    #   独立测试脚本（见「测试」）
