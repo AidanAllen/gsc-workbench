@@ -247,3 +247,16 @@ GSC_CREATOR_ID=<GSC 当前用户 ID，用作请求体 userId / userToken>
 - 全程只读，不新增/删除/编辑 GSC 数据。
 - 依赖 `requests`（抓取）+ `openpyxl`（导出 Excel），无需浏览器/CDP。
 - 数据库 `gsc_orders.db`：`orders`（预约单）、`track_pound`（磅单 + photo_count）。
+
+### 数据库改动前先备份（约定）
+
+改表结构或批量改数据前，**先把库备份到 `logs/db-backups/`**（不要放在项目根目录）：
+
+```bash
+mkdir -p logs/db-backups
+cp gsc_orders.db logs/db-backups/gsc_orders.db-$(date +%Y%m%d-%H%M)-<改动简述>
+```
+
+- 保留最近 5 份即可，更早的可以归档或删掉；`logs/` 已在 `.gitignore` 里，不会污染仓库。
+- 历史备份若出现在根目录，形如 `gsc_orders.db-before-<功能>-<时间>`，可直接删——这类文件只是开发期的回滚点，程序不会读取（代码里没有任何对它们的引用）。
+- 判断能否清理的依据：主库 `pragma integrity_check` 为 `ok`，且订单数 ≥ 各备份。
