@@ -11,7 +11,7 @@
 5. code 回调 GSC routerRedirect -> 建立 GSC 会话 Cookie
 
 用法：
-    from gsc_login.http_sso import InspurSsoSession
+    from gsc_core.http_sso import InspurSsoSession
     s = InspurSsoSession(inspur_user, inspur_pwd)
     s.login()  # 完成后 s.gsc 会话持有 GSC Cookie，可用 cookies_dict() 查看
 """

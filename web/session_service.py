@@ -3,9 +3,9 @@
 import threading
 import time
 
-from gsc_login import config
-from gsc_login.common import load_credentials
-from gsc_login.http_sso import InspurSsoSession
+from gsc_core import config
+from gsc_core.common import load_credentials
+from gsc_core.http_sso import InspurSsoSession
 
 # 会话状态缓存：缓存的是「用户信息」这类重数据；「会话是否有效」这个轻量探测
 # 每次都真实执行，防止被撞下线后误判为已登录。

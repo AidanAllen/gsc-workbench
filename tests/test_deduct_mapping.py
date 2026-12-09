@@ -17,8 +17,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from gsc_login import deduct as d            # noqa: E402
-from gsc_login import track as t             # noqa: E402
+from gsc_core import deduct as d            # noqa: E402
+from gsc_core import track as t             # noqa: E402
 
 RESULTS = []
 

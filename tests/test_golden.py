@@ -16,7 +16,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from tests import golden_utils as g          # noqa: E402
-from gsc_login.common import DB_PATH         # noqa: E402
+from gsc_core.common import DB_PATH         # noqa: E402
 
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "golden_snapshot.json")
 

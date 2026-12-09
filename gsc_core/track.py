@@ -50,7 +50,7 @@ PHOTO_DOWNLOAD_API = "/api/BP/EIS/v1.0/imagedownload/getimagefile"
 #     UDEC19(杂物个数) / UDEC20(非合约木片) / UDEC21(超大片)
 #   - 「量」字段（非扣点）：UDEC1(杂物个数) / UDEC2(非针叶木木片量)
 # 注意 UDEC1/UDEC2 是「量」不是扣点；早期版本误把它们当过大片/非合约扣点，
-# 因历史基准中这几列恒为 0 才未暴露。读取统一走 gsc_login.deduct（多候选兼容新旧口径）。
+# 因历史基准中这几列恒为 0 才未暴露。读取统一走 gsc_core.deduct（多候选兼容新旧口径）。
 POUND_FIELD_MAP = {
     "SERIALNUMBER": "sno",                    # 流水号
     "SOURCEID_CUSTOMERID_NAME$LANGUAGE$": "vendor_name",  # 供应商
@@ -70,7 +70,7 @@ POUND_FIELD_MAP = {
     "TOTALDEDUCTIONPOINTS": "total_deduct",   # 总扣点
     "MOISTURE": "moisture",                   # 水分
     # 扣点值（结算口径，UDEC 系列）不再在此内联维护：
-    # 唯一定义处为 gsc_login/deduct.py 的 DEDUCT_FIELDS（MAPPING_VERSION），
+    # 唯一定义处为 gsc_core/deduct.py 的 DEDUCT_FIELDS（MAPPING_VERSION），
     # 读写两侧共用，避免口径漂移。POUND_UDEC_FIELDS 由其派生，顺序即 deduct1~9。
     **POUND_UDEC_FIELDS,
 }
@@ -341,7 +341,7 @@ def save_pound(order_id, bill_code, row, photo_count=0, source="manual"):
             if k not in POUND_FIELD_MAP and v not in (None, ""):
                 extra[k] = v
         # 扣点「值」UDEC 字段即便已映射进 deduct 列，也原样保留一份到 extra_fields：
-        # 读取层（gsc_login.deduct）优先读这里的原始值，避免历史「率」映射口径污染。
+        # 读取层（gsc_core.deduct）优先读这里的原始值，避免历史「率」映射口径污染。
         # 全集由 DEDUCT_FIELDS 的候选（含一段/二段、历史量口径）派生，新增扣点不会漏。
         for udec_key in UDEC_EXTRA_KEYS:
             if udec_key in row and row[udec_key] not in (None, ""):
@@ -468,7 +468,7 @@ def unsettled_pound_orders(limit=None, max_age_days=30):
     not has_pound() 条件会永远跳过它们。此函数筛出这类单供定时重抓。
     已结算判据：settle_weight(UDEC3) 有值 且 total_deduct(TOTALDEDUCTIONPOINTS) > 0。
 
-    判定固化在生成列 is_unsettled（见 gsc_login/migrate_sync.py），查询走
+    判定固化在生成列 is_unsettled（见 gsc_core/migrate_sync.py），查询走
     部分索引 idx_track_pound_unsettled，避免每轮全表扫描；旧库未迁移时
     自动回退到原 OR 条件，不会因缺列报错。
     limit: 最多返回几条（None 不限），按抓取时间升序，先处理账龄最长的。

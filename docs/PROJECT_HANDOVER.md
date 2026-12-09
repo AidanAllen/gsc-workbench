@@ -71,7 +71,7 @@
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 面板能弹出但点「启动」失败 | exe 只是面板外壳；服务依赖项目目录内的 `web/app.py`、`gsc_login/`，以及外部装了依赖的 Python | 不要把 exe 单独拷出目录；用完整项目目录 |
+| 面板能弹出但点「启动」失败 | exe 只是面板外壳；服务依赖项目目录内的 `web/app.py`、`gsc_core/`，以及外部装了依赖的 Python | 不要把 exe 单独拷出目录；用完整项目目录 |
 | 两个 Python 分工 | 本机 `Python 3.14` 有 `tkinter` 但没有 `openpyxl`；WorkBuddy 内置 `3.13.12` 有 `requests/openpyxl` 但没有 `tkinter` | 面板跑 3.14（或 exe 内嵌），服务跑带依赖的解释器；`find_server_python()` 按 `start.bat` 顺序探测 |
 | 同步极慢、照片每张拖几分钟、偶发 502 | 终端注入了 `HTTP_PROXY` 环境变量，GSC 请求走了本机代理 | `http_sso._new_session()` 默认 `trust_env=False` 直连；确需代理才在 `.env` 填 `GSC_USE_PROXY=1` |
 | 服务进程莫名消失 | 从 agent 后台会话启动的进程会随会话结束被回收 | 自己双击 exe，或勾「开机自启」，不要依赖后台会话 |
@@ -108,7 +108,7 @@
 ### 4.5 质检扣点口径（12-07，反复修正后才定稿）
 - GSC 磅单有「率」（LARGEAREA/BARK 等，仅质检参考）与「值」（UDEC 系列，结算口径）两套字段，旧版误把「率」写进扣点列，经多轮对账才定位。
 - 最终权威依据来自 GSC 表单设计元数据 `MobileForm/getAll` 的控件 label，而非猜测。
-- 口径统一到 `gsc_login/deduct.py` 单一来源，抓取 / 网站 / 导出三处共用，禁止各自内联。
+- 口径统一到 `gsc_core/deduct.py` 单一来源，抓取 / 网站 / 导出三处共用，禁止各自内联。
 - 详见 README「质检扣点口径」节与 `docs/_source_evidence.md`。
 
 ### 4.6 定时任务与统一同步（12-06 ~ 12-08）
@@ -134,7 +134,7 @@
 - 发布 Release `v1.0.1`，唯一附件 `GSC-Workbench-v1.0.1-full.zip`（完整可运行包）。
 
 ### 4.10 用户 ID 自动获取（12-09）
-- 新增 `gsc_login/identity.py`，登录成功后从 `userinfos/data` 取 `userInfo.id` 注入；抓取侧与加密侧统一动态读取。
+- 新增 `gsc_core/identity.py`，登录成功后从 `userinfos/data` 取 `userInfo.id` 注入；抓取侧与加密侧统一动态读取。
 - `.env` 不再需要 `GSC_CREATOR_ID`（仅作未登录时的兼容回退）。
 - 新增 `tests/test_identity.py`；变更说明见 `docs/CHANGELOG-2026-12-09-identity.md`。
 
@@ -144,13 +144,13 @@
 
 | 决策 | 内容 |
 |---|---|
-| 扣点口径单一来源 | 只改 `gsc_login/deduct.py`；`DEDUCT_FIELDS` 含 `MAPPING_VERSION`，口径变更须 +1 并同步改 `test_deduct_mapping.py`、补回归用例 |
+| 扣点口径单一来源 | 只改 `gsc_core/deduct.py`；`DEDUCT_FIELDS` 含 `MAPPING_VERSION`，口径变更须 +1 并同步改 `test_deduct_mapping.py`、补回归用例 |
 | 金额计算 | 一律用 `Decimal` + `ROUND_HALF_UP`，**不要用 float `round()`**（会少算 1 分） |
 | 司磅重量 | = 净重 = 毛重 − 皮重 = `NETWEIGHT` 裸字段；`SOURCEID_NETWEIGHT` 是结算净重，不要混用 |
 | 统一同步 | 五段式 + 单写锁 + 写边界 + 幂等 + 回执；`orders`/`completed` 是 deprecated 别名，启动会被拒绝 |
 | 数据唯一键 | `(order_id, sno)`；`bill_code` 与车牌只作校验 / 可就地更新字段 |
 | 隐藏而非删除 | 删除单 / 作废单保留本地记录、打标隐藏，便于追溯 |
-| 代码分层 | 改业务逻辑只动 `*_service.py` 或 `gsc_login/`，`web/app.py` 只做路由 |
+| 代码分层 | 改业务逻辑只动 `*_service.py` 或 `gsc_core/`，`web/app.py` 只做路由 |
 | 用户身份 | 登录后自动获取，全局单一来源 `identity.py`，禁止别处缓存一份 |
 
 ---

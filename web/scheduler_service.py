@@ -10,17 +10,17 @@ from collections import deque
 from datetime import datetime
 from itertools import islice
 
-from gsc_login import sync_lock
-from gsc_login import track as tk
-from gsc_login.common import (
+from gsc_core import sync_lock
+from gsc_core import track as tk
+from gsc_core.common import (
     DB_PATH, GROUPS, IMAGE_DIR, IMAGE_EXTS, IN_PROGRESS_STATUS,
     append_skip_record, append_status_event, append_task_log, fetch_all_orders,
     fetch_orders_by_billcodes, get_task_logs, init_orders_table, iter_order_pages,
     latest_receipts, load_credentials, load_task_state, mark_order_deleted,
     save_orders, save_receipt, save_task_state, upsert_order,
 )
-from gsc_login.http_sso import InspurSsoSession
-from gsc_login.scheduler import CronSchedule, CronError, describe
+from gsc_core.http_sso import InspurSsoSession
+from gsc_core.scheduler import CronSchedule, CronError, describe
 
 
 class TaskRunner:

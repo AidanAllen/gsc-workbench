@@ -35,13 +35,13 @@ for _stream in (sys.stdout, sys.stderr):
     except (AttributeError, ValueError):
         pass
 
-from gsc_login import config, export_excel
-from gsc_login.common import (
+from gsc_core import config, export_excel
+from gsc_core.common import (
     clear_task_logs, db_stats, get_order, get_task_logs_page,
     latest_receipts, load_task_state, query_skip_records, save_task_state,
     skip_summary,
 )
-from gsc_login.http_utils import BaseHandler, serve_photo
+from gsc_core.http_utils import BaseHandler, serve_photo
 from web import orders_service, scheduler_service, session_service
 
 _WEB_DIR = os.path.dirname(os.path.abspath(__file__))

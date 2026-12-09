@@ -17,8 +17,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from gsc_login import common as cm          # noqa: E402
-from gsc_login import sync_lock as sl       # noqa: E402
+from gsc_core import common as cm          # noqa: E402
+from gsc_core import sync_lock as sl       # noqa: E402
 
 RESULTS = []
 

@@ -1,6 +1,6 @@
 """抓取磅单（供货跟踪）数据 + 质检/过磅照片，纯接口，零浏览器。
 
-磅单抓取核心逻辑在 gsc_login/track.py，本脚本负责「同步订单列表 + 遍历订单抓磅单」。
+磅单抓取核心逻辑在 gsc_core/track.py，本脚本负责「同步订单列表 + 遍历订单抓磅单」。
 
 重点：抓「新增的已完成磅单」——先同步线上「已完成」列表到 orders 表，
 再对比 track_pound 找出缺磅单的新订单，只抓这些（排除之前已抓过的）。
@@ -23,11 +23,11 @@ import time
 # 允许从子目录直接运行：把项目根加入 sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from gsc_login.common import (
+from gsc_core.common import (
     DB_PATH, GROUPS, init_orders_table, iter_order_pages, load_credentials, save_orders,
 )
-from gsc_login.http_sso import InspurSsoSession
-from gsc_login import track as tk
+from gsc_core.http_sso import InspurSsoSession
+from gsc_core import track as tk
 
 
 def sync_group_orders(session, group):

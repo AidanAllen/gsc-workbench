@@ -16,8 +16,8 @@ from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 
-from gsc_login.common import query_orders
-from gsc_login.deduct import quality_deduct_values
+from gsc_core.common import query_orders
+from gsc_core.deduct import quality_deduct_values
 
 # ---------------------------------------------------------------- 版式常量
 
@@ -176,7 +176,7 @@ def collect_rows(group=None, keyword=None, status=None, enter_date_start=None,
         tw = _num(p.get("tare_weight"))
         net = round(gw - tw, 3) if gw is not None and tw is not None else None
 
-        # 质检扣点「值」：与网站详情页共用 gsc_login.deduct 的统一口径
+        # 质检扣点「值」：与网站详情页共用 gsc_core.deduct 的统一口径
         dv = quality_deduct_values(p)
 
         # 按完整交易时间先后排序（同一天内也有先后），表格里只展示日期

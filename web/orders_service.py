@@ -2,12 +2,12 @@
 
 import os
 
-from gsc_login.common import GROUPS, IMAGE_DIR, IMAGE_EXTS, query_orders
-from gsc_login.deduct import DEDUCT_LABELS, quality_deduct_values
-from gsc_login.track import get_pound
+from gsc_core.common import GROUPS, IMAGE_DIR, IMAGE_EXTS, query_orders
+from gsc_core.deduct import DEDUCT_LABELS, quality_deduct_values
+from gsc_core.track import get_pound
 
 # 供货跟踪（电子磅单）字段结构，来自 GSC 供货跟踪页（styleId 6db5f9d8）。
-# 质检扣点的标签只以 gsc_login.deduct 为准，这里不重复维护一份。
+# 质检扣点的标签只以 gsc_core.deduct 为准，这里不重复维护一份。
 TRACK_SECTIONS = [
     ("基础信息", [
         ("流水号", "sno"), ("供应商", "vendor_name"), ("车牌号", "car_num"),

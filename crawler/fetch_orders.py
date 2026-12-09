@@ -19,10 +19,10 @@ import sys
 # 允许从子目录直接运行：把项目根加入 sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from gsc_login.common import (
+from gsc_core.common import (
     DB_PATH, GROUPS, init_orders_table, iter_order_pages, load_credentials, save_orders,
 )
-from gsc_login.http_sso import InspurSsoSession
+from gsc_core.http_sso import InspurSsoSession
 
 
 def main():

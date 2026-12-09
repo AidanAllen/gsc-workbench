@@ -11,8 +11,8 @@
 
 幂等：建表建索引全部 IF NOT EXISTS，加列前先查 PRAGMA，可反复执行。
 用法：
-    python -m gsc_login.migrate_sync            # 执行
-    python -m gsc_login.migrate_sync --dry-run  # 只演练，结束回滚
+    python -m gsc_core.migrate_sync            # 执行
+    python -m gsc_core.migrate_sync --dry-run  # 只演练，结束回滚
 """
 
 import sqlite3

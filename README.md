@@ -50,7 +50,7 @@ INSPUR_USERNAME=<浪潮账号手机号>
 INSPUR_PASSWORD=<浪潮账号密码>
 ```
 
-> **用户 ID 无需配置**：登录后自动从 GSC `userinfos/data` 接口获取（`userInfo.id`，同时用作请求体 `userId` 和 `userToken`），通过 `gsc_login/identity.py` 动态注入抓取与加密两侧。`.env` 里的 `GSC_CREATOR_ID` 仅作为未登录时的兼容回退，正常留空即可。换账号也不用手改。
+> **用户 ID 无需配置**：登录后自动从 GSC `userinfos/data` 接口获取（`userInfo.id`，同时用作请求体 `userId` 和 `userToken`），通过 `gsc_core/identity.py` 动态注入抓取与加密两侧。`.env` 里的 `GSC_CREATOR_ID` 仅作为未登录时的兼容回退，正常留空即可。换账号也不用手改。
 >
 > `.env` 含明文密码，已在 `.gitignore` 中排除，**切勿提交或外发**。代码实际读取的是 `INSPUR_USERNAME / INSPUR_PASSWORD`；`.env.example` 里另有 `GSC_USERNAME / GSC_PASSWORD` 为预留登录方式，当前版本不使用。
 
@@ -155,7 +155,7 @@ gsc-workbench/
 ├── start.bat                 # 命令行启动服务（日志 → logs/web.log）
 ├── README.md
 │
-├── gsc_login/                # 核心库
+├── gsc_core/                # 核心库
 │   ├── config.py             #   项目路径 / 平台地址 / 凭据读取
 │   ├── common.py             #   公共常量 + 凭据加载 + 列表翻页 + 数据库查询
 │   ├── crypto_protocol.py    #   加密协议（AES-128-CBC + RSA）
@@ -207,7 +207,7 @@ gsc-workbench/
 
 ## 配置
 
-除 `.env` 凭据外，`gsc_login/config.py` 集中了可调参数：平台地址 `http://gsc.jianhuipaper.com:3905`、请求超时 30 秒、数据库与照片目录路径。改配置无需触碰业务逻辑。
+除 `.env` 凭据外，`gsc_core/config.py` 集中了可调参数：平台地址 `http://gsc.jianhuipaper.com:3905`、请求超时 30 秒、数据库与照片目录路径。改配置无需触碰业务逻辑。
 
 - 状态码映射：`PREORDERSTATUS` 1=未取号、2=已取号、3=已入场、4=已完成；进行中 = `[1,2,3,7]`，已完成 = `[4,5,6]`。
 - 代理：`.env` 里 `GSC_USE_PROXY=1` 表示请求走系统 / 环境代理，默认直连。从带 `HTTP_PROXY` 的终端启动时若误走本机代理，单张照片可能拖几分钟甚至 502，一轮刷新会像卡死——遇到这种情况显式直连即可。
@@ -226,7 +226,7 @@ gsc-workbench/
 | 扣点**值**（结算口径，真正扣重） | UDEC11 / 12 / 14 / 16 / 17 / 18 / 19 / 20 / 21 | 过大片 / 木屑碎末 / 树皮树枝 / 木节 / 腐材 / 杂物 / 杂物个数 / 非合约木片 / 超大片 |
 | 「量」字段（非扣点） | UDEC1 / UDEC2 | 杂物个数 / 非针叶木木片量 |
 
-- 对账单 / 结算单的扣点列、网站详情页「质检扣点」区域统一取扣点**值**，映射集中在 `gsc_login/deduct.py` 的 `quality_deduct_values()`，抓取 / 网站 / 导出共用。
+- 对账单 / 结算单的扣点列、网站详情页「质检扣点」区域统一取扣点**值**，映射集中在 `gsc_core/deduct.py` 的 `quality_deduct_values()`，抓取 / 网站 / 导出共用。
 - 采用**多候选兼容**：新字段优先（UDEC11/20），旧值回退（如非合约木片 11 月在 deduct6），绝不使用存「率」的 deduct2/3/5 列。
 - `UDEC1/UDEC2` 是「量」不是扣点，早期误当扣点，已修正。
 - 验证：11 月基准 56 笔 392/392 全吻合；12 月新数据 UDEC11/UDEC20 正确取到。

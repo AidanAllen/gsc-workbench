@@ -30,11 +30,11 @@ GSC 当前用户 ID（`GSC_CREATOR_ID`，同时用作请求里的 `userToken`）
 
 | 文件 | 改动 |
 |---|---|
-| `gsc_login/identity.py` | **新增**。用户身份的单一可信来源：线程安全地保存 / 读取当前用户 ID；`ensure_from_session()` 从已登录会话拉取 ID，接口失败时静默保留旧值，不清空。 |
-| `gsc_login/http_sso.py` | 登录的两条成功分支（复用已有会话、全新登录）都触发自动获取。 |
-| `gsc_login/common.py` | 删除静态 `USER_TOKEN` 常量；抓列表、按单号查询、构造 `functionid` / `FContext` 时统一改为 `identity.get_creator_id()` 动态读取。 |
-| `gsc_login/track.py` | 磅单抓取侧同样改为动态读取，不再 import 静态 `USER_TOKEN`。 |
-| `gsc_login/config.py` | `CREATOR_ID` 降级为"尚未登录时的兼容回退"，正常留空即可。 |
+| `gsc_core/identity.py` | **新增**。用户身份的单一可信来源：线程安全地保存 / 读取当前用户 ID；`ensure_from_session()` 从已登录会话拉取 ID，接口失败时静默保留旧值，不清空。 |
+| `gsc_core/http_sso.py` | 登录的两条成功分支（复用已有会话、全新登录）都触发自动获取。 |
+| `gsc_core/common.py` | 删除静态 `USER_TOKEN` 常量；抓列表、按单号查询、构造 `functionid` / `FContext` 时统一改为 `identity.get_creator_id()` 动态读取。 |
+| `gsc_core/track.py` | 磅单抓取侧同样改为动态读取，不再 import 静态 `USER_TOKEN`。 |
+| `gsc_core/config.py` | `CREATOR_ID` 降级为"尚未登录时的兼容回退"，正常留空即可。 |
 | `.env.example` | `GSC_CREATOR_ID` 标注为可选 / 回退项。 |
 | `README.md` | 配置章节、目录树、模块说明同步更新。 |
 | `tests/test_identity.py` | **新增**，12 项断言：写入读取、字段回退（`id` / `userId`）、接口失败保留旧值、单一来源等。 |
