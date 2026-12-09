@@ -9,9 +9,13 @@ gsc-login/
 ├── .env                      # 浪潮账号密码（不提交）
 ├── requirements.txt          # 依赖
 ├── launcher.py               # Windows 可视化控制面板（启停/重启/打开 Web/开机自启/托盘）
-├── GSC工作台.exe             # 面板的 exe 版（build_exe.py 打包产物，不入库）
-├── build_exe.py              # 一键打包 exe（PyInstaller，带图标与版本信息）
+├── GSC工作台.exe             # 面板的 exe 版（scripts/build_exe.py 打包产物，不入库）
 ├── start.bat                 # 命令行启动服务（日志重定向到 logs/web.log）
+├── scripts/                  # 开发/运维脚本
+│   ├── build_exe.py          #   一键打包 exe（PyInstaller，带图标与版本信息）
+│   └── start.sh              #   Git Bash / Linux 下启动服务
+├── docs/                     # 文档
+│   └── _source_evidence.md   #   字段与接口取值的来源核对记录
 ├── assets/gsc.ico            # 面板/exe/托盘图标（Q 版立绘转 9 档尺寸）
 ├── gsc_orders.db             # SQLite 数据库
 ├── images/                   # 照片（每订单一文件夹）
@@ -123,7 +127,7 @@ python web/app.py                 # 默认 127.0.0.1:8788
 
 约定与细节：
 
-- **exe 只是外壳**：`GSC工作台.exe`（PyInstaller 单文件，`--windowed` 无控制台，12 MB）用 `build_exe.py` 打包，内置 Python 3.14 + tkinter；**Web 服务仍用项目目录下那个装了 `requests/openpyxl` 的解释器**，所以 exe 必须放在项目根目录使用。重新打包：`python build_exe.py`（产物在根目录，`build/`、`dist/`、`*.exe` 已 gitignore）。
+- **exe 只是外壳**：`GSC工作台.exe`（PyInstaller 单文件，`--windowed` 无控制台，12 MB）用 `scripts/build_exe.py` 打包，内置 Python 3.14 + tkinter；**Web 服务仍用项目目录下那个装了 `requests/openpyxl` 的解释器**，所以 exe 必须放在项目根目录使用。重新打包：`python scripts/build_exe.py`（产物在根目录，`build/`、`dist/`、`*.exe` 已 gitignore）。
 - **接管已有服务**：若服务是 `start.bat` 起的（端口已被占用），面板打开后会直接显示「运行中 + PID」，停止/重启照常可用，不必先关黑窗口。
 - **日志被占用自动降级**：`start.bat` 用 `>>` 重定向会独占 `logs/web.log`，此时面板启动改用 `logs/web-<端口>.log` 并在面板里提示，日志区自动跟随切换。
 - **解释器自动探测**：被拉起的服务解释器按 `start.bat` 的顺序挑，校验 `requests + openpyxl` 可用后使用，也可用环境变量 `GSC_PYTHON` 指定；打包版会跳过 exe 自身。若没有 exe，也可以 `pythonw launcher.py` 直接用源码启动（需该解释器带 tkinter）。

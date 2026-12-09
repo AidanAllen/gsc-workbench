@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 启动 GSC 统一工作台（木片预约 + 定时任务 + 接口测试）
-# 用法: ./start.sh [端口]   默认 8788；日志追加到 logs/web.log
+# 用法: ./scripts/start.sh [端口]   默认 8788；日志追加到 logs/web.log
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."        # 脚本在 scripts/ 下，切到项目根目录
 mkdir -p logs
 PORT="${1:-8788}"
 

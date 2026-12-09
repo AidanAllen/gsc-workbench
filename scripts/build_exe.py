@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent   # 本脚本在 scripts/ 下，项目根目录是其上一级
 NAME = "GSC工作台"
 ICON = ROOT / "assets" / "gsc.ico"
 
