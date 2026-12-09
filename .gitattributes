@@ -7,6 +7,9 @@
 # requirements.txt 用 LF，避免 Windows 下 autocrlf 产生换行符警告
 requirements.txt   text eol=lf
 
+# 本文件自身也固定 LF，否则它自己也会被 * text=auto 判定为需转 CRLF
+.gitattributes     text eol=lf
+
 # 批处理必须 CRLF
 *.bat   text eol=crlf
 
