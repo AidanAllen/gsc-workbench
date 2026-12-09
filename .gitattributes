@@ -16,6 +16,9 @@ requirements.txt   text eol=lf
 # Python 源码统一 LF，避免 Windows autocrlf 警告
 *.py    text eol=lf
 
+# Markdown 文档统一 LF，避免 Windows autocrlf 警告
+*.md    text eol=lf
+
 # 批处理必须 CRLF
 *.bat   text eol=crlf
 
