@@ -556,8 +556,24 @@ def append_skip_record(reason, source_task=None, source_owner=None, order_id=Non
         conn.close()
 
 
-def query_skip_records(bill_code=None, limit=50, final_status=None, reason=None):
-    """按单号 / 状态 / 原因查拦截记录，最新在前，返回 dict 列表。"""
+def _exclude_hidden_sql(alias="sync_skip_log"):
+    """返回「排除本地已隐藏单（deleted/voided）」的 SQL 片段。
+
+    隐藏单仍保留本地记录供追溯，但展示层不该把它们算作待补抓：
+    它们线上已删除/作废，永远不会再产生质检ID。
+    """
+    return (" AND NOT EXISTS (SELECT 1 FROM orders o "
+            "WHERE o.bill_code=%s.bill_code "
+            "AND (COALESCE(o.deleted,0)=1 OR COALESCE(o.voided,0)=1))" % alias)
+
+
+def query_skip_records(bill_code=None, limit=50, final_status=None, reason=None,
+                       exclude_hidden=False):
+    """按单号 / 状态 / 原因查拦截记录，最新在前，返回 dict 列表。
+
+    exclude_hidden: 为真时排除本地已标记 deleted/voided 的隐藏单（展示层用）。
+    默认 False 保持历史调用/测试口径不变。
+    """
     sql = ("SELECT id, ts, source_task, source_owner, order_id, bill_code, reason, "
            "covered_by, final_status, detail FROM sync_skip_log WHERE 1=1")
     args = []
@@ -570,6 +586,8 @@ def query_skip_records(bill_code=None, limit=50, final_status=None, reason=None)
     if reason:
         sql += " AND reason=?"
         args.append(reason)
+    if exclude_hidden:
+        sql += _exclude_hidden_sql()
     sql += " ORDER BY id DESC LIMIT ?"
     args.append(int(limit))
     conn = sqlite3.connect(DB_PATH)
@@ -610,15 +628,30 @@ def resolve_skip_records(bill_codes=(), order_ids=(), covered_by=None):
         conn.close()
 
 
-def skip_summary(since_hours=24):
-    """近 N 小时的拦截按原因汇总，返回 {"locked": 2, "dedup": 5, ...}。"""
+def skip_summary(since_hours=24, final_status=None, exclude_hidden=False,
+                 distinct_by_bill=False):
+    """近 N 小时的拦截按原因汇总，返回 {"locked": 2, "dedup": 5, ...}。
+
+    final_status / exclude_hidden / distinct_by_bill 均为展示层可选口径：
+      - final_status: 只算某状态（如 pending），排除已 covered 的
+      - exclude_hidden: 排除已 deleted/voided 的隐藏单
+      - distinct_by_bill: 按 bill_code 去重计数（同一单跨多轮只算一笔）
+    默认全 False，保持历史调用/测试口径不变。
+    """
     cutoff = (datetime.now() - timedelta(hours=since_hours)).strftime("%Y-%m-%d %H:%M:%S")
+    expr = "COUNT(DISTINCT bill_code)" if distinct_by_bill else "COUNT(*)"
+    sql = "SELECT reason, %s FROM sync_skip_log WHERE ts >= ?" % expr
+    args = [cutoff]
+    if final_status:
+        sql += " AND final_status=?"
+        args.append(final_status)
+    if exclude_hidden:
+        sql += _exclude_hidden_sql()
+    sql += " GROUP BY reason"
     conn = sqlite3.connect(DB_PATH)
     try:
         init_skip_log_table(conn)
-        return {r[0]: r[1] for r in conn.execute(
-            "SELECT reason, COUNT(*) FROM sync_skip_log WHERE ts >= ? GROUP BY reason",
-            (cutoff,))}
+        return {r[0]: r[1] for r in conn.execute(sql, args)}
     finally:
         conn.close()
 

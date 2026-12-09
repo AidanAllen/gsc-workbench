@@ -164,12 +164,16 @@ class Handler(BaseHandler):
                 limit = int(qs.get("limit", ["20"])[0])
             except ValueError:
                 hours, limit = 24, 20
-            status = qs.get("status", [""])[0]
+            status = qs.get("status", [""])[0] or "pending"
+            # 展示口径：只看还挂着的 pending、排除已隐藏单、按单号去重，
+            # 与前端横幅「按单号去重」的明细保持一致；covered / 隐藏单不再混进数字。
+            hours = max(1, min(hours, 24 * 30))
             self._send({
-                "summary": skip_summary(since_hours=max(1, min(hours, 24 * 30))),
+                "summary": skip_summary(since_hours=hours, final_status=status,
+                                        exclude_hidden=True, distinct_by_bill=True),
                 "records": query_skip_records(
                     limit=max(1, min(limit, 200)),
-                    final_status=(status or "pending")),
+                    final_status=status, exclude_hidden=True),
             })
             return
 

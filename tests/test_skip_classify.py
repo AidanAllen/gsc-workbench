@@ -150,6 +150,27 @@ def case_resolve(tmp):
     check("记下谁补上的", rec["covered_by"], "pid-2")
 
 
+def case_resolve_scope(tmp):
+    print("\n-- 场景 5：只覆盖真抓成功的，no_inspection 不能误标 covered --")
+    fresh_db(tmp)
+    cm.append_skip_record("no_inspection", source_task="orders", order_id="NOI2",
+                          bill_code="B-NOI2")
+    cm.append_skip_record("no_inspection", source_task="orders", order_id="OK2",
+                          bill_code="B-OK2")
+    patch(query_inspection_id=lambda s, oid: None if oid == "NOI2" else "IID-OK2",
+          query_pound=lambda s, iid: dict(POUND_ROW),
+          fetch_photos=lambda *a, **k: 0,
+          fetch_license_photos=lambda *a, **k: 0)
+    res = tk.fetch_pound_for_orders(
+        None, [("NOI2", "B-NOI2"), ("OK2", "B-OK2")],
+        with_images=False, scope="new", task_key="orders", owner="pid-3")
+    check("本轮成功 1 笔", res["ok"], 1)
+    check("无质检ID 仍挂 pending",
+          cm.query_skip_records(bill_code="B-NOI2")[0]["final_status"], "pending")
+    check("只有真抓到的才标 covered",
+          cm.query_skip_records(bill_code="B-OK2")[0]["final_status"], "covered")
+
+
 def case_no_record(tmp):
     print("\n-- 场景 4：手动抓取可以不落拦截记录 --")
     fresh_db(tmp)
@@ -176,6 +197,9 @@ def main():
         restore()
         with tempfile.TemporaryDirectory() as tmp:
             case_no_record(tmp)
+        restore()
+        with tempfile.TemporaryDirectory() as tmp:
+            case_resolve_scope(tmp)
     finally:
         restore()
 

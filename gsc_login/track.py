@@ -591,6 +591,7 @@ def fetch_pound_for_orders(session, orders, with_images=True, log=None, scope="n
     init_track_table()
     out = {"ok": 0, "skip": 0, "failed": 0, "photos": 0, "written": 0, "by_reason": {}}
     seen = set()
+    ok_ids = []   # 本轮真抓到磅单的订单，只有这些才配标为「已覆盖」
 
     def bump(reason):
         out["by_reason"][reason] = out["by_reason"].get(reason, 0) + 1
@@ -627,6 +628,7 @@ def fetch_pound_for_orders(session, orders, with_images=True, log=None, scope="n
                     log(f"  {bill_code} {err}")
             else:
                 out["ok"] += 1
+                ok_ids.append(oid)   # 只记真成功的；no_inspection 的不能混进来
                 out["photos"] += n
                 out["written"] += written
                 if log:
@@ -643,10 +645,11 @@ def fetch_pound_for_orders(session, orders, with_images=True, log=None, scope="n
             if log:
                 log(f"  {bill_code} 磅单抓取出错({e})")
 
-    if out["ok"]:
-        # 本轮真抓到的订单，把之前挂着的拦截记录标为已覆盖
+    if ok_ids:
+        # 只把本轮真抓到磅单的订单标为已覆盖。若用 seen（含 no_inspection/failed），
+        # 会把仍未入场的订单也误标 covered，掩盖真实待补抓，横幅数字随之失真。
         try:
-            resolve_skip_records(order_ids=list(seen), covered_by=owner)
+            resolve_skip_records(order_ids=ok_ids, covered_by=owner)
         except Exception:
             pass
     return out

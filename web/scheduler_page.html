@@ -444,9 +444,11 @@ function renderSkipBanner(info) {
   const rows = uniq.slice(0, 3).map(r =>
     `${escapeHtml(r.bill_code || r.order_id || "?")}（${label[r.reason] || r.reason}${r.covered_by ? "，由 " + escapeHtml(r.covered_by) + " 覆盖" : "，待补抓"}）`
   ).join("；");
+  // total 来自后端按单号去重的 pending 汇总，与 uniq 同口径；
+  // 只有 no_inspection 属正常「未入场」，措辞用「待补抓」而非「未即时写入」，避免误读成漏抓。
   return `<div class="skip-banner">
     <div>
-      <div class="s-title">近 24 小时有 ${total} 条变更未即时写入：${parts.join(" / ")}</div>
+      <div class="s-title">近 24 小时有 ${total} 笔待补抓：${parts.join(" / ")}</div>
       ${rows ? `<div class="s-list">${rows}${uniq.length > 3 ? ` 等 ${uniq.length} 笔` : ""}</div>` : ""}
     </div>
   </div>`;
@@ -558,7 +560,7 @@ async function loadAll(force) {
       fetch(API + "/scheduler_stats").then(r => r.json()),
       // 回执与拦截记录：读不到也不该让整页崩，各自 catch 成 null
       fetch(API + "/tasks/receipt?limit=1").then(r => r.json()).catch(() => null),
-      fetch(API + "/tasks/skips?hours=24&limit=10").then(r => r.json()).catch(() => null),
+      fetch(API + "/tasks/skips?hours=24&limit=200").then(r => r.json()).catch(() => null),
     ]);
     lastReceipt = (receipt && receipt.receipts && receipt.receipts[0]) || null;
     skipInfo = skips || null;
