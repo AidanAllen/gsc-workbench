@@ -5,7 +5,7 @@
 
 import os
 
-# 项目根目录（gsc-login/，即本文件的上一级目录）
+# 项目根目录（gsc-workbench/，即本文件的上一级目录）
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 平台基础地址

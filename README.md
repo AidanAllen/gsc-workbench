@@ -144,7 +144,7 @@ cron 支持 `*`、数字、范围 `a-b`、步进 `*/n`、列表 `a,b`。
 ## 目录结构
 
 ```
-gsc-login/
+gsc-workbench/
 ├── .env                      # 浪潮账号密码、用户 ID（不提交）
 ├── .env.example              # 配置模板
 ├── requirements.txt          # 依赖：requests / openpyxl
