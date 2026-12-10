@@ -24,8 +24,10 @@ import sqlite3
 from datetime import datetime
 
 # 参与比对的列（排除 extra_fields / raw_json 这类大字段，其余业务列全比）
+# 注意：vendor_name（供货单位）不参与比对——它是客户信息，且可能在脱敏/换账号时
+# 正常变化，不属于「扣点/重量数据不被改写」的校验范围。
 COMPARE_FIELDS = [
-    "bill_code", "sno", "vendor_name", "car_num", "queue_num",
+    "bill_code", "sno", "car_num", "queue_num",
     "queue_time", "enter_time", "out_time", "product_name",
     "gross_weight", "tare_weight", "net_weight", "deduct_weight",
     "settle_weight", "settle_price", "settle_amount", "total_deduct",

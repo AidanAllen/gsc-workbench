@@ -16,6 +16,8 @@
     s.login()  # 完成后 s.gsc 会话持有 GSC Cookie，可用 cookies_dict() 查看
 """
 
+import json
+import os
 import re
 
 import requests
@@ -56,6 +58,53 @@ class InspurSsoSession:
         })
         self.cas = _new_session()
         self.cas.headers.update(self.gsc.headers)
+        # 启动时回灌上次落盘的 GSC Cookie，让 login() 能直接探测到有效会话并复用。
+        self._load_cookies()
+
+    # ---- GSC 会话 Cookie 持久化（进程重启后复用，避免每次重登）----
+    def _cookie_file(self):
+        return config.SESSION_COOKIE_PATH
+
+    def _load_cookies(self):
+        """从磁盘回灌 GSC Cookie；无文件/损坏时静默跳过，交给 login() 走完整登录。"""
+        try:
+            if not os.path.exists(self._cookie_file()):
+                return
+            with open(self._cookie_file(), "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            # requests 的 cookie jar 需要完整的 domain/path 才能正确回灌并随请求带上；
+            # 仅靠 name/value 的 update 会丢域信息导致失效，故逐个 set 回 gsc 会话。
+            for name, meta in raw.items():
+                value = meta.get("value")
+                if value is None:
+                    continue
+                self.gsc.cookies.set(
+                    name, value,
+                    domain=meta.get("domain"),
+                    path=meta.get("path") or "/",
+                )
+        except Exception:
+            # 任何异常都只是「复用失败」，不影响后续正常登录
+            pass
+
+    def _save_cookies(self):
+        """把当前 GSC 会话 Cookie 落盘，供下次启动复用。"""
+        try:
+            raw = {}
+            for c in self.gsc.cookies:
+                raw[c.name] = {
+                    "value": c.value,
+                    "domain": getattr(c, "domain", None),
+                    "path": getattr(c, "path", "/"),
+                }
+            os.makedirs(os.path.dirname(self._cookie_file()), exist_ok=True)
+            tmp = self._cookie_file() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(raw, f, ensure_ascii=False)
+            os.replace(tmp, self._cookie_file())
+        except Exception:
+            # 落盘失败不影响本次会话运行
+            pass
 
     # ---- 第1步：拿浪潮授权地址 ----
     def _get_authorize_url(self):
@@ -126,6 +175,7 @@ class InspurSsoSession:
         if auth_url is None:
             print("[sso] GSC 会话已存在（复用现有 Cookie）")
             identity.ensure_from_session(self.gsc)
+            self._save_cookies()
             return True
 
         print("[sso] 第2步：访问授权页 -> CAS 登录页…")
@@ -144,6 +194,7 @@ class InspurSsoSession:
             ok = self._follow_to_gsc(location)
             if ok:
                 identity.ensure_from_session(self.gsc)
+                self._save_cookies()
             return ok
         else:
             # 登录失败，可能返回 200 带错误信息

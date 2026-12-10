@@ -21,6 +21,10 @@ IMAGE_DIR = os.path.join(BASE_DIR, "images")
 # .env 路径（账号密码、用户 ID 等凭据只放这里，不写进代码）
 ENV_PATH = os.path.join(BASE_DIR, ".env")
 
+# GSC 登录会话 Cookie 的落盘路径：进程重启后回灌复用，避免每次都重走 CAS 登录。
+# Cookie 属敏感凭据，此文件已加入 .gitignore，不入库。
+SESSION_COOKIE_PATH = os.path.join(BASE_DIR, "gsc_core", "session_cookie.json")
+
 
 def env_value(key, default=""):
     """读取配置：优先进程环境变量，其次项目根目录 .env。"""

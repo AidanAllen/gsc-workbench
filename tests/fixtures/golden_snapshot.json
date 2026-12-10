@@ -1,13 +1,12 @@
 {
- "generated_at": "2026-12-10 00:42:55",
+ "generated_at": "2026-12-10 00:56:05",
  "pound_count": 185,
  "order_count": 200,
- "content_hash": "62d4d95326af4ba6",
+ "content_hash": "9f1015b83df29867",
  "rows": {
   "006a6615-d095-9d84-ab32-2e8193b46cf0": {
    "bill_code": "YKTPre2026120200138",
    "sno": "MP202612030082",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D38654",
    "queue_num": "B126",
    "queue_time": "2026-12-02 19:55:07",
@@ -36,7 +35,6 @@
   "013612be-abcd-5495-ebea-467c75081189": {
    "bill_code": "YKTPre2026113000140",
    "sno": "MP202612010034",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R68285",
    "queue_num": "B151",
    "queue_time": "2026-11-30 23:23:21",
@@ -65,7 +63,6 @@
   "02b09372-887b-25de-1a7c-f7cf270fc940": {
    "bill_code": "YKTPre2026113000004",
    "sno": "MP202611300066",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D06295D",
    "queue_num": "B030",
    "queue_time": "2026-11-30 11:31:26",
@@ -94,7 +91,6 @@
   "03070995-7eec-9f67-9fbd-267fbd572cb4": {
    "bill_code": "YKTPre2026120400110",
    "sno": "MP202612060026",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D72108",
    "queue_num": "B027",
    "queue_time": "2026-12-05 07:03:39",
@@ -123,7 +119,6 @@
   "05b62c25-2f15-fe2f-8e0a-510e70c7f0aa": {
    "bill_code": "YKTPre2026120500117",
    "sno": "MP202612060145",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K13585",
    "queue_num": "B148",
    "queue_time": "2026-12-05 23:14:47",
@@ -152,7 +147,6 @@
   "064d0bf4-a9f6-deb6-076e-95bb9c106a94": {
    "bill_code": "YKTPre2026120400035",
    "sno": "MP202612050041",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KDN888",
    "queue_num": "B088",
    "queue_time": "2026-12-04 15:04:56",
@@ -181,7 +175,6 @@
   "088670d1-9c0f-8611-4377-5dc1ea2e3cdd": {
    "bill_code": "YKTPre2026112600095",
    "sno": "MP202611270007",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R67981",
    "queue_num": "B005",
    "queue_time": "2026-11-27 07:29:51",
@@ -210,7 +203,6 @@
   "08c58d27-a499-14c1-ffd2-cc930a13e4a0": {
    "bill_code": "YKTPre2026120200050",
    "sno": "MP202612030094",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RD7895",
    "queue_num": "B135",
    "queue_time": "2026-12-02 21:13:54",
@@ -239,7 +231,6 @@
   "09dfad33-a80d-ded5-c0f5-b6685102403f": {
    "bill_code": "YKTPre2026120300165",
    "sno": "MP202612040119",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D05237",
    "queue_num": "B169",
    "queue_time": "2026-12-03 22:33:05",
@@ -268,7 +259,6 @@
   "0a1447a3-a686-baf1-3055-0f639a2332dc": {
    "bill_code": "YKTPre2026120600076",
    "sno": "MP202612070046",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D34743",
    "queue_num": "B086",
    "queue_time": "2026-12-06 15:44:23",
@@ -297,7 +287,6 @@
   "119bdc36-f6b8-9c6e-04b2-391b8dc89331": {
    "bill_code": "YKTPre2026120100036",
    "sno": "MP202612010149",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69281",
    "queue_num": "B079",
    "queue_time": "2026-12-01 13:41:23",
@@ -326,7 +315,6 @@
   "11a7c7a6-fbfb-4f2d-74eb-f51451bb135a": {
    "bill_code": "YKTPre2026113000096",
    "sno": "MP202612010001",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KF1937",
    "queue_num": "B112",
    "queue_time": "2026-11-30 17:43:37",
@@ -355,7 +343,6 @@
   "137ffd4a-c060-a438-2032-875d924428fa": {
    "bill_code": "YKTPre2026120100126",
    "sno": "MP202612020082",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D08404",
    "queue_num": "B150",
    "queue_time": "2026-12-01 19:46:56",
@@ -384,7 +371,6 @@
   "14a2f261-9d05-bd64-1162-b362cded9a86": {
    "bill_code": "YKTPre2026120700085",
    "sno": "MP202612080128",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KDN888",
    "queue_num": "B127",
    "queue_time": "2026-12-07 18:56:14",
@@ -413,7 +399,6 @@
   "15227ddb-d609-d596-d091-2bb263322026": {
    "bill_code": "YKTPre2026112800037",
    "sno": "MP202611280027",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D79728",
    "queue_num": "B027",
    "queue_time": "2026-11-28 11:52:30",
@@ -442,7 +427,6 @@
   "166f485e-147e-dac0-19a3-c37fa94464d0": {
    "bill_code": "YKTPre2026120600091",
    "sno": "MP202612070057",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KA9682",
    "queue_num": "B100",
    "queue_time": "2026-12-06 17:33:05",
@@ -471,7 +455,6 @@
   "174c65d9-af19-c8b3-2e1b-5bf47d748e6e": {
    "bill_code": "YKTPre2026113000031",
    "sno": "MP202612010020",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KB0128",
    "queue_num": "B117",
    "queue_time": "2026-11-30 17:57:24",
@@ -500,7 +483,6 @@
   "1799f2a9-ff77-d683-60ad-ab63bda2abce": {
    "bill_code": "YKTPre2026112800111",
    "sno": "MP202611290034",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KY1023",
    "queue_num": "B106",
    "queue_time": "2026-11-28 23:59:25",
@@ -529,7 +511,6 @@
   "199c9ab5-cede-61d5-2222-7808f5503e0f": {
    "bill_code": "YKTPre2026112900107",
    "sno": "MP202611290104",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R12166",
    "queue_num": "B098",
    "queue_time": "2026-11-29 18:38:33",
@@ -558,7 +539,6 @@
   "1a45c943-56de-66e7-c804-e00c498086ee": {
    "bill_code": "YKTPre2026120500041",
    "sno": "MP202612060131",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KY1023",
    "queue_num": "B134",
    "queue_time": "2026-12-05 19:41:10",
@@ -587,7 +567,6 @@
   "1a588bbf-9c1a-d7d3-f4c4-9e4a2e4ec229": {
    "bill_code": "YKTPre2026112800067",
    "sno": "MP202611300068",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R67981",
    "queue_num": "B033",
    "queue_time": "2026-11-30 11:42:07",
@@ -616,7 +595,6 @@
   "1b1a6824-d7fe-3107-f0a3-37fa4a84748d": {
    "bill_code": "YKTPre2026112900030",
    "sno": "MP202611290057",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D06295D",
    "queue_num": "B051",
    "queue_time": "2026-11-29 14:05:57",
@@ -645,7 +623,6 @@
   "1d8cfb7a-938e-4552-5830-9fea6613cd56": {
    "bill_code": "YKTPre2026120700130",
    "sno": "MP202612080064",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D72737",
    "queue_num": "B108",
    "queue_time": "2026-12-07 17:21:45",
@@ -674,7 +651,6 @@
   "1e7464c0-f7cd-e1e8-70f0-168fdb60857d": {
    "bill_code": "YKTPre2026113000092",
    "sno": "MP202611300093",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D05237",
    "queue_num": "B069",
    "queue_time": "2026-11-30 14:20:58",
@@ -703,7 +679,6 @@
   "1e865c65-2f06-28c9-5d2f-06bbee42ee3c": {
    "bill_code": "YKTPre2026120400133",
    "sno": "MP202612050141",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19989",
    "queue_num": "B149",
    "queue_time": "2026-12-04 21:06:20",
@@ -732,7 +707,6 @@
   "1ef30e35-2af5-d172-9ffd-58301afa683a": {
    "bill_code": "YKTPre2026120300148",
    "sno": "MP202612040077",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RD9270",
    "queue_num": "B146",
    "queue_time": "2026-12-03 20:48:05",
@@ -761,7 +735,6 @@
   "203b32ce-6bbb-8afd-cb9c-975be4f36d13": {
    "bill_code": "YKTPre2026120500099",
    "sno": "MP202612060068",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D77033",
    "queue_num": "B092",
    "queue_time": "2026-12-05 16:13:10",
@@ -790,7 +763,6 @@
   "2065ad9b-1b85-aef6-6c0b-895aeb198b81": {
    "bill_code": "YKTPre2026120600164",
    "sno": "MP202612080050",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KB0128",
    "queue_num": "B094",
    "queue_time": "2026-12-07 16:01:36",
@@ -819,7 +791,6 @@
   "22017341-510e-efc0-dc33-5b2a1badeacc": {
    "bill_code": "YKTPre2026112900112",
    "sno": "MP202611300084",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19989",
    "queue_num": "B052",
    "queue_time": "2026-11-30 12:58:25",
@@ -848,7 +819,6 @@
   "22f99585-6f1d-4b2a-195d-24b633b69918": {
    "bill_code": "YKTPre2026120100026",
    "sno": "MP202612010128",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R67981",
    "queue_num": "B058",
    "queue_time": "2026-12-01 12:19:37",
@@ -877,7 +847,6 @@
   "23f65dfc-654f-04d4-ae5b-7be3f5fa4fae": {
    "bill_code": "YKTPre2026120800085",
    "sno": "MP202612090085",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KH3859",
    "queue_num": "B124",
    "queue_time": "2026-12-08 18:51:23",
@@ -906,7 +875,6 @@
   "246a7241-dcd5-3ffd-a3e1-f0c1aa370cba": {
    "bill_code": "YKTPre2026120100056",
    "sno": "MP202612010124",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RE7353",
    "queue_num": "B052",
    "queue_time": "2026-12-01 12:08:06",
@@ -935,7 +903,6 @@
   "263daecd-56ad-7ee4-5d90-19e9cd62264a": {
    "bill_code": "YKTPre2026112600084",
    "sno": "MP202611270003",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69369",
    "queue_num": "B001",
    "queue_time": "2026-11-27 00:46:22",
@@ -964,7 +931,6 @@
   "27fab4a1-dcba-f81f-0b32-5ca17e756b0c": {
    "bill_code": "YKTPre2026120700198",
    "sno": "MP202612090026",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K25195",
    "queue_num": "B015",
    "queue_time": "2026-12-08 02:06:25",
@@ -993,7 +959,6 @@
   "2b91bf26-4dc5-566a-788a-a92d5e49d23c": {
    "bill_code": "YKTPre2026120200085",
    "sno": "MP202612030037",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69369",
    "queue_num": "B114",
    "queue_time": "2026-12-02 18:46:08",
@@ -1022,7 +987,6 @@
   "2d0e0cea-ebf6-2fc6-f6c7-8aebfb3176a6": {
    "bill_code": "YKTPre2026120200071",
    "sno": "MP202612030025",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19989",
    "queue_num": "B102",
    "queue_time": "2026-12-02 16:41:00",
@@ -1051,7 +1015,6 @@
   "2e959f65-52fe-79b4-6964-b99b9880d31f": {
    "bill_code": "YKTPre2026120600013",
    "sno": "MP202612060156",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D05740",
    "queue_num": "B024",
    "queue_time": "2026-12-06 09:38:23",
@@ -1080,7 +1043,6 @@
   "2feee82f-d320-5cba-8296-9cb5f4626817": {
    "bill_code": "YKTPre2026120100092",
    "sno": "MP202612020096",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KW1656",
    "queue_num": "B165",
    "queue_time": "2026-12-01 21:14:34",
@@ -1109,7 +1071,6 @@
   "2ffa0287-2f0a-ae9f-5b10-badd870d5688": {
    "bill_code": "YKTPre2026120200017",
    "sno": "MP202612020150",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R67981",
    "queue_num": "B049",
    "queue_time": "2026-12-02 12:13:46",
@@ -1138,7 +1099,6 @@
   "2ffb2b36-4f64-46ca-daef-4e1d546518c5": {
    "bill_code": "YKTPre2026112800066",
    "sno": "MP202611290101",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KW1656",
    "queue_num": "B095",
    "queue_time": "2026-11-29 18:36:40",
@@ -1167,7 +1127,6 @@
   "309fb706-1c14-9f91-37ca-c697f903e271": {
    "bill_code": "YKTPre2026112700058",
    "sno": "MP202611270042",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R12166",
    "queue_num": "B041",
    "queue_time": "2026-11-27 15:04:14",
@@ -1196,7 +1155,6 @@
   "325bb801-9386-b144-046a-4b109ac3f00f": {
    "bill_code": "YKTPre2026112700099",
    "sno": "MP202611280011",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KW1656",
    "queue_num": "B010",
    "queue_time": "2026-11-28 08:15:38",
@@ -1225,7 +1183,6 @@
   "35fe04c1-534e-26b5-aac9-2c7463bc21c9": {
    "bill_code": "YKTPre2026113000131",
    "sno": "MP202612010091",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KF2947",
    "queue_num": "B002",
    "queue_time": "2026-12-01 00:23:12",
@@ -1254,7 +1211,6 @@
   "37f60ed8-7a93-f548-a255-7ac8e7551c95": {
    "bill_code": "YKTPre2026113000141",
    "sno": "MP202612010038",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RG5916",
    "queue_num": "B153",
    "queue_time": "2026-11-30 23:27:05",
@@ -1283,7 +1239,6 @@
   "3a9ad5dc-67fb-6449-da4a-f4ee62e5cb95": {
    "bill_code": "YKTPre2026120200101",
    "sno": "MP202612030042",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KY8635",
    "queue_num": "B093",
    "queue_time": "2026-12-02 15:27:05",
@@ -1312,7 +1267,6 @@
   "3e754e5f-0aa0-9879-0c2f-bb4b63446521": {
    "bill_code": "YKTPre2026112800022",
    "sno": "MP202611280043",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69281",
    "queue_num": "B045",
    "queue_time": "2026-11-28 14:09:41",
@@ -1341,7 +1295,6 @@
   "407577a3-be9a-fb53-cbe3-6688c5139e1c": {
    "bill_code": "YKTPre2026120400142",
    "sno": "MP202612050076",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69281",
    "queue_num": "B125",
    "queue_time": "2026-12-04 19:16:22",
@@ -1370,7 +1323,6 @@
   "421db71a-b227-5944-5dec-f40791cd570c": {
    "bill_code": "YKTPre2026112900088",
    "sno": "MP202611290102",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D07069D",
    "queue_num": "B097",
    "queue_time": "2026-11-29 18:38:05",
@@ -1399,7 +1351,6 @@
   "426a70e3-d229-9170-6583-a4f087f05a11": {
    "bill_code": "YKTPre2026112600081",
    "sno": "MP202611260045",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂AY8906",
    "queue_num": "B042",
    "queue_time": "2026-11-26 17:44:08",
@@ -1428,7 +1379,6 @@
   "42f48b74-d623-e1be-f1fd-3f143e3460c3": {
    "bill_code": "YKTPre2026112900094",
    "sno": "MP202611300078",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KV7280",
    "queue_num": "B041",
    "queue_time": "2026-11-30 12:18:56",
@@ -1457,7 +1407,6 @@
   "45484fa6-4b34-ec81-7d76-bb1633301211": {
    "bill_code": "YKTPre2026120300168",
    "sno": "MP202612040138",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KB0128",
    "queue_num": "B010",
    "queue_time": "2026-12-04 01:28:58",
@@ -1486,7 +1435,6 @@
   "48a8eb99-fec3-7a17-82eb-c58f7de865ef": {
    "bill_code": "YKTPre2026120300018",
    "sno": "MP202612040021",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K55501",
    "queue_num": "B073",
    "queue_time": "2026-12-03 13:09:40",
@@ -1515,7 +1463,6 @@
   "49ac163c-ded3-33ca-d0b9-9e249eae41c8": {
    "bill_code": "YKTPre2026112900120",
    "sno": "MP202612010051",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KY6926",
    "queue_num": "B080",
    "queue_time": "2026-11-30 14:55:48",
@@ -1544,7 +1491,6 @@
   "49d271fb-5fe9-90c5-5e59-8ba848a613ee": {
    "bill_code": "YKTPre2026112900114",
    "sno": "MP202611300118",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69369",
    "queue_num": "B094",
    "queue_time": "2026-11-30 15:30:32",
@@ -1573,7 +1519,6 @@
   "4ad9d365-d229-1f89-7199-7be85b6152fb": {
    "bill_code": "YKTPre2026120600078",
    "sno": "MP202612080038",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69369",
    "queue_num": "B076",
    "queue_time": "2026-12-07 14:38:58",
@@ -1602,7 +1547,6 @@
   "4bd59460-d79c-5fa8-c6b9-d9be63faf91f": {
    "bill_code": "YKTPre2026113000021",
    "sno": "MP202611300086",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69030",
    "queue_num": "B046",
    "queue_time": "2026-11-30 12:37:00",
@@ -1631,7 +1575,6 @@
   "4cbefef4-1ded-7235-0634-2d4671e0c9ad": {
    "bill_code": "YKTPre2026120500020",
    "sno": "MP202612060075",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KGM501",
    "queue_num": "B098",
    "queue_time": "2026-12-05 16:43:13",
@@ -1660,7 +1603,6 @@
   "4d1ab79f-a512-3c9c-2861-12d95bd184d2": {
    "bill_code": "YKTPre2026112800023",
    "sno": "MP202611280062",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19989",
    "queue_num": "B057",
    "queue_time": "2026-11-28 15:10:18",
@@ -1689,7 +1631,6 @@
   "50109a77-fb7f-6ebd-f002-c5b18f9dea7d": {
    "bill_code": "YKTPre2026113000091",
    "sno": "MP202611300124",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D77033",
    "queue_num": "B104",
    "queue_time": "2026-11-30 16:25:02",
@@ -1718,7 +1659,6 @@
   "55f36cfe-5ffd-8024-36fa-6fef85df0e91": {
    "bill_code": "YKTPre2026120500022",
    "sno": "MP202612060104",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KB0128",
    "queue_num": "B106",
    "queue_time": "2026-12-05 17:30:12",
@@ -1747,7 +1687,6 @@
   "56959e9b-6000-a4c0-5beb-f6e578c5265c": {
    "bill_code": "YKTPre2026120400032",
    "sno": "MP202612050023",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KF6603",
    "queue_num": "B057",
    "queue_time": "2026-12-04 12:59:55",
@@ -1776,7 +1715,6 @@
   "56cd4c4e-32d0-dfee-cc96-453a191e0058": {
    "bill_code": "YKTPre2026112700039",
    "sno": "MP202611270031",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D77033",
    "queue_num": "B029",
    "queue_time": "2026-11-27 13:59:54",
@@ -1805,7 +1743,6 @@
   "56e55103-22f6-e67b-9016-b8fbfa622ce2": {
    "bill_code": "YKTPre2026120700117",
    "sno": "MP202612080127",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D38654",
    "queue_num": "B132",
    "queue_time": "2026-12-07 19:32:17",
@@ -1834,7 +1771,6 @@
   "57c58ac8-b845-d269-3b88-f5fa0bdbe66d": {
    "bill_code": "YKTPre2026112700080",
    "sno": "MP202611270062",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D08902D",
    "queue_num": "B061",
    "queue_time": "2026-11-27 18:46:41",
@@ -1863,7 +1799,6 @@
   "5b0a37e2-63f9-6526-963f-10a0facb80c1": {
    "bill_code": "YKTPre2026120100054",
    "sno": "MP202612010145",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69030",
    "queue_num": "B083",
    "queue_time": "2026-12-01 13:53:34",
@@ -1892,7 +1827,6 @@
   "5c160aa4-51fb-ee40-0bb7-469d2abc4f73": {
    "bill_code": "YKTPre2026112800088",
    "sno": "MP202611280085",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂ADJ029",
    "queue_num": "B082",
    "queue_time": "2026-11-28 19:14:06",
@@ -1921,7 +1855,6 @@
   "5d045ea6-786b-fe5b-112c-2067b16c95ef": {
    "bill_code": "YKTPre2026113000059",
    "sno": "MP202611300088",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D07069D",
    "queue_num": "B058",
    "queue_time": "2026-11-30 13:41:18",
@@ -1950,7 +1883,6 @@
   "5e5d3559-b16a-3420-41c5-c55eaebc5fe1": {
    "bill_code": "YKTPre2026112800104",
    "sno": "MP202611280081",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RD9270",
    "queue_num": "B079",
    "queue_time": "2026-11-28 18:25:04",
@@ -1979,7 +1911,6 @@
   "5ffc1120-4c86-e5f6-1ac2-b266324d0b76": {
    "bill_code": "YKTPre2026120100042",
    "sno": "MP202612020039",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KGM501",
    "queue_num": "B137",
    "queue_time": "2026-12-01 18:41:55",
@@ -2008,7 +1939,6 @@
   "6031c367-f122-f611-5c1e-0d67cd4b664b": {
    "bill_code": "YKTPre2026112700063",
    "sno": "MP202611280014",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R67981",
    "queue_num": "B013",
    "queue_time": "2026-11-28 08:40:07",
@@ -2037,7 +1967,6 @@
   "61ae8dbe-503a-52b1-a943-4606c9ba484c": {
    "bill_code": "YKTPre2026120100110",
    "sno": "MP202612020025",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19606",
    "queue_num": "B115",
    "queue_time": "2026-12-01 16:14:30",
@@ -2066,7 +1995,6 @@
   "620c33cf-3803-584d-3ce5-7d43d763f97a": {
    "bill_code": "YKTPre2026120200060",
    "sno": "MP202612020069",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D77033",
    "queue_num": "B056",
    "queue_time": "2026-12-02 12:44:23",
@@ -2095,7 +2023,6 @@
   "6450127b-aea9-52fb-1ecf-a41f4e757ab3": {
    "bill_code": "YKTPre2026112900031",
    "sno": "MP202611290077",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂ADJ029",
    "queue_num": "B055",
    "queue_time": "2026-11-29 14:10:53",
@@ -2124,7 +2051,6 @@
   "661e032e-f87b-8a83-9017-892cdf5b8963": {
    "bill_code": "YKTPre2026120600071",
    "sno": "MP202612070040",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D39430",
    "queue_num": "B072",
    "queue_time": "2026-12-06 14:15:27",
@@ -2153,7 +2079,6 @@
   "667fa409-7110-7dff-9ed9-00890e85326b": {
    "bill_code": "YKTPre2026120200042",
    "sno": "MP202612020156",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂DA0833",
    "queue_num": "B059",
    "queue_time": "2026-12-02 12:51:31",
@@ -2182,7 +2107,6 @@
   "670145b8-53c6-f88a-a076-6393cb70d375": {
    "bill_code": "YKTPre2026120400090",
    "sno": "MP202612050064",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R67981",
    "queue_num": "B108",
    "queue_time": "2026-12-04 18:23:02",
@@ -2211,7 +2135,6 @@
   "680d586d-1ff1-a175-4ef9-fa49fe8d5ef3": {
    "bill_code": "YKTPre2026120700097",
    "sno": "MP202612080154",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R67981",
    "queue_num": "B160",
    "queue_time": "2026-12-07 22:15:42",
@@ -2240,7 +2163,6 @@
   "6a5f73b5-0bd0-1b2d-78ec-f48829f575d1": {
    "bill_code": "YKTPre2026112700062",
    "sno": "MP202611280004",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KGM501",
    "queue_num": "B077",
    "queue_time": "2026-11-27 22:56:27",
@@ -2269,7 +2191,6 @@
   "6c1c0397-d555-0b84-2393-b9c78fbc50aa": {
    "bill_code": "YKTPre2026112800074",
    "sno": "MP202611290009",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K55501",
    "queue_num": "B002",
    "queue_time": "2026-11-29 00:59:38",
@@ -2298,7 +2219,6 @@
   "6c4fc080-44e5-fed9-5ae1-93e7661101f6": {
    "bill_code": "YKTPre2026120700140",
    "sno": "MP202612090030",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KV6791",
    "queue_num": "B022",
    "queue_time": "2026-12-08 05:44:06",
@@ -2327,7 +2247,6 @@
   "6d762608-63a2-9272-9c56-660515cdc617": {
    "bill_code": "YKTPre2026120100086",
    "sno": "MP202612020093",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R38051",
    "queue_num": "B157",
    "queue_time": "2026-12-01 20:15:48",
@@ -2356,7 +2275,6 @@
   "6e37efcb-8493-1c56-193a-f309e3117a18": {
    "bill_code": "YKTPre2026120600032",
    "sno": "MP202612070011",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D78356",
    "queue_num": "B038",
    "queue_time": "2026-12-06 11:20:29",
@@ -2385,7 +2303,6 @@
   "71929681-a4d9-cae3-5486-6d61eacc83f9": {
    "bill_code": "YKTPre2026112700035",
    "sno": "MP202611270065",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19989",
    "queue_num": "B063",
    "queue_time": "2026-11-27 18:49:31",
@@ -2414,7 +2331,6 @@
   "727ac637-d221-db87-e6c6-4fa91e76322f": {
    "bill_code": "YKTPre2026112900103",
    "sno": "MP202611290087",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RB9506",
    "queue_num": "B081",
    "queue_time": "2026-11-29 17:29:27",
@@ -2443,7 +2359,6 @@
   "74d12cdf-acb3-3aa2-d429-ed1ad9d31b35": {
    "bill_code": "YKTPre2026120500070",
    "sno": "MP202612050107",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "粤WT5116",
    "queue_num": "B056",
    "queue_time": "2026-12-05 12:24:18",
@@ -2472,7 +2387,6 @@
   "76294463-c225-44b9-5f73-be17de534c6c": {
    "bill_code": "YKTPre2026120900067",
    "sno": "MP202612090097",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D18063",
    "queue_num": "B068",
    "queue_time": "2026-12-09 14:26:03",
@@ -2501,7 +2415,6 @@
   "76b3acf5-010e-28c3-0d91-bc666577c463": {
    "bill_code": "YKTPre2026120500031",
    "sno": "MP202612060138",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KH3859",
    "queue_num": "B149",
    "queue_time": "2026-12-05 23:29:36",
@@ -2530,7 +2443,6 @@
   "76e50858-cee7-add2-dad1-9e5c7f854155": {
    "bill_code": "YKTPre2026112800112",
    "sno": "MP202611290027",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂DA8500",
    "queue_num": "B003",
    "queue_time": "2026-11-29 01:15:02",
@@ -2559,7 +2471,6 @@
   "7784ed11-bdaa-5f0a-857e-cc401a7652f1": {
    "bill_code": "YKTPre2026113000114",
    "sno": "MP202612010002",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RB9506",
    "queue_num": "B111",
    "queue_time": "2026-11-30 17:37:52",
@@ -2588,7 +2499,6 @@
   "77c5b110-29d6-eba9-a839-cea948d62996": {
    "bill_code": "YKTPre2026120400149",
    "sno": "MP202612050146",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KV6791",
    "queue_num": "B154",
    "queue_time": "2026-12-04 21:52:45",
@@ -2617,7 +2527,6 @@
   "783a139f-c999-a1b4-f416-24422299eabb": {
    "bill_code": "YKTPre2026120800117",
    "sno": "MP202612090065",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D72737",
    "queue_num": "B090",
    "queue_time": "2026-12-08 15:54:31",
@@ -2646,7 +2555,6 @@
   "78cd8c9a-a68c-d401-a4bf-08740b7ad0ed": {
    "bill_code": "YKTPre2026120200122",
    "sno": "MP202612030090",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KGM501",
    "queue_num": "B123",
    "queue_time": "2026-12-02 19:36:31",
@@ -2675,7 +2583,6 @@
   "79e3048e-b8d1-e389-eaa3-1a69d4a9d26b": {
    "bill_code": "YKTPre2026120700137",
    "sno": "MP202612080136",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KA9682",
    "queue_num": "B142",
    "queue_time": "2026-12-07 20:23:17",
@@ -2704,7 +2611,6 @@
   "7cc125b7-1336-13f9-f2b9-487ec539880f": {
    "bill_code": "YKTPre2026120400138",
    "sno": "MP202612060014",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RF0966",
    "queue_num": "B011",
    "queue_time": "2026-12-05 01:58:32",
@@ -2733,7 +2639,6 @@
   "7ddaf203-8ab1-c9c4-b1e0-b4b6ec57fcb8": {
    "bill_code": "YKTPre2026113000020",
    "sno": "MP202612010061",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K55501",
    "queue_num": "B010",
    "queue_time": "2026-12-01 03:05:33",
@@ -2762,7 +2667,6 @@
   "80d6f2ec-3cf8-6f0f-8df0-9abae021b378": {
    "bill_code": "YKTPre2026112700059",
    "sno": "MP202611270034",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "赣CCN087",
    "queue_num": "B032",
    "queue_time": "2026-11-27 14:09:12",
@@ -2791,7 +2695,6 @@
   "8136517a-d8d2-5722-df27-01824281dda7": {
    "bill_code": "YKTPre2026120300181",
    "sno": "MP202612040144",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KW1656",
    "queue_num": "B016",
    "queue_time": "2026-12-04 03:37:04",
@@ -2820,7 +2723,6 @@
   "81eed0f8-0482-0da9-f770-ce055ac398e0": {
    "bill_code": "YKTPre2026120200123",
    "sno": "MP202612030095",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KB0128",
    "queue_num": "B137",
    "queue_time": "2026-12-02 21:17:51",
@@ -2849,7 +2751,6 @@
   "82cdb664-f2ae-3e3e-57de-628192219481": {
    "bill_code": "YKTPre2026120600152",
    "sno": "MP202612070077",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D38654",
    "queue_num": "B113",
    "queue_time": "2026-12-06 19:08:08",
@@ -2878,7 +2779,6 @@
   "84932e67-d77c-cc88-16f1-ea4d84c0f284": {
    "bill_code": "YKTPre2026112800042",
    "sno": "MP202611290005",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KGM501",
    "queue_num": "B103",
    "queue_time": "2026-11-28 23:28:23",
@@ -2907,7 +2807,6 @@
   "850e9139-3430-d720-d836-9e42597d192a": {
    "bill_code": "YKTPre2026120700094",
    "sno": "MP202612080151",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KC8865",
    "queue_num": "B156",
    "queue_time": "2026-12-07 21:25:22",
@@ -2936,7 +2835,6 @@
   "8709a616-ffe5-3554-0c0a-1ccf7cd5098c": {
    "bill_code": "YKTPre2026120100041",
    "sno": "MP202612020005",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19989",
    "queue_num": "B103",
    "queue_time": "2026-12-01 14:48:38",
@@ -2965,7 +2863,6 @@
   "874e39e7-3084-b79b-7f33-e3bf7ec654f1": {
    "bill_code": "YKTPre2026120400127",
    "sno": "MP202612060009",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RG5916",
    "queue_num": "B008",
    "queue_time": "2026-12-05 01:07:36",
@@ -2994,7 +2891,6 @@
   "87ad7685-fad5-4801-97a3-53f30d32113c": {
    "bill_code": "YKTPre2026112600059",
    "sno": "MP202611270001",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19989",
    "queue_num": "B054",
    "queue_time": "2026-11-26 21:59:43",
@@ -3023,7 +2919,6 @@
   "8804c014-9219-54b7-f2c0-18c42d6dbd79": {
    "bill_code": "YKTPre2026120400123",
    "sno": "MP202612050051",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D64207",
    "queue_num": "B099",
    "queue_time": "2026-12-04 17:09:00",
@@ -3052,7 +2947,6 @@
   "8868c00d-70cc-9aad-f505-ce686c94316d": {
    "bill_code": "YKTPre2026120600111",
    "sno": "MP202612080037",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KF6603",
    "queue_num": "B080",
    "queue_time": "2026-12-07 14:56:22",
@@ -3081,7 +2975,6 @@
   "8ba222b8-71bc-0c64-8907-3291a3673d3f": {
    "bill_code": "YKTPre2026120300160",
    "sno": "MP202612040075",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D38654",
    "queue_num": "B144",
    "queue_time": "2026-12-03 20:44:03",
@@ -3110,7 +3003,6 @@
   "8ba39218-d2c6-6f31-12b7-8014445448c1": {
    "bill_code": "YKTPre2026120300094",
    "sno": "MP202612040074",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69369",
    "queue_num": "B143",
    "queue_time": "2026-12-03 20:43:43",
@@ -3139,7 +3031,6 @@
   "8c542339-b635-b2b1-888f-e0e47c52bea3": {
    "bill_code": "YKTPre2026120800186",
    "sno": "MP202612090147",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D38654",
    "queue_num": "B141",
    "queue_time": "2026-12-08 20:27:03",
@@ -3168,7 +3059,6 @@
   "8c82f052-9e5b-094e-b059-49b966cf4ef8": {
    "bill_code": "YKTPre2026120100060",
    "sno": "MP202612010143",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D02289D",
    "queue_num": "B077",
    "queue_time": "2026-12-01 13:36:35",
@@ -3197,7 +3087,6 @@
   "8d504f27-3eac-c8d2-6a4d-87208a293213": {
    "bill_code": "YKTPre2026120300149",
    "sno": "MP202612040111",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D77033",
    "queue_num": "B160",
    "queue_time": "2026-12-03 21:59:03",
@@ -3226,7 +3115,6 @@
   "8d79f24b-0e41-a6c1-bc6a-c8752e5e6c3f": {
    "bill_code": "YKTPre2026120300167",
    "sno": "MP202612040132",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KGM501",
    "queue_num": "B004",
    "queue_time": "2026-12-04 00:17:49",
@@ -3255,7 +3143,6 @@
   "8eda31ec-623e-07c9-794a-ff07926d5511": {
    "bill_code": "YKTPre2026120600052",
    "sno": "MP202612080034",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19989",
    "queue_num": "B075",
    "queue_time": "2026-12-07 14:35:37",
@@ -3284,7 +3171,6 @@
   "90790dc1-dab4-9201-8163-9d2063d97dc3": {
    "bill_code": "YKTPre2026120100085",
    "sno": "MP202612020013",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69369",
    "queue_num": "B111",
    "queue_time": "2026-12-01 15:58:36",
@@ -3313,7 +3199,6 @@
   "921b10f6-e198-942a-e497-f246d503b1e7": {
    "bill_code": "YKTPre2026120100132",
    "sno": "MP202612020029",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R70232",
    "queue_num": "B132",
    "queue_time": "2026-12-01 18:13:41",
@@ -3342,7 +3227,6 @@
   "9251201a-1e2e-b5bc-1ba2-b5b831da8ace": {
    "bill_code": "YKTPre2026112900100",
    "sno": "MP202611300001",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D07062D",
    "queue_num": "B102",
    "queue_time": "2026-11-29 19:09:29",
@@ -3371,7 +3255,6 @@
   "9298a36e-f41b-4743-7778-37c022a2144f": {
    "bill_code": "YKTPre2026113000090",
    "sno": "MP202612010105",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂AZ7330",
    "queue_num": "B019",
    "queue_time": "2026-12-01 07:15:34",
@@ -3400,7 +3283,6 @@
   "94415c65-0a02-8791-b872-04b45a56d661": {
    "bill_code": "YKTPre2026120100052",
    "sno": "MP202612010129",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RE3529",
    "queue_num": "B059",
    "queue_time": "2026-12-01 12:25:35",
@@ -3429,7 +3311,6 @@
   "9577cd0f-dbb3-b4fa-bfed-93e463204b6a": {
    "bill_code": "YKTPre2026120100167",
    "sno": "MP202612020122",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R68285",
    "queue_num": "B011",
    "queue_time": "2026-12-02 01:41:04",
@@ -3458,7 +3339,6 @@
   "95856919-8e61-63a1-e3aa-1284a5edc9bd": {
    "bill_code": "YKTPre2026120500023",
    "sno": "MP202612060135",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KW1656",
    "queue_num": "B128",
    "queue_time": "2026-12-05 19:06:58",
@@ -3487,7 +3367,6 @@
   "95fe65dd-3835-bdf1-8f1b-5ead86d7e722": {
    "bill_code": "YKTPre2026120800065",
    "sno": "MP202612090041",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KF6603",
    "queue_num": "B042",
    "queue_time": "2026-12-08 11:55:42",
@@ -3516,7 +3395,6 @@
   "9664a769-12df-7dad-5347-5040a67edaeb": {
    "bill_code": "YKTPre2026120600094",
    "sno": "MP202612070045",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KH7368",
    "queue_num": "B085",
    "queue_time": "2026-12-06 15:42:04",
@@ -3545,7 +3423,6 @@
   "970e6158-290e-a13a-fa8f-cc289dabfadc": {
    "bill_code": "YKTPre2026112900101",
    "sno": "MP202611300014",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "赣CDR038",
    "queue_num": "B118",
    "queue_time": "2026-11-29 20:38:00",
@@ -3574,7 +3451,6 @@
   "974f83cd-df68-99e6-1c4f-e75a8dd9b1b5": {
    "bill_code": "YKTPre2026120200018",
    "sno": "MP202612030013",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69281",
    "queue_num": "B079",
    "queue_time": "2026-12-02 14:01:10",
@@ -3603,7 +3479,6 @@
   "97c0914d-0891-78ec-0886-dad0b3f90be9": {
    "bill_code": "YKTPre2026120500127",
    "sno": "MP202612060142",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KDN888",
    "queue_num": "B004",
    "queue_time": "2026-12-06 00:44:04",
@@ -3632,7 +3507,6 @@
   "9caf1d14-587e-b5b4-c3f4-cd222de40c28": {
    "bill_code": "YKTPre2026120500146",
    "sno": "MP202612060150",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KC8865",
    "queue_num": "B007",
    "queue_time": "2026-12-06 01:31:19",
@@ -3661,7 +3535,6 @@
   "9df2f13f-0b99-293d-da98-ae5a2f182709": {
    "bill_code": "YKTPre2026113000094",
    "sno": "MP202612010016",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "赣CDR038",
    "queue_num": "B129",
    "queue_time": "2026-11-30 19:31:06",
@@ -3690,7 +3563,6 @@
   "9ec95709-e932-3a09-b7ed-123d9c2284b1": {
    "bill_code": "YKTPre2026112900077",
    "sno": "MP202611290069",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D77033",
    "queue_num": "B072",
    "queue_time": "2026-11-29 16:21:59",
@@ -3719,7 +3591,6 @@
   "9f5581bc-fb15-8d0e-26dc-35a4dd09278d": {
    "bill_code": "YKTPre2026113000133",
    "sno": "MP202612010062",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D39633",
    "queue_num": "B021",
    "queue_time": "2026-12-01 07:33:03",
@@ -3748,7 +3619,6 @@
   "9fa1e65f-6816-714a-5970-850fa1193291": {
    "bill_code": "YKTPre2026112600083",
    "sno": "MP202611260035",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D60824",
    "queue_num": "B039",
    "queue_time": "2026-11-26 17:03:59",
@@ -3777,7 +3647,6 @@
   "a01e797c-8279-9230-8356-4dd5ed6711fb": {
    "bill_code": "YKTPre2026120300017",
    "sno": "MP202612040022",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R67981",
    "queue_num": "B058",
    "queue_time": "2026-12-03 12:26:51",
@@ -3806,7 +3675,6 @@
   "a15d0451-49c5-6f03-4f59-e18301b28211": {
    "bill_code": "YKTPre2026113000033",
    "sno": "MP202612010028",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KW1656",
    "queue_num": "B118",
    "queue_time": "2026-11-30 17:58:44",
@@ -3835,7 +3703,6 @@
   "a5ebb82d-15f8-ddb2-7709-756ed5baa9d4": {
    "bill_code": "YKTPre2026112900061",
    "sno": "MP202611290080",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D08902D",
    "queue_num": "B069",
    "queue_time": "2026-11-29 16:19:44",
@@ -3864,7 +3731,6 @@
   "a7afe0c1-3a5c-de45-932c-830d9959a202": {
    "bill_code": "YKTPre2026120700012",
    "sno": "MP202612080004",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D11780D",
    "queue_num": "B030",
    "queue_time": "2026-12-07 11:09:22",
@@ -3893,7 +3759,6 @@
   "aa37dce3-4af1-454a-3438-36863346b430": {
    "bill_code": "YKTPre2026120800001",
    "sno": "MP202612090113",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KY6926",
    "queue_num": "B106",
    "queue_time": "2026-12-08 17:07:41",
@@ -3922,7 +3787,6 @@
   "ab472d4b-3d05-0607-30c8-fb32fd6caab4": {
    "bill_code": "YKTPre2026120100090",
    "sno": "MP202612020044",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KB0128",
    "queue_num": "B145",
    "queue_time": "2026-12-01 19:29:53",
@@ -3951,7 +3815,6 @@
   "ace95b46-22a6-0f7f-d7fd-0c14171354dc": {
    "bill_code": "YKTPre2026120300109",
    "sno": "MP202612040106",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KY8635",
    "queue_num": "B156",
    "queue_time": "2026-12-03 21:25:12",
@@ -3980,7 +3843,6 @@
   "ad05afd3-94b9-39a0-dff9-bf0218285173": {
    "bill_code": "YKTPre2026120100112",
    "sno": "MP202612020011",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RD9270",
    "queue_num": "B110",
    "queue_time": "2026-12-01 15:54:24",
@@ -4009,7 +3871,6 @@
   "ad666de0-2f7c-3199-f9ef-438c56b69d86": {
    "bill_code": "YKTPre2026120400150",
    "sno": "MP202612060013",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69369",
    "queue_num": "B166",
    "queue_time": "2026-12-04 23:44:22",
@@ -4038,7 +3899,6 @@
   "aeda4499-add4-1b71-17dc-a796776106fe": {
    "bill_code": "YKTPre2026120200056",
    "sno": "MP202612020077",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KV7280",
    "queue_num": "B081",
    "queue_time": "2026-12-02 14:05:47",
@@ -4067,7 +3927,6 @@
   "b6ab9f27-27e2-8134-bb53-a1ac0beaad8e": {
    "bill_code": "YKTPre2026112600090",
    "sno": "MP202611260039",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RD9270",
    "queue_num": "B043",
    "queue_time": "2026-11-26 18:09:33",
@@ -4096,7 +3955,6 @@
   "b74aa508-9fa3-6074-4837-69139e4f5a95": {
    "bill_code": "YKTPre2026112800038",
    "sno": "MP202611280076",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69369",
    "queue_num": "B071",
    "queue_time": "2026-11-28 17:44:57",
@@ -4125,7 +3983,6 @@
   "b8fb40a8-2889-9f3b-dcb7-95ff2e8ed7f3": {
    "bill_code": "YKTPre2026120100111",
    "sno": "MP202612020114",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "赣CDR038",
    "queue_num": "B001",
    "queue_time": "2026-12-02 00:05:33",
@@ -4154,7 +4011,6 @@
   "b92fb620-7746-060f-b1b0-ba4d8230c6b8": {
    "bill_code": "YKTPre2026120100168",
    "sno": "MP202612020123",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂RG5916",
    "queue_num": "B012",
    "queue_time": "2026-12-02 01:42:38",
@@ -4183,7 +4039,6 @@
   "bdad85b9-52ce-94d1-42b8-41f952a2a706": {
    "bill_code": "YKTPre2026120400079",
    "sno": "MP202612050031",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂DA0833",
    "queue_num": "B077",
    "queue_time": "2026-12-04 14:11:51",
@@ -4212,7 +4067,6 @@
   "bf8d53e2-f203-15df-e18a-b2714c28b113": {
    "bill_code": "YKTPre2026120500107",
    "sno": "MP202612060115",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D38654",
    "queue_num": "B121",
    "queue_time": "2026-12-05 18:36:47",
@@ -4241,7 +4095,6 @@
   "c165b2cb-22d8-edee-de66-d912e392f6b3": {
    "bill_code": "YKTPre2026120200099",
    "sno": "MP202612030065",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KV6791",
    "queue_num": "B015",
    "queue_time": "2026-12-03 02:37:22",
@@ -4270,7 +4123,6 @@
   "c201e2a7-1e41-f134-857e-c60cc29154f9": {
    "bill_code": "YKTPre2026120300065",
    "sno": "MP202612040042",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69281",
    "queue_num": "B111",
    "queue_time": "2026-12-03 16:52:12",
@@ -4299,7 +4151,6 @@
   "c2ff83fc-a5cf-0859-c318-945ae5e65f6c": {
    "bill_code": "YKTPre2026120200136",
    "sno": "MP202612030056",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KV7280",
    "queue_num": "B113",
    "queue_time": "2026-12-02 18:39:55",
@@ -4328,7 +4179,6 @@
   "c3eeb661-5efa-0dca-a3e3-7e9361d01496": {
    "bill_code": "YKTPre2026120600096",
    "sno": "MP202612070053",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D72737",
    "queue_num": "B094",
    "queue_time": "2026-12-06 16:31:31",
@@ -4357,7 +4207,6 @@
   "c3f49d8c-58ba-04d1-cccf-6486b83257f5": {
    "bill_code": "YKTPre2026120600139",
    "sno": "MP202612080047",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KGM501",
    "queue_num": "B091",
    "queue_time": "2026-12-07 15:41:00",
@@ -4386,7 +4235,6 @@
   "c47a5450-3316-eeb3-70a2-469432f72d07": {
    "bill_code": "YKTPre2026113000093",
    "sno": "MP202612010058",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂DA5066",
    "queue_num": "B020",
    "queue_time": "2026-12-01 07:27:49",
@@ -4415,7 +4263,6 @@
   "c4935748-d390-c380-659c-5ec357839e06": {
    "bill_code": "YKTPre2026112600085",
    "sno": "MP202611270014",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂ADJ029",
    "queue_num": "B012",
    "queue_time": "2026-11-27 11:44:19",
@@ -4444,7 +4291,6 @@
   "c612e56d-8df6-0540-5033-8c6c089b85b2": {
    "bill_code": "YKTPre2026112800028",
    "sno": "MP202611280038",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D02289D",
    "queue_num": "B039",
    "queue_time": "2026-11-28 13:22:21",
@@ -4473,7 +4319,6 @@
   "c7b7e8cc-bbe6-d1e7-a46c-23f8dbb81cda": {
    "bill_code": "YKTPre2026113000029",
    "sno": "MP202611300069",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D08902D",
    "queue_num": "B037",
    "queue_time": "2026-11-30 11:57:55",
@@ -4502,7 +4347,6 @@
   "c8a06241-5686-df15-1c4e-77e572ffd550": {
    "bill_code": "YKTPre2026112700079",
    "sno": "MP202611280051",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D08404",
    "queue_num": "B074",
    "queue_time": "2026-11-27 20:34:48",
@@ -4531,7 +4375,6 @@
   "ca907314-6737-b996-947f-6e1ea019c115": {
    "bill_code": "YKTPre2026120100145",
    "sno": "MP202612020132",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D39633",
    "queue_num": "B021",
    "queue_time": "2026-12-02 07:37:04",
@@ -4560,7 +4403,6 @@
   "cec8a840-c561-f131-712a-83637d52be8c": {
    "bill_code": "YKTPre2026112900149",
    "sno": "MP202611300116",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KGM501",
    "queue_num": "B093",
    "queue_time": "2026-11-30 15:26:31",
@@ -4589,7 +4431,6 @@
   "cfbb8bbd-7c23-0766-d970-2b70de633549": {
    "bill_code": "YKTPre2026120200132",
    "sno": "MP202612040018",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D72108",
    "queue_num": "B086",
    "queue_time": "2026-12-03 14:12:11",
@@ -4618,7 +4459,6 @@
   "d448b8b5-b15f-0b2f-5528-bf2d7464b87c": {
    "bill_code": "YKTPre2026120500024",
    "sno": "MP202612060130",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KY8635",
    "queue_num": "B137",
    "queue_time": "2026-12-05 20:16:00",
@@ -4647,7 +4487,6 @@
   "d9dd426f-4ed8-a652-a85a-6cecf6989151": {
    "bill_code": "YKTPre2026120400124",
    "sno": "MP202612050053",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R70232",
    "queue_num": "B100",
    "queue_time": "2026-12-04 17:18:33",
@@ -4676,7 +4515,6 @@
   "dcae28c7-76fe-9818-7704-b8d63f759b05": {
    "bill_code": "YKTPre2026112800057",
    "sno": "MP202611280063",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D07069D",
    "queue_num": "B059",
    "queue_time": "2026-11-28 15:38:45",
@@ -4705,7 +4543,6 @@
   "dcdb328e-080a-503b-4797-b45b3a6b13e9": {
    "bill_code": "YKTPre2026120200004",
    "sno": "MP202612020062",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KF6603",
    "queue_num": "B029",
    "queue_time": "2026-12-02 09:56:28",
@@ -4734,7 +4571,6 @@
   "dff48a45-172a-db5a-e3a5-fcc02030c09b": {
    "bill_code": "YKTPre2026113000100",
    "sno": "MP202612010090",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R27060",
    "queue_num": "B143",
    "queue_time": "2026-11-30 21:33:06",
@@ -4763,7 +4599,6 @@
   "e12e606f-07d0-42f0-8fdd-9ba81bf2539c": {
    "bill_code": "YKTPre2026120100131",
    "sno": "MP202612020128",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂J79760",
    "queue_num": "B016",
    "queue_time": "2026-12-02 04:01:51",
@@ -4792,7 +4627,6 @@
   "e268999c-dd52-2a98-b8dd-3d20200d5443": {
    "bill_code": "YKTPre2026120100095",
    "sno": "MP202612020026",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂M09336",
    "queue_num": "B126",
    "queue_time": "2026-12-01 17:19:52",
@@ -4821,7 +4655,6 @@
   "e35bdf92-33f6-094d-e53c-6c82235e8870": {
    "bill_code": "YKTPre2026120200183",
    "sno": "MP202612030132",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂DA0833",
    "queue_num": "B022",
    "queue_time": "2026-12-03 03:38:31",
@@ -4850,7 +4683,6 @@
   "e364f33d-bf52-35f6-37ed-bb99a835c3ab": {
    "bill_code": "YKTPre2026120700190",
    "sno": "MP202612090020",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KV7280",
    "queue_num": "B010",
    "queue_time": "2026-12-08 01:25:51",
@@ -4879,7 +4711,6 @@
   "e5729234-a671-c6be-15bd-b011e4171b10": {
    "bill_code": "YKTPre2026120600019",
    "sno": "MP202612070002",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D07560D",
    "queue_num": "B029",
    "queue_time": "2026-12-06 10:50:22",
@@ -4908,7 +4739,6 @@
   "e5b34fe5-a787-5821-e101-30e85e01bd1b": {
    "bill_code": "YKTPre2026120600126",
    "sno": "MP202612070082",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D05347",
    "queue_num": "B101",
    "queue_time": "2026-12-06 17:33:58",
@@ -4937,7 +4767,6 @@
   "ed0dcacc-8549-1ad6-3f02-a2a0c2c1a4db": {
    "bill_code": "YKTPre2026120700135",
    "sno": "MP202612080072",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KH7368",
    "queue_num": "B116",
    "queue_time": "2026-12-07 18:03:18",
@@ -4966,7 +4795,6 @@
   "f0db6985-6833-85ee-6f2d-590dbc30b98f": {
    "bill_code": "YKTPre2026112900086",
    "sno": "MP202611290085",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂AY8906",
    "queue_num": "B089",
    "queue_time": "2026-11-29 18:26:56",
@@ -4995,7 +4823,6 @@
   "f142022a-699d-1b30-5607-bd383db97111": {
    "bill_code": "YKTPre2026112700024",
    "sno": "MP202611270059",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69281",
    "queue_num": "B056",
    "queue_time": "2026-11-27 17:38:39",
@@ -5024,7 +4851,6 @@
   "f38f5304-ccfc-c2d7-200c-aa026bb6de7d": {
    "bill_code": "YKTPre2026120100149",
    "sno": "MP202612020043",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D38654",
    "queue_num": "B147",
    "queue_time": "2026-12-01 19:35:52",
@@ -5053,7 +4879,6 @@
   "f3976efa-b386-3487-8877-54343a95614a": {
    "bill_code": "YKTPre2026120300083",
    "sno": "MP202612040058",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19989",
    "queue_num": "B125",
    "queue_time": "2026-12-03 18:41:46",
@@ -5082,7 +4907,6 @@
   "f398daaf-9b15-0a15-d30f-35b0c73446e1": {
    "bill_code": "YKTPre2026120100124",
    "sno": "MP202612020019",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D64207",
    "queue_num": "B123",
    "queue_time": "2026-12-01 17:03:35",
@@ -5111,7 +4935,6 @@
   "f3ca9443-cd32-6cc3-b93e-371485f93e10": {
    "bill_code": "YKTPre2026112900116",
    "sno": "MP202612010047",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KY8635",
    "queue_num": "B078",
    "queue_time": "2026-11-30 14:53:45",
@@ -5140,7 +4963,6 @@
   "f4f01cec-f8e6-0b07-0a00-4b4abb8d45ae": {
    "bill_code": "YKTPre2026120200159",
    "sno": "MP202612030116",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂KW1656",
    "queue_num": "B003",
    "queue_time": "2026-12-03 00:29:56",
@@ -5169,7 +4991,6 @@
   "f50eba74-d2db-3b29-d7a5-996ea25b0702": {
    "bill_code": "YKTPre2026113000103",
    "sno": "MP202612010094",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R89822",
    "queue_num": "B155",
    "queue_time": "2026-11-30 23:33:07",
@@ -5198,7 +5019,6 @@
   "f50f2ffc-8603-c2a2-7318-dd222b38251b": {
    "bill_code": "YKTPre2026113000147",
    "sno": "MP202612010072",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K13585",
    "queue_num": "B011",
    "queue_time": "2026-12-01 03:13:39",
@@ -5227,7 +5047,6 @@
   "f8c6d9b8-48a3-ede4-6a9a-2e2b4f5b8d5d": {
    "bill_code": "YKTPre2026112900075",
    "sno": "MP202611300075",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69281",
    "queue_num": "B036",
    "queue_time": "2026-11-30 11:54:40",
@@ -5256,7 +5075,6 @@
   "f96dba94-5970-e201-a588-9c2a509b65c6": {
    "bill_code": "YKTPre2026112700061",
    "sno": "MP202611270074",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂K69369",
    "queue_num": "B075",
    "queue_time": "2026-11-27 21:14:18",
@@ -5285,7 +5103,6 @@
   "fbaa417a-d4f2-0cc1-e813-669d2a7cbcaa": {
    "bill_code": "YKTPre2026112700055",
    "sno": "MP202611280010",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂R19606",
    "queue_num": "B006",
    "queue_time": "2026-11-28 07:33:29",
@@ -5314,7 +5131,6 @@
   "fce3751b-2e43-6d2d-9ef2-15d14a9be42e": {
    "bill_code": "YKTPre2026112800078",
    "sno": "MP202611280068",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D64207",
    "queue_num": "B065",
    "queue_time": "2026-11-28 17:21:02",
@@ -5343,7 +5159,6 @@
   "fdd34eea-3bbf-0e62-0621-63a9d2160979": {
    "bill_code": "YKTPre2026112800080",
    "sno": "MP202611280072",
-   "vendor_name": "广西贵港市鼎荣实业投资有限公司",
    "car_num": "桂D07062D",
    "queue_num": "B067",
    "queue_time": "2026-11-28 17:23:50",
@@ -5370,5 +5185,5 @@
    "deduct9": "0"
   }
  },
- "git_commit": "3db6182"
+ "git_commit": "2318ed2"
 }

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>登录 · GSC 工作台</title>
+<link rel="stylesheet" href="/common.css">
+<style>
+  :root {
+    --primary: #3370ff;
+    --primary-hover: #245bdb;
+    --primary-soft: #eef4ff;
+  }
+  html, body { height: 100%; }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #eef4ff 0%, #f4f6fb 45%, #eaf7f0 100%);
+    padding: 20px;
+  }
+  .login-card {
+    width: 100%;
+    max-width: 400px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: 0 12px 40px rgba(16, 24, 40, .10);
+    padding: 36px 34px 30px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+  .brand .dot {
+    width: 40px; height: 40px; border-radius: 11px;
+    background: linear-gradient(135deg, var(--primary), #1fb8a0);
+    color: #fff; font-size: 20px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .brand .name { font-size: 18px; font-weight: 600; color: var(--text); letter-spacing: .3px; }
+  .subtitle { font-size: 13px; color: var(--text-2); margin-bottom: 26px; }
+
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 13px; color: var(--text); font-weight: 500; margin-bottom: 7px; }
+  .field input {
+    width: 100%; height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    font-size: 15px; color: var(--text);
+    background: #fbfcfe;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+    outline: none;
+  }
+  .field input:focus {
+    border-color: var(--primary);
+    background: #fff;
+    box-shadow: 0 0 0 3px var(--primary-soft);
+  }
+  .field input::placeholder { color: var(--text-3); }
+
+  .options {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: 2px 0 20px;
+    font-size: 13px; color: var(--text-2);
+  }
+  .options label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  .options input[type="checkbox"] {
+    width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer;
+  }
+
+  .btn-login {
+    width: 100%; height: 46px;
+    background: var(--primary); color: #fff;
+    border: none; border-radius: 10px;
+    font-size: 15px; font-weight: 600; letter-spacing: 2px;
+    cursor: pointer;
+    transition: background .15s, transform .05s;
+  }
+  .btn-login:hover { background: var(--primary-hover); }
+  .btn-login:active { transform: translateY(1px); }
+  .btn-login:disabled { opacity: .6; cursor: not-allowed; }
+
+  .err {
+    display: none;
+    align-items: center; gap: 6px;
+    margin-top: 14px; padding: 9px 12px;
+    background: var(--red-soft); color: var(--red);
+    border-radius: 8px; font-size: 13px;
+  }
+  .err.show { display: flex; }
+
+  @media (max-width: 480px) {
+    body { padding: 14px; align-items: flex-start; padding-top: 12vh; }
+    .login-card { padding: 28px 22px 24px; border-radius: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="login-card">
+  <div class="brand">
+    <span class="dot">建</span>
+    <span class="name">GSC 工作台</span>
+  </div>
+  <div class="subtitle">登录后可查看木片预约情况</div>
+
+  <form id="login-form" autocomplete="on">
+    <div class="field">
+      <label for="username">账号</label>
+      <input type="text" id="username" name="username" placeholder="请输入账号" autocomplete="username" autofocus>
+    </div>
+    <div class="field">
+      <label for="password">密码</label>
+      <input type="password" id="password" name="password" placeholder="请输入密码" autocomplete="current-password">
+    </div>
+    <div class="options">
+      <label><input type="checkbox" id="remember" checked> 记住密码（30 天内免登录）</label>
+    </div>
+    <button type="submit" class="btn-login" id="btn-login">登 录</button>
+  </form>
+
+  <div class="err" id="err"></div>
+</div>
+
+<script>
+const form = document.getElementById('login-form');
+const errBox = document.getElementById('err');
+const btn = document.getElementById('btn-login');
+
+function showErr(msg) {
+  errBox.textContent = msg;
+  errBox.classList.add('show');
+}
+
+function clearErr() {
+  errBox.classList.remove('show');
+}
+
+// 已登录则直接进入工作台
+fetch('/api/auth/whoami').then(r => r.json()).then(d => {
+  if (d && d.ok) location.replace('/');
+}).catch(() => {});
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearErr();
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  const remember = document.getElementById('remember').checked;
+
+  if (!username || !password) {
+    showErr('请输入账号和密码');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = '登录中…';
+  try {
+    const r = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password, remember }),
+    });
+    const d = await r.json();
+    if (r.ok && d.ok) {
+      location.replace('/');
+    } else {
+      showErr((d && d.error) || '登录失败，请重试');
+    }
+  } catch (err) {
+    showErr('网络异常，请稍后重试');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '登 录';
+  }
+});
+</script>
+</body>
+</html>

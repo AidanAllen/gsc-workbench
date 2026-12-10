@@ -51,13 +51,15 @@ def list_photos(bill_code, *sub_dirs):
 
 
 def query_orders_page(group=None, keyword=None, status=None, enter_date_start=None,
-                      enter_date_end=None, product_type=None, page=1, pagesize=20):
+                      enter_date_end=None, product_type=None, page=1, pagesize=20,
+                      date_type=None):
     """列表页一页数据，以及两个分组在该筛选下的数量角标。
 
     不带分组查一次即可同时得出两者；角标不受当前分组限制，所以切换 tab 时都能看到数量。
+    date_type 指定日期范围按「录单」（create，默认）还是「磅单」（pound）取。
     """
     rows = query_orders(None, keyword, status, enter_date_start, enter_date_end,
-                        product_type)
+                        product_type, date_type)
     stats = dict.fromkeys(GROUPS, 0)
     for r in rows:
         if r["group_name"] in stats:

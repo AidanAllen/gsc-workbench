@@ -69,7 +69,6 @@
     font-size: 11px;
     line-height: 1.6;
   }
-
   /* ===== 右侧内容区 ===== */
   .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .main iframe {
@@ -80,31 +79,151 @@
   }
   .main iframe.active { display: block; }
 
-  /* ===== 响应式：手机端侧边栏收起为顶部横条 ===== */
+  /* ===== 响应式：手机端「顶部品牌栏 + 底部标签栏」三层结构 =====
+   * 5 项导航 + 头像挤在 54px 横条里必然溢出成滚动条，改为移动端标准三层：
+   * 顶栏只放品牌/头像，导航均分到底部，内容区独立滚动。 */
   @media (max-width: 768px) {
     .layout { flex-direction: column; }
+
+    /* 顶栏：品牌左对齐，右侧留位给头像胶囊 */
     .sidebar {
       width: 100%;
       height: 54px;
       flex-direction: row;
       align-items: center;
-      overflow-x: auto;
+      overflow: visible;
       flex-shrink: 0;
-      scrollbar-width: none;
-      -webkit-overflow-scrolling: touch;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+      padding-right: 52px;
     }
-    .sidebar::-webkit-scrollbar { display: none; }
-    .sidebar .logo { border-bottom: none; border-right: 1px solid var(--border); padding: 0 12px; flex-shrink: 0; height: 100%; }
-    .sidebar .logo .brand-text { display: none; }
-    .nav { display: flex; flex-direction: row; padding: 0 6px; flex: 1; align-items: center; }
-    /* 三项在 360px 宽度里也能一屏放下，不必横向找导航 */
-    .nav-item { margin: 0 1px; padding: 8px 10px; font-size: 13px; gap: 6px; white-space: nowrap; flex-shrink: 0; }
-    .nav-item .icon { width: 16px; font-size: 14px; }
-    .nav-item.active { background: var(--primary-soft); }
+    .sidebar .logo {
+      height: 100%;
+      padding: 0 14px;
+      border-bottom: none;
+      gap: 8px;
+    }
+    .sidebar .brand-text { display: inline; }
     .sidebar .foot { display: none; }
+
+    /* 底部标签栏：图标在上、文字在下，等宽均分，拇指可达 */
+    .nav {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      z-index: 500;
+      display: flex;
+      flex-direction: row;
+      align-items: stretch;
+      height: calc(56px + env(safe-area-inset-bottom, 0px));
+      padding: 4px 4px env(safe-area-inset-bottom, 0px);
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -2px 12px rgba(16, 24, 40, .05);
+      overflow: visible;
+    }
+    .nav-item {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 100%;
+      margin: 0;
+      padding: 4px 2px;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      border-radius: 8px;
+      font-size: 11px;
+      line-height: 1.2;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .nav-item .icon { width: auto; font-size: 18px; line-height: 1; }
+    .nav-item.active { background: var(--primary-soft); }
+    /* 键盘焦点可见 */
+    .nav-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    /* iframe 内容区给底栏让位 */
+    .main { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+    /* 普通用户只有一项导航：底栏无意义，隐藏并把空间还给内容 */
+    html.single-tab .nav { display: none; }
+    html.single-tab .main { padding-bottom: 0; }
   }
-  @media (max-width: 380px) {
-    .nav-item { padding: 8px 7px; font-size: 12px; }
+  @media (max-width: 360px) {
+    .sidebar .brand-text { font-size: 14px; }
+    .nav-item { font-size: 10px; }
+  }
+
+  /* ===== 用户胶囊 + 右侧抽屉 ===== */
+  .user-chip {
+    position: fixed; top: 12px; right: 20px; z-index: 800;
+    display: flex; align-items: center; gap: 8px;
+    height: 36px; padding: 0 12px 0 5px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 20px; box-shadow: var(--shadow-md);
+    cursor: pointer; user-select: none;
+    transition: border-color .15s;
+  }
+  .user-chip:hover { border-color: var(--primary); }
+  .chip-avatar, .drawer-avatar {
+    display: flex; align-items: center; justify-content: center;
+    background: var(--primary); color: #fff; font-weight: 600; flex-shrink: 0;
+  }
+  .chip-avatar { width: 26px; height: 26px; border-radius: 50%; font-size: 13px; }
+  .chip-name {
+    font-size: 13px; color: var(--text); max-width: 120px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .chip-caret { color: var(--text-3); font-size: 10px; }
+  .drawer-mask {
+    position: fixed; inset: 0; background: rgba(16, 24, 40, .38);
+    z-index: 900; opacity: 0; visibility: hidden; transition: opacity .2s;
+  }
+  .drawer-mask.open { opacity: 1; visibility: visible; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 901;
+    width: min(360px, 92vw); background: var(--card);
+    box-shadow: -8px 0 30px rgba(16, 24, 40, .12);
+    display: flex; flex-direction: column;
+    transform: translateX(100%); transition: transform .24s ease;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    display: flex; align-items: center; gap: 12px;
+    padding: 22px 20px; border-bottom: 1px solid var(--border);
+  }
+  .drawer-avatar { width: 46px; height: 46px; border-radius: 50%; font-size: 19px; }
+  .drawer-head .drawer-info { min-width: 0; flex: 1; }
+  .drawer-name { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drawer-sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .drawer-close {
+    margin-left: auto; background: none; border: none;
+    color: var(--text-3); font-size: 22px; padding: 0 4px; cursor: pointer;
+  }
+  .drawer-body { flex: 1; overflow-y: auto; padding: 0 20px 20px; }
+  .drawer-body section { padding: 16px 0; border-bottom: 1px solid var(--border); }
+  .drawer-body h3 { font-size: 13px; color: var(--text-2); margin-bottom: 12px; font-weight: 500; }
+  .info-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 5px 0; }
+  .info-row span { color: var(--text-3); flex-shrink: 0; }
+  .info-row b { font-weight: 500; color: var(--text); text-align: right; word-break: break-all; }
+  .drawer-body input {
+    display: block; width: 100%; margin-bottom: 8px; padding: 9px 10px;
+    border: 1px solid var(--border); border-radius: 8px; font-size: 13px;
+    background: var(--bg); color: var(--text);
+  }
+  .drawer-body button.action {
+    width: 100%; padding: 9px 0; border: none; border-radius: 8px;
+    background: var(--primary); color: #fff; font-size: 13px; cursor: pointer;
+  }
+  .drawer-body button.action:disabled { opacity: .6; cursor: not-allowed; }
+  .form-msg { font-size: 12px; min-height: 16px; margin-top: 6px; color: var(--green); }
+  .form-msg.err { color: var(--red); }
+  .drawer-foot { padding: 14px 20px; border-top: 1px solid var(--border); }
+  .drawer-logout {
+    width: 100%; padding: 9px 0; border: 1px solid var(--border-strong);
+    border-radius: 8px; background: var(--card); color: var(--red); cursor: pointer;
+  }
+  @media (max-width: 768px) {
+    .user-chip { top: 11px; right: 10px; height: 32px; padding: 0 3px; }
+    .chip-name, .chip-caret { display: none; }
   }
 </style>
 </head>
@@ -116,41 +235,155 @@
       <span class="dot">建</span>
       <span class="brand-text">建晖 GSC 平台</span>
     </div>
-    <div class="nav">
-      <div class="nav-item active" data-target="orders" onclick="switchTab('orders')">
-        <span class="icon">📋</span><span>木片预约</span>
+    <div class="nav" role="tablist" aria-label="功能导航">
+      <div class="nav-item active" role="tab" aria-selected="true" tabindex="0" data-target="orders" onclick="switchTab('orders')">
+        <span class="icon" aria-hidden="true">📋</span><span>木片预约</span>
       </div>
-      <div class="nav-item" data-target="scheduler" onclick="switchTab('scheduler')">
-        <span class="icon">⏱️</span><span>定时任务</span>
+      <div class="nav-item" role="tab" aria-selected="false" tabindex="0" data-admin-only data-target="scheduler" onclick="switchTab('scheduler')">
+        <span class="icon" aria-hidden="true">⏱️</span><span>定时任务</span>
       </div>
-      <div class="nav-item" data-target="test" onclick="switchTab('test')">
-        <span class="icon">🔌</span><span>接口测试</span>
+      <div class="nav-item" role="tab" aria-selected="false" tabindex="0" data-admin-only data-target="test" onclick="switchTab('test')">
+        <span class="icon" aria-hidden="true">🔌</span><span>接口测试</span>
+      </div>
+      <div class="nav-item" role="tab" aria-selected="false" tabindex="0" data-admin-only data-target="config" onclick="switchTab('config')">
+        <span class="icon" aria-hidden="true">⚙️</span><span>供应商配置</span>
+      </div>
+      <div class="nav-item" role="tab" aria-selected="false" tabindex="0" data-admin-only data-target="users" onclick="switchTab('users')">
+        <span class="icon" aria-hidden="true">👥</span><span>用户管理</span>
       </div>
     </div>
-    <div class="foot">
-      广西贵港市鼎荣实业投资有限公司
-    </div>
+    <div class="foot" id="org-name">GSC 工作台</div>
   </div>
 
   <!-- 右侧内容 -->
   <div class="main">
     <iframe id="frame-orders" src="/orders" class="active" title="木片预约"></iframe>
-    <iframe id="frame-scheduler" src="/scheduler" data-src="/scheduler" title="定时任务"></iframe>
-    <iframe id="frame-test" src="/test" data-src="/test" title="接口测试"></iframe>
+    <iframe id="frame-scheduler" src="" data-src="/scheduler" title="定时任务"></iframe>
+    <iframe id="frame-test" src="" data-src="/test" title="接口测试"></iframe>
+    <iframe id="frame-config" src="" data-src="/config" title="供应商配置"></iframe>
+    <iframe id="frame-users" src="" data-src="/users" title="用户管理"></iframe>
   </div>
 </div>
+
+<!-- 用户胶囊：点击展开右侧个人抽屉 -->
+<div class="user-chip" id="userChip" onclick="openDrawer()" title="个人信息">
+  <span class="chip-avatar" id="chipAvatar">用</span>
+  <span class="chip-name" id="chipName">用户</span>
+  <span class="chip-caret">▾</span>
+</div>
+
+<div class="drawer-mask" id="drawerMask" onclick="closeDrawer()"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <span class="drawer-avatar" id="drawerAvatar">用</span>
+    <div class="drawer-info">
+      <div class="drawer-name" id="drawerName">用户</div>
+      <div class="drawer-sub" id="drawerSub">@ · </div>
+    </div>
+    <button class="drawer-close" onclick="closeDrawer()" title="关闭">×</button>
+  </div>
+  <div class="drawer-body">
+    <section>
+      <h3>账号信息</h3>
+      <div class="info-row"><span>账号</span><b id="infoUsername">-</b></div>
+      <div class="info-row"><span>昵称</span><b id="infoNickname">-</b></div>
+      <div class="info-row"><span>角色</span><b id="infoRole">-</b></div>
+      <div class="info-row"><span>公司</span><b id="infoOrg">-</b></div>
+    </section>
+    <section>
+      <h3>修改昵称</h3>
+      <input id="nickInput" maxlength="20" placeholder="新昵称（1-20 个字符）" autocomplete="off">
+      <button class="action" onclick="saveNickname()">保存昵称</button>
+      <div class="form-msg" id="nickMsg"></div>
+    </section>
+    <section>
+      <h3>修改密码</h3>
+      <input id="oldPwd" type="password" placeholder="当前密码" autocomplete="current-password">
+      <input id="newPwd" type="password" placeholder="新密码（至少 6 位）" autocomplete="new-password">
+      <input id="newPwd2" type="password" placeholder="确认新密码" autocomplete="new-password">
+      <button class="action" id="pwdBtn" onclick="changePwd()">修改密码</button>
+      <div class="form-msg" id="pwdMsg"></div>
+    </section>
+  </div>
+  <div class="drawer-foot">
+    <button class="drawer-logout" onclick="logout()">退出登录</button>
+  </div>
+</aside>
 
 <script>
 const ROUTES = {
   orders: '/orders',
   scheduler: '/scheduler',
   test: '/test',
+  config: '/config',
+  users: '/users',
 };
 
+// 角色由后端注入 <body data-role>，首帧即隐藏无权限导航，普通用户只见「木片预约」
+if (document.body.dataset.role !== 'admin') {
+  document.querySelectorAll('[data-admin-only]').forEach(n => n.remove());
+  document.querySelectorAll('.main iframe').forEach(f => {
+    if (f.id !== 'frame-orders') f.remove();
+  });
+}
+// 手机端只有一个可见导航项时，底部标签栏没有意义，隐藏并把空间还给内容
+if (document.querySelectorAll('.nav-item').length <= 1) {
+  document.documentElement.classList.add('single-tab');
+}
+
+// 公司名从后端 /api/status 动态获取（会话信息存于本地库，仓库内不硬编码）
+// 用 name（公司全称），orgName 是组织角色名（如"竹木片供应商"），不作为公司名显示。
+// 本地缓存：先读 localStorage 立即显示（避免刷新闪烁），接口返回且名称变化才更新。
+// localStorage 用 try-catch 包裹：隐私模式 / iframe 沙箱等环境下访问会抛 SecurityError，
+// 若不捕获会中断整个脚本，导致 fetch 也不执行、公司名一直是占位。
+const ORG_KEY = 'gsc_org_name';
+const orgEl = document.getElementById('org-name');
+
+function readCache() {
+  try { return localStorage.getItem(ORG_KEY); } catch (e) { return null; }
+}
+function writeCache(val) {
+  try { localStorage.setItem(ORG_KEY, val); } catch (e) { /* 忽略：存储不可用时降级为无缓存 */ }
+}
+
+const cachedOrg = readCache();
+if (cachedOrg) orgEl.textContent = cachedOrg;
+
+fetch('/api/status').then(r => r.json()).then(d => {
+  const org = d && d.user && (d.user.name || d.user.orgName || d.user.org_name);
+  if (!org) return;
+  // 名称一致则不重复写入，避免每次刷新引起重绘闪烁
+  if (orgEl.textContent !== org) {
+    orgEl.textContent = org;
+    writeCache(org);
+  }
+}).catch(() => {});
+
+async function logout() {
+  try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+  location.replace('/login');
+}
+
+// iframe 内子页面检测到登录失效时，通过 postMessage 通知父窗口跳回登录页
+window.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'gsc:unauthorized') {
+    location.replace('/login');
+  }
+});
+
+// 定期校验会话（IP 变化 / 会话过期会自动失效），失效则跳登录页
+setInterval(() => {
+  fetch('/api/auth/whoami').then(r => r.json()).then(d => {
+    if (!(d && d.ok)) location.replace('/login');
+  }).catch(() => {});
+}, 30000);
+
 function switchTab(name) {
-  // 切换导航高亮
+  // 切换导航高亮（同步无障碍状态）
   document.querySelectorAll('.nav-item').forEach(n => {
-    n.classList.toggle('active', n.dataset.target === name);
+    const active = n.dataset.target === name;
+    n.classList.toggle('active', active);
+    n.setAttribute('aria-selected', active ? 'true' : 'false');
   });
   // 切换 iframe 显示
   document.querySelectorAll('.main iframe').forEach(f => {
@@ -162,6 +395,129 @@ function switchTab(name) {
     frame.src = frame.dataset.src;
   }
 }
+
+// ===== 用户头像 / 昵称 / 右侧抽屉 =====
+let currentUser = { username: '', nickname: '', role: '' };
+
+function avatarColor(text) {
+  const palette = ['#3370ff', '#7c3aed', '#18a058', '#e8901a', '#e5484d', '#0891b2'];
+  let h = 0;
+  for (const ch of String(text || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return palette[h % palette.length];
+}
+
+function applyUser(profile) {
+  currentUser = Object.assign({}, currentUser, profile || {});
+  const nick = currentUser.nickname || currentUser.username || '用户';
+  const initial = nick.trim().charAt(0) || '用';
+  ['chipAvatar', 'drawerAvatar'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = initial;
+    el.style.background = avatarColor(nick);
+  });
+  ['chipName', 'drawerName', 'infoNickname'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = nick;
+  });
+  const sub = document.getElementById('drawerSub');
+  if (sub) sub.textContent = '@' + (currentUser.username || '') + ' · ' +
+    (currentUser.role === 'admin' ? '管理员' : '普通用户');
+  const un = document.getElementById('infoUsername');
+  if (un) un.textContent = currentUser.username || '-';
+  const rl = document.getElementById('infoRole');
+  if (rl) rl.textContent = currentUser.role === 'admin' ? '管理员' : '普通用户';
+  const orgEl = document.getElementById('org-name');
+  const io = document.getElementById('infoOrg');
+  if (io) io.textContent = (orgEl && orgEl.textContent) || '-';
+  const ni = document.getElementById('nickInput');
+  if (ni && !ni.value) ni.value = nick;
+}
+
+function openDrawer() {
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('drawerMask').classList.add('open');
+}
+function closeDrawer() {
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('drawerMask').classList.remove('open');
+}
+
+function saveNickname() {
+  const nick = document.getElementById('nickInput').value.trim();
+  const msg = document.getElementById('nickMsg');
+  if (!nick || nick.length > 20) {
+    msg.textContent = '昵称需为 1-20 个字符';
+    msg.className = 'form-msg err';
+    return;
+  }
+  fetch('/api/auth/profile', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ nickname: nick })
+  }).then(r => r.json()).then(d => {
+    msg.textContent = d.message || (d.ok ? '已保存' : '保存失败');
+    msg.className = 'form-msg' + (d.ok ? '' : ' err');
+    if (d.ok) applyUser({ nickname: nick });
+  }).catch(e => {
+    msg.textContent = '请求失败：' + e;
+    msg.className = 'form-msg err';
+  });
+}
+
+function changePwd() {
+  const oldPwd = document.getElementById('oldPwd').value;
+  const newPwd = document.getElementById('newPwd').value;
+  const newPwd2 = document.getElementById('newPwd2').value;
+  const msg = document.getElementById('pwdMsg');
+  if (!oldPwd || !newPwd) {
+    msg.textContent = '请填写当前密码和新密码'; msg.className = 'form-msg err'; return;
+  }
+  if (newPwd.length < 6) {
+    msg.textContent = '新密码至少 6 位'; msg.className = 'form-msg err'; return;
+  }
+  if (newPwd !== newPwd2) {
+    msg.textContent = '两次输入的新密码不一致'; msg.className = 'form-msg err'; return;
+  }
+  const btn = document.getElementById('pwdBtn');
+  btn.disabled = true;
+  // 已登录态：后端按会话身份改密，无需传 username
+  fetch('/api/auth/password', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ oldPassword: oldPwd, newPassword: newPwd })
+  }).then(r => r.json()).then(d => {
+    msg.textContent = d.message || (d.ok ? '密码已修改' : '修改失败');
+    msg.className = 'form-msg' + (d.ok ? '' : ' err');
+    if (d.ok) {
+      ['oldPwd', 'newPwd', 'newPwd2'].forEach(id => {
+        document.getElementById(id).value = '';
+      });
+    }
+  }).catch(e => {
+    msg.textContent = '请求失败：' + e; msg.className = 'form-msg err';
+  }).finally(() => { btn.disabled = false; });
+}
+
+// 键盘可达：底部标签栏支持 Enter / 空格切换
+document.querySelectorAll('.nav-item').forEach(n => {
+  n.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      switchTab(n.dataset.target);
+    }
+  });
+});
+
+// 首帧用服务端注入的昵称显示，随后 whoami 补齐账号与角色
+(function initUser() {
+  const nick = document.body.dataset.nickname || '';
+  if (nick) applyUser({ nickname: nick });
+  fetch('/api/auth/whoami').then(r => r.json()).then(d => {
+    if (d && d.ok) applyUser(d);
+  }).catch(() => {});
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeDrawer();
+  });
+})();
 </script>
 </body>
 </html>

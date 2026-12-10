@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f4f6fb">
+<title>木片预约 · 供应商配置</title>
+<link rel="stylesheet" href="/common.css">
+<script>if(window.self!==window.top){document.documentElement.classList.add('embedded');}</script>
+<style>
+  /* 公共样式见 /common.css，本页只保留配置页专属样式 */
+  body { -webkit-tap-highlight-color: transparent; }
+  button, .btn { touch-action: manipulation; }
+
+  .page-head h1 { display: flex; align-items: center; gap: 9px; }
+  .page-head h1 .pg-ico {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: var(--primary-soft); color: var(--primary);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700;
+  }
+  .card { padding: 20px 22px; margin-bottom: 16px; }
+  .card-head {
+    display: flex; align-items: flex-start; gap: 11px;
+    padding-bottom: 14px; margin-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .card-head .ch-ico {
+    width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700;
+  }
+  .card-head h2 { font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .card-head .desc { font-size: 12px; color: var(--text-2); margin-top: 3px; line-height: 1.5; }
+  .ch-ico.blue { background: var(--primary-soft); color: var(--primary); }
+  .ch-ico.violet { background: var(--violet-soft); color: var(--violet); }
+
+  /* ---- 供货类型 · 分段选择器 ---- */
+  #typeList { padding: 4px 0; }
+  .type-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .type-row:last-child { border-bottom: none; }
+  .type-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .type-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .type-dot.a { background: var(--violet); }
+  .type-dot.b { background: var(--primary); }
+  .type-name { font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .type-desc { font-size: 11px; color: var(--text-3); margin-left: 2px; }
+  .adj-field { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
+  .adj-field .lbl { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+  .adj-select {
+    -webkit-appearance: none; -moz-appearance: none; appearance: none;
+    min-width: 112px; padding: 8px 32px 8px 12px;
+    border: 1px solid var(--border-strong); border-radius: 8px;
+    background-color: var(--card);
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23667085' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5L6 7.5L9 4.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 11px center;
+    font-size: 13px; font-weight: 500; color: var(--text);
+    font-family: inherit; cursor: pointer; outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .adj-select:hover { border-color: var(--primary); }
+  .adj-select:focus {
+    border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft);
+  }
+  /* 自定义金额：选中「自定义…」后原地替换为数字输入框 */
+  .adj-input {
+    min-width: 112px; padding: 8px 10px;
+    border: 1px solid var(--primary); border-radius: 8px;
+    background: var(--card); color: var(--text);
+    font-size: 13px; font-weight: 500; font-family: inherit;
+    outline: none; box-shadow: 0 0 0 3px var(--primary-soft);
+    -moz-appearance: textfield;
+  }
+  .adj-input::-webkit-outer-spin-button,
+  .adj-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .adj-input::-webkit-calendar-picker-indicator { display: none; }
+
+  /* ---- 供应商表格 ---- */
+  .tbl-wrap { border: 1px solid var(--border); border-radius: 11px; overflow: hidden; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    text-align: left; padding: 10px 13px; font-size: 11px; font-weight: 600;
+    color: var(--text-2); background: #f7f8fa; letter-spacing: .3px;
+    border-bottom: 1px solid var(--border);
+  }
+  tbody td { padding: 12px 13px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fafbfc; }
+  .co-name { font-weight: 500; }
+  .badge-type {
+    display: inline-block; font-size: 11px; line-height: 20px; padding: 0 9px;
+    border-radius: 5px; white-space: nowrap;
+  }
+  .badge-type.a { background: var(--violet-soft); color: var(--violet); }
+  .badge-type.b { background: var(--primary-soft); color: var(--primary); }
+  .adj-val { color: var(--amber); font-weight: 600; }
+  .contract-no {
+    font-family: ui-monospace, "SF Mono", Consolas, "Courier New", monospace;
+    font-size: 12px; color: var(--text-2);
+  }
+  .contract-empty { color: var(--text-3); font-style: italic; }
+  .act {
+    display: inline-block; font-size: 12px; color: var(--primary);
+    cursor: pointer; padding: 5px 10px; border-radius: 7px; transition: background .15s;
+    background: none; border: 1px solid transparent; font-family: inherit;
+  }
+  .act:hover { background: var(--primary-soft); }
+  .act.del { color: var(--red); }
+  .act.del:hover { background: var(--red-soft); }
+
+  /* 公司身份：首字方块 + 公司全称 */
+  .co-person { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+  .co-avatar {
+    width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700; color: #fff; background: var(--violet);
+  }
+  /* 图标配色跟随供货类型：先货后款=紫、先款后货=蓝，与类型徽章一致 */
+  .co-avatar.a { background: var(--violet); }
+  .co-avatar.b { background: var(--primary); }
+  .co-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .co-name { font-weight: 600; font-size: 13px; line-height: 1.4; word-break: break-all; }
+  .meta-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .meta-label { font-size: 11px; color: var(--text-3); display: none; }
+  .c-adj { white-space: nowrap; }
+  .c-acts { white-space: nowrap; }
+  .c-acts .act { display: inline-block; }
+
+  /* ---- 新增/编辑表单 ---- */
+  .form-card {
+    margin-top: 14px; padding: 15px 16px;
+    background: #fafbfc; border: 1px dashed var(--border-strong); border-radius: 11px;
+  }
+  .form-grid {
+    display: grid; grid-template-columns: 1.6fr .7fr 1fr 1.6fr auto;
+    gap: 12px; align-items: end;
+  }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field label { font-size: 11px; color: var(--text-2); font-weight: 500; }
+  .field input, .field select {
+    width: 100%; padding: 9px 11px; border: 1px solid var(--border-strong);
+    border-radius: 8px; font-size: 13px; background: var(--card); color: var(--text);
+    outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  .field input:focus, .field select:focus {
+    border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft);
+  }
+  .field input::placeholder { color: var(--text-3); }
+  .form-submit {
+    padding: 9px 18px; border: 0; border-radius: 8px; cursor: pointer;
+    background: var(--primary); color: #fff; font-size: 13px; font-weight: 500;
+    white-space: nowrap; transition: background .15s;
+  }
+  .form-submit:hover { background: var(--primary-hover); }
+  .form-submit.cancel { background: transparent; color: var(--text-2); border: 1px solid var(--border-strong); }
+  .form-submit.cancel:hover { color: var(--text); }
+
+  .msg { font-size: 12px; margin-top: 11px; min-height: 16px; }
+  .msg.ok { color: var(--green); }
+  .msg.err { color: var(--red); }
+
+  @media (max-width: 860px) {
+    .form-grid { grid-template-columns: 1fr 1fr; }
+    .type-desc { display: none; }
+  }
+  @media (max-width: 560px) {
+    .form-grid { grid-template-columns: 1fr; }
+    .type-row { flex-wrap: wrap; }
+    /* 供应商表格转卡片：公司身份 / 明细 / 操作 三行 */
+    .tbl-wrap { border: none; border-radius: 0; overflow: visible; margin-top: 0; }
+    table, tbody { display: block; width: 100%; }
+    thead { display: none; }
+    tbody tr.sup-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      grid-template-areas:
+        "co co"
+        "contract adj"
+        "acts acts";
+      gap: 11px 10px;
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px; margin-bottom: 12px; background: var(--card);
+      box-shadow: var(--shadow-sm);
+    }
+    tbody tr.sup-row:hover { background: var(--card); }
+    .c-co { grid-area: co; }
+    .meta-label { display: block; }
+    .c-contract { grid-area: contract; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .c-contract .contract-no, .c-contract .contract-empty { font-size: 12px; word-break: break-all; }
+    .c-adj { grid-area: adj; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; white-space: normal; }
+    .c-adj .adj-val { font-size: 14px; white-space: nowrap; }
+    .c-acts { grid-area: acts; border-top: 1px dashed var(--border); padding-top: 10px; display: flex; gap: 8px; }
+    .c-acts .act { flex: 1; text-align: center; border: 1px solid var(--border-strong); background: var(--card); }
+    .c-acts .act.del { border-color: #f3c7c9; }
+    /* 空态 */
+    tbody tr.empty-row { display: block; }
+    tbody tr.empty-row td { display: block; text-align: center; color: var(--text-3); padding: 28px 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-head">
+    <div>
+      <h1><span class="pg-ico">⚙</span>上游供应商配置</h1>
+      <div class="crumbs">配置供货类型减价规则与供应商信息，导出结算单时按需取用 · 数据保存在本地，不上传</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="ch-ico blue">¥</span>
+      <div>
+        <h2>供货类型 · 单价减价</h2>
+        <div class="desc">结算单含税单价 = GSC 结算价 − 减价金额。可选 5 元 / 9 元，或选「自定义…」输入任意金额，改动即时保存。</div>
+      </div>
+    </div>
+    <div id="typeList"></div>
+    <div class="msg" id="typeMsg"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="ch-ico violet">供</span>
+      <div>
+        <h2>供应商列表</h2>
+        <div class="desc">导出结算单时从这些供应商中选择；乙方名称、购销合同编号与单价减价均取自所选供应商。</div>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr>
+          <th>公司名称 / 供货类型</th><th>购销合同编号</th><th>单价减价</th><th style="text-align:right">操作</th>
+        </tr></thead>
+        <tbody id="supplierRows"></tbody>
+      </table>
+    </div>
+
+    <div class="form-card">
+      <div class="form-grid">
+        <div class="field">
+          <label for="newName">供应商公司全称</label>
+          <input id="newName" placeholder="如 XX 木业有限公司" maxlength="80">
+        </div>
+        <div class="field">
+          <label for="newIcon">图标字</label>
+          <input id="newIcon" placeholder="单个字" maxlength="1">
+        </div>
+        <div class="field">
+          <label for="newType">供货类型</label>
+          <select id="newType">
+            <option value="先货后款">先货后款</option>
+            <option value="先款后货">先款后货</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="newContract">购销合同编号</label>
+          <input id="newContract" maxlength="60">
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="form-submit" id="submitBtn" onclick="addSupplier()">添加</button>
+          <button class="form-submit cancel" id="cancelBtn" onclick="resetForm()" style="display:none;">取消</button>
+        </div>
+      </div>
+      <div class="msg" id="supplierMsg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+const CUSTOM = '__custom__';   // 选择框里「自定义…」的哨兵值
+let editingId = null;
+let lastTypes = [];           // 最近一次拉到的供货类型，自定义编辑时用于重绘
+let customType = null;        // 正在输入自定义金额的供货类型
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }));
+}
+
+function showMsg(id, text, ok) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'msg ' + (ok ? 'ok' : 'err');
+}
+
+function load() {
+  fetch('/api/suppliers').then(r => r.json()).then(d => {
+    lastTypes = d.types || [];
+    renderTypes(lastTypes);
+    renderSuppliers(d.suppliers || []);
+  }).catch(e => showMsg('supplierMsg', '加载失败：' + e, false));
+}
+
+function renderTypes(types) {
+  const box = document.getElementById('typeList');
+  if (!types.length) { box.textContent = '暂无供货类型'; return; }
+  const descs = { '先货后款': '先交货、后结算货款', '先款后货': '先付货款、后交货' };
+  box.innerHTML = types.map(t => {
+    const adj = Number(t.price_adjust);
+    // 与供应商侧同一映射：先货后款=a(紫)、先款后货=b(蓝)，不依赖返回顺序
+    const dot = t.supply_type === '先货后款' ? 'a' : 'b';
+    const ty = escapeHtml(t.supply_type);
+    let control;
+    if (customType === t.supply_type) {
+      // 自定义金额输入：回车或失焦保存，Esc 取消
+      control = `<input class="adj-input" type="number" step="1" min="0" max="9999"
+                       value="${Number.isFinite(adj) ? adj : ''}" inputmode="decimal"
+                       aria-label="${ty}单价减价（自定义）"
+                       onkeydown="onAdjKey(event, '${ty}')"
+                       onblur="commitAdj('${ty}', this)">`;
+    } else {
+      // 预设 5 / 9，若历史值是别的数额则一并列出，最后一项「自定义…」
+      const vals = Array.from(new Set([adj, 5, 9]))
+        .filter(v => Number.isFinite(v))
+        .sort((a, b) => a - b);
+      const options = vals.map(v =>
+        `<option value="${v}"${v === adj ? ' selected' : ''}>减 ${v} 元</option>`
+      ).join('') + `<option value="${CUSTOM}">自定义…</option>`;
+      control = `<select class="adj-select" aria-label="${ty}单价减价"
+                        onchange="onAdjChange(this, '${ty}')">${options}</select>`;
+    }
+    return `
+    <div class="type-row">
+      <div class="type-info">
+        <span class="type-dot ${dot}"></span>
+        <span class="type-name">${escapeHtml(t.supply_type)}</span>
+        <span class="type-desc">${escapeHtml(descs[t.supply_type] || '')}</span>
+      </div>
+      <div class="adj-field">
+        <span class="lbl">单价减</span>
+        ${control}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function onAdjChange(sel, type) {
+  if (sel.value === CUSTOM) {
+    customType = type;
+    renderTypes(lastTypes);
+    const el = document.querySelector('.adj-input');
+    if (el) { el.focus(); el.select(); }
+    return;
+  }
+  setAdjust(type, sel.value);
+}
+
+function onAdjKey(e, type) {
+  if (e.key === 'Enter') { e.preventDefault(); commitAdj(type, e.target); }
+  else if (e.key === 'Escape') { customType = null; renderTypes(lastTypes); }
+}
+
+function commitAdj(type, input) {
+  if (input.dataset.committed) return;       // 防止回车后紧跟失焦重复提交
+  input.dataset.committed = '1';
+  const raw = String(input.value).trim();
+  if (raw === '') { customType = null; renderTypes(lastTypes); return; }   // 空值视为取消
+  const val = Number(raw);
+  if (!Number.isFinite(val) || val < 0 || val > 9999) {
+    showMsg('typeMsg', '减价金额需为 0 – 9999 之间的数字', false);
+    customType = null; renderTypes(lastTypes);
+    return;
+  }
+  setAdjust(type, val);
+}
+
+function setAdjust(type, value) {
+  customType = null;                          // 保存后回到选择框
+  fetch('/api/supply-types', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({supply_type: type, price_adjust: Number(value)})
+  }).then(r => r.json()).then(d => {
+    showMsg('typeMsg', d.ok ? `已保存：${type} 单价减 ${Number(value)} 元` : (d.message || '保存失败'), !!d.ok);
+    load();
+  }).catch(() => { showMsg('typeMsg', '保存失败，请检查服务是否运行', false); load(); });
+}
+
+function renderSuppliers(list) {
+  const tb = document.getElementById('supplierRows');
+  if (!list.length) {
+    tb.innerHTML = '<tr class="empty-row"><td colspan="4">暂无供应商，请在下方表单添加</td></tr>';
+    return;
+  }
+  tb.innerHTML = list.map(s => {
+    const isA = s.supply_type === '先货后款';
+    const name = escapeHtml(s.company_name);
+    const type = escapeHtml(s.supply_type);
+    const contract = escapeHtml(s.contract_no || '');
+    // 图标字：用户填写优先；旧数据未填时回退到公司名首字
+    const initial = escapeHtml((s.icon_char || '').trim().charAt(0) || name.trim().charAt(0) || '供');
+    return `
+    <tr class="sup-row">
+      <td class="c-co">
+        <div class="co-person">
+          <span class="co-avatar ${isA ? 'a' : 'b'}" aria-hidden="true">${initial}</span>
+          <span class="co-text">
+            <span class="co-name">${name}</span>
+            <span class="meta-row">
+              <span class="badge-type ${isA ? 'a' : 'b'}">${type}</span>
+            </span>
+          </span>
+        </div>
+      </td>
+      <td class="c-contract">
+        <span class="meta-label">购销合同编号</span>
+        ${s.contract_no
+          ? `<span class="contract-no">${contract}</span>`
+          : '<span class="contract-empty">未填写</span>'}
+      </td>
+      <td class="c-adj">
+        <span class="meta-label">单价减价</span>
+        <span class="adj-val">减 ${Number(s.price_adjust).toFixed(0)} 元</span>
+      </td>
+      <td class="c-acts">
+        <span class="act" onclick="editSupplier(${s.id}, '${name}', '${type}', '${contract}', '${escapeHtml((s.icon_char || '').trim())}')">编辑</span>
+        <span class="act del" onclick="delSupplier(${s.id})">删除</span>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function editSupplier(id, name, type, contract, icon) {
+  document.getElementById('newName').value = name;
+  document.getElementById('newType').value = type;
+  document.getElementById('newContract').value = contract || '';
+  document.getElementById('newIcon').value = icon || '';
+  editingId = id;
+  document.getElementById('submitBtn').textContent = '保存';
+  document.getElementById('cancelBtn').style.display = '';
+  document.getElementById('newName').focus();
+}
+
+function resetForm() {
+  editingId = null;
+  document.getElementById('newName').value = '';
+  document.getElementById('newIcon').value = '';
+  document.getElementById('newContract').value = '';
+  document.getElementById('newType').value = '先货后款';
+  document.getElementById('submitBtn').textContent = '添加';
+  document.getElementById('cancelBtn').style.display = 'none';
+  document.getElementById('supplierMsg').textContent = '';
+}
+
+function addSupplier() {
+  const name = document.getElementById('newName').value.trim();
+  const type = document.getElementById('newType').value;
+  const contract = document.getElementById('newContract').value.trim();
+  const icon = document.getElementById('newIcon').value.trim().charAt(0) || '';
+  if (!name) { showMsg('supplierMsg', '请填写公司名称', false); return; }
+  const payload = {company_name: name, supply_type: type, contract_no: contract, icon_char: icon};
+  if (editingId) payload.id = editingId;
+  fetch('/api/suppliers', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(payload)
+  }).then(r => r.json()).then(d => {
+    showMsg('supplierMsg', d.ok ? (editingId ? '已更新' : '已添加') : (d.message || '保存失败'), !!d.ok);
+    if (d.ok) { resetForm(); load(); }
+  });
+}
+
+function delSupplier(id) {
+  if (!confirm('确认删除该供应商？')) return;
+  fetch('/api/suppliers/delete', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({id: id})
+  }).then(r => r.json()).then(d => {
+    showMsg('supplierMsg', d.ok ? '已删除' : '删除失败', !!d.ok);
+    load();
+  });
+}
+
+load();
+</script>
+</body>
+</html>

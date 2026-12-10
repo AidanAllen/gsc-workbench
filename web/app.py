@@ -19,6 +19,7 @@
 """
 
 import argparse
+import json
 import os
 import sys
 from http.server import ThreadingHTTPServer
@@ -37,12 +38,13 @@ for _stream in (sys.stdout, sys.stderr):
 
 from gsc_core import config, export_excel
 from gsc_core.common import (
-    clear_task_logs, db_stats, get_order, get_task_logs_page,
-    latest_receipts, load_task_state, query_skip_records, save_task_state,
+    clear_task_logs, db_stats, delete_supplier, get_order, get_task_logs_page,
+    latest_receipts, list_suppliers, list_supply_types, load_task_state,
+    query_skip_records, save_supplier, save_supply_type, save_task_state,
     skip_summary,
 )
 from gsc_core.http_utils import BaseHandler, serve_photo
-from web import orders_service, scheduler_service, session_service
+from web import auth_service, orders_service, scheduler_service, session_service
 
 _WEB_DIR = os.path.dirname(os.path.abspath(__file__))
 PAGES = {
@@ -51,14 +53,29 @@ PAGES = {
     "/orders": "orders_page.html",
     "/scheduler": "scheduler_page.html",
     "/test": "test_page.html",
+    "/config": "config_page.html",
+    "/users": "users_page.html",
+    "/login": "login.html",
 }
+
+# 普通用户（非管理员）仅可访问木片预约页面及其数据接口
+_USER_PAGES = {"/", "/orders"}
+_USER_API_PREFIXES = (
+    "/api/orders", "/api/order/", "/api/track/", "/api/export", "/api/status",
+)
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 # 查询串参数 -> 列表/导出函数的参数名
 _FILTER_KEYS = {"group": "group", "keyword": "keyword", "status": "status",
                 "enterDateStart": "enter_date_start", "enterDateEnd": "enter_date_end",
-                "productType": "product_type"}
+                "productType": "product_type", "dateType": "date_type"}
+
+
+def _html_escape(s):
+    """HTML 转义，防止公司名等动态值注入 HTML 时引入 XSS。"""
+    return (str(s).replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;"))
 
 
 def _filters(qs):
@@ -73,6 +90,169 @@ def _filters(qs):
 
 class Handler(BaseHandler):
 
+    # ==================== 鉴权 ====================
+    def _headers(self):
+        """http.server 的 headers 为大小写不敏感映射，统一转小写键方便查找。"""
+        return {k.lower(): v for k, v in self.headers.items()}
+
+    def _client_addr(self):
+        return (self.client_address[0] if self.client_address else "127.0.0.1")
+
+    def _require_auth(self, path):
+        """业务页面 / 接口 / 照片均需登录。返回 (放行 True, 会话 dict or None)。
+
+        - 放行登录页自身资源与 /api/auth/* 认证接口。
+        - 未登录访问页面 -> 302 跳登录页；未登录访问接口 -> 401 JSON。
+        - IP 变化 / 会话过期 -> 视为掉线，同样要求重登。
+        """
+        if auth_service.is_public_path(path):
+            return True, None
+
+        headers = self._headers()
+        token = auth_service.extract_token(headers)
+        sess = auth_service.validate_session(token, self._client_addr(), headers)
+
+        if sess is None:
+            if self._is_api(path):
+                self._send({"error": "unauthorized", "redirect": "/login"}, 401)
+            else:
+                self.send_response(302)
+                self.send_header("Location", "/login")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            return False, None
+        return True, sess
+
+    def _is_api(self, path):
+        return path.startswith("/api/") or path.startswith("/photos/")
+
+    def _check_permission(self, path, sess):
+        """角色鉴权：管理员放行全部；普通用户仅木片预约页面与数据接口。
+
+        管理页面越权 -> 302 回木片预约；管理接口越权 -> 403 JSON。
+        """
+        # 公开路径（登录页、/api/auth/*）不参与角色校验，否则未登录访问 /login
+        # 会被当作普通用户重定向 /orders，而 /orders 又要求登录跳回 /login，形成死循环。
+        if auth_service.is_public_path(path):
+            return True
+        if auth_service.is_admin((sess or {}).get("username")):
+            return True
+        if path == "/common.css" or path.startswith("/photos/"):
+            return True
+        if path in _USER_PAGES or any(path.startswith(p) for p in _USER_API_PREFIXES):
+            return True
+        if self._is_api(path):
+            self._send({"error": "forbidden", "message": "仅管理员可访问"}, 403)
+        else:
+            self.send_response(302)
+            self.send_header("Location", "/orders")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        return False
+
+    def _send_index(self, html_path, role="admin", nickname=""):
+        """发送工作台外壳 index.html，并注入公司名。
+
+        公司名由后端直接写进 HTML（org-name 占位与 top 相关占位），
+        不依赖浏览器 localStorage；隐私模式 / iframe 沙箱下也能稳定显示、零闪烁。
+        """
+        try:
+            org = session_service.cached_org_name() or "GSC 工作台"
+        except Exception:
+            org = "GSC 工作台"
+        with open(html_path, "rb") as fp:
+            data = fp.read().decode("utf-8")
+        # 占位替换：把左侧 org-name 的初始文案换成公司名
+        data = data.replace(
+            '<div class="foot" id="org-name">GSC 工作台</div>',
+            '<div class="foot" id="org-name">%s</div>' % _html_escape(org),
+        )
+        # 注入角色与昵称，前端首帧即显示、无需等异步接口（避免头像/昵称闪烁）
+        data = data.replace(
+            "<body>",
+            '<body data-role="%s" data-nickname="%s">' % (
+                _html_escape(role), _html_escape(nickname)), 1)
+        body = data.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    # ==================== 认证接口 ====================
+    def _handle_auth_get(self, path):
+        if path == "/api/auth/whoami":
+            headers = self._headers()
+            token = auth_service.extract_token(headers)
+            sess = auth_service.validate_session(token, self._client_addr(), headers)
+            if sess is None:
+                self._send({"ok": False})
+            else:
+                profile = auth_service.get_profile(sess.get("username")) or {}
+                self._send({"ok": True, "username": sess.get("username"),
+                            "nickname": profile.get("nickname") or sess.get("username"),
+                            "role": sess.get("role") or "user"})
+            return True
+        return False
+
+    def _handle_auth_post(self, path, req):
+        if path == "/api/auth/login":
+            username = req.get("username", "")
+            password = req.get("password", "")
+            remember = bool(req.get("remember"))
+            if auth_service.verify_login(username, password):
+                token = auth_service.create_session(
+                    username, auth_service._client_ip(
+                        self._client_addr(), self._headers()), remember)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Set-Cookie", auth_service.auth_cookie_header(token, remember))
+                body = json.dumps({"ok": True, "username": username}).encode("utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self._send({"ok": False, "error": "账号或密码错误"}, 401)
+            return True
+
+        if path == "/api/auth/logout":
+            headers = self._headers()
+            token = auth_service.extract_token(headers)
+            auth_service.revoke_session(token)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Set-Cookie", auth_service.clear_cookie_header())
+            body = json.dumps({"ok": True}).encode("utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
+
+        if path == "/api/auth/password":
+            headers = self._headers()
+            token = auth_service.extract_token(headers)
+            sess = auth_service.validate_session(token, self._client_addr(), headers)
+            if sess is None:
+                self._send({"ok": False, "message": "请先登录后再修改密码"}, 401)
+                return True
+            # 只按会话身份改自己的密码，忽略请求里的 username，防越权
+            ok, msg = auth_service.change_password(
+                sess.get("username"), req.get("oldPassword", ""), req.get("newPassword", ""))
+            self._send({"ok": ok, "message": msg}, 200 if ok else 400)
+            return True
+
+        if path == "/api/auth/profile":
+            headers = self._headers()
+            token = auth_service.extract_token(headers)
+            sess = auth_service.validate_session(token, self._client_addr(), headers)
+            if sess is None:
+                self._send({"ok": False, "message": "未登录或会话已失效"}, 401)
+                return True
+            ok, msg = auth_service.update_nickname(sess.get("username"), req.get("nickname"))
+            self._send({"ok": ok, "message": msg}, 200 if ok else 400)
+            return True
+        return False
+
     # ==================== GET ====================
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -81,8 +261,28 @@ class Handler(BaseHandler):
             path = path.rstrip("/") or "/"
         qs = parse_qs(parsed.query)
 
+        # 认证接口优先（免鉴权）
+        if self._handle_auth_get(path):
+            return
+
+        # 统一鉴权拦截 + 角色权限校验
+        allow, sess = self._require_auth(path)
+        if not allow:
+            return
+        if not self._check_permission(path, sess):
+            return
+
         if page := PAGES.get(path):
-            self._send_html(os.path.join(_WEB_DIR, page))
+            # index.html（工作台外壳）：公司名由后端直接渲染进 HTML 占位，
+            # 不依赖浏览器 localStorage（隐私模式/iframe 沙箱下不可用会导致闪烁）。
+            # 用 cached_org_name 纯读缓存/库、不触发网络，公司名空白时回退占位。
+            html_path = os.path.join(_WEB_DIR, page)
+            if path == "/":
+                profile = auth_service.get_profile((sess or {}).get("username")) or {}
+                self._send_index(html_path, (sess or {}).get("role") or "user",
+                                 profile.get("nickname") or "")
+            else:
+                self._send_html(html_path)
             return
         # 四个页面共用的样式表（以出货跟踪页为基准）
         if path == "/common.css":
@@ -102,9 +302,43 @@ class Handler(BaseHandler):
         if path == "/api/export":
             fmt = qs.get("format", ["duizhang"])[0]
             try:
+                # 甲方公司名从 GSC 会话动态获取（user.name 才是公司名，orgName 是组织类型）。
+                try:
+                    st = session_service.get_state_with_cache(
+                        session_service.get_session())
+                    org = (st.get("user") or {}).get("name")
+                except Exception:
+                    org = None
+                org = org or session_service.cached_org_name()
+                export_excel.set_company_name(org)
+
+                # 结算单：按选中的上游供应商决定乙方名、单价减价与合同编号。
+                party_b, price_adjust, contract_no = None, None, None
+                if fmt == "settlement" and qs.get("supplierId"):
+                    try:
+                        sid = int(qs.get("supplierId", [""])[0])
+                        supplier = next((s for s in list_suppliers()
+                                         if s["id"] == sid), None)
+                        if supplier:
+                            party_b = supplier["company_name"]
+                            price_adjust = supplier["price_adjust"]
+                            contract_no = supplier.get("contract_no")
+                    except (TypeError, ValueError):
+                        pass
                 build = (export_excel.export_settlement if fmt == "settlement"
                          else export_excel.export)
-                buf, filename, count = build(**_filters(qs))
+                if fmt == "settlement":
+                    # 第几期由导出弹窗填写（periodNo），非法值回退 1
+                    try:
+                        period_no = int(qs.get("periodNo", ["1"])[0])
+                    except (TypeError, ValueError):
+                        period_no = 1
+                    buf, filename, count = build(**_filters(qs), party_b=party_b,
+                                                 price_adjust=price_adjust,
+                                                 contract_no=contract_no,
+                                                 period_no=period_no)
+                else:
+                    buf, filename, count = build(**_filters(qs))
             except Exception as e:
                 self._send({"error": f"导出失败：{e}"}, 500)
                 return
@@ -181,6 +415,26 @@ class Handler(BaseHandler):
             self._send(db_stats())
             return
 
+        if path == "/api/export/suppliers":
+            # 导出弹窗专用：普通用户也需要选供应商导出对账单，但 /api/suppliers
+            # 是管理员接口。此路径落在 /api/export 白名单内，只暴露导出所需字段。
+            self._send({"suppliers": [
+                {k: s[k] for k in ("id", "company_name", "supply_type",
+                                   "price_adjust", "contract_no")}
+                for s in list_suppliers()
+            ]})
+            return
+
+        if path == "/api/suppliers":
+            self._send({"suppliers": list_suppliers(),
+                        "types": list_supply_types()})
+            return
+
+        if path == "/api/users":
+            self._send({"users": auth_service.list_users(),
+                        "current": (sess or {}).get("username")})
+            return
+
         if path == "/api/status":
             try:
                 st = session_service.get_state_with_cache(session_service.get_session())
@@ -201,6 +455,48 @@ class Handler(BaseHandler):
     def do_POST(self):
         path = urlparse(self.path).path.rstrip("/")
         req = self._read_body()
+
+        # 认证接口优先（免鉴权）
+        if self._handle_auth_post(path, req):
+            return
+
+        # 统一鉴权拦截 + 角色权限校验（写操作均为管理员操作）
+        allow, sess = self._require_auth(path)
+        if not allow:
+            return
+        if not self._check_permission(path, sess):
+            return
+
+        current_user = (sess or {}).get("username")
+
+        # ---- 用户管理（普通用户已被 _check_permission 拦截）----
+        if path == "/api/users/create":
+            ok, msg = auth_service.create_user(req.get("username"), req.get("password"),
+                                               req.get("role", "user"), req.get("nickname"))
+            self._send({"ok": ok, "message": msg}, 200 if ok else 400)
+            return
+
+        if path == "/api/users/delete":
+            ok, msg = auth_service.delete_user(req.get("username"), current_user)
+            self._send({"ok": ok, "message": msg}, 200 if ok else 400)
+            return
+
+        if path == "/api/users/role":
+            ok, msg = auth_service.set_user_role(req.get("username"), req.get("role"),
+                                                 current_user)
+            self._send({"ok": ok, "message": msg}, 200 if ok else 400)
+            return
+
+        if path == "/api/users/update":
+            ok, msg = auth_service.update_user(
+                req.get("username"), req.get("password"), req.get("role"), current_user)
+            self._send({"ok": ok, "message": msg}, 200 if ok else 400)
+            return
+
+        if path == "/api/users/password":
+            ok, msg = auth_service.reset_password(req.get("username"), req.get("password"))
+            self._send({"ok": ok, "message": msg}, 200 if ok else 400)
+            return
 
         if path.startswith("/api/tasks/"):
             if path == "/api/tasks/logs/clear":
@@ -226,6 +522,36 @@ class Handler(BaseHandler):
                     return
                 ok, msg = action()
             self._send({"ok": ok, "message": msg})
+            return
+
+        # ---- 上游供应商与供货类型配置 ----
+        if path == "/api/suppliers":
+            sid = req.get("id")
+            try:
+                sid = int(sid) if sid else None
+            except (TypeError, ValueError):
+                sid = None
+            ok, msg = save_supplier(req.get("company_name"),
+                                    req.get("supply_type"), supplier_id=sid,
+                                    contract_no=req.get("contract_no"),
+                                    icon_char=req.get("icon_char"))
+            self._send({"ok": ok, "message": msg}, 200 if ok else 400)
+            return
+
+        if path == "/api/suppliers/delete":
+            try:
+                sid = int(req.get("id"))
+            except (TypeError, ValueError):
+                self._send({"ok": False, "message": "id 无效"}, 400)
+                return
+            ok = delete_supplier(sid)
+            self._send({"ok": ok, "message": "已删除" if ok else "未找到"})
+            return
+
+        if path == "/api/supply-types":
+            ok, msg = save_supply_type(req.get("supply_type"),
+                                       req.get("price_adjust"))
+            self._send({"ok": ok, "message": msg}, 200 if ok else 400)
             return
 
         if path == "/api/probe":

@@ -9,6 +9,18 @@
 <style>
   /* 公共样式见 /common.css，本页只保留木片预约专属样式 */
 
+  /* 导出弹窗：common.css 的 *{margin:0} 会覆盖 dialog 的 UA 默认 margin:auto，
+     这里显式恢复居中，并给遮罩与高度约束（小屏可滚动） */
+  dialog#exportDialog {
+    margin: auto;
+    max-height: calc(100% - 32px);
+    overflow: auto;
+  }
+  dialog#exportDialog::backdrop {
+    background: rgba(20, 27, 40, .42);
+    backdrop-filter: blur(2px);
+  }
+
   /* ===== 搜索 + 筛选工具栏 ===== */
   .toolbar {
     background: var(--card);
@@ -59,6 +71,13 @@
   .date-filter .date-icon.active { color: var(--primary); background: var(--primary-soft); }
   .date-clear { font-size: 12px; color: var(--text-3); cursor: pointer; border: none; background: none; padding: 4px; }
   .date-clear:hover { color: var(--primary); }
+  /* 生效中的日期筛选：类别 + 范围，点一下可重新打开弹窗 */
+  .date-filter .date-label {
+    font-size: 12px; color: var(--primary); background: var(--primary-soft);
+    border-radius: 6px; padding: 4px 8px; cursor: pointer; white-space: nowrap;
+    line-height: 1.2;
+  }
+  .date-filter .date-label:hover { background: #dfeaff; }
 
   /* ===== 自定义日历弹窗 ===== */
   .date-popup {
@@ -76,6 +95,33 @@
   }
   .date-popup.show { display: block; animation: fadeIn .18s ease; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+  /* 日期类别切换：录单 / 磅单，内嵌在日历弹窗顶部，默认录单 */
+  .date-popup .dp-types {
+    display: flex;
+    gap: 3px;
+    padding: 3px;
+    background: #f7f8fa;
+    border-radius: 8px;
+    margin-bottom: 10px;
+  }
+  .date-popup .dp-type {
+    flex: 1;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-2);
+    padding: 5px 0;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    transition: all .15s;
+  }
+  .date-popup .dp-type:hover { color: var(--primary); }
+  .date-popup .dp-type.active {
+    background: #fff;
+    color: var(--primary);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+  }
   .date-popup .dp-head {
     display: flex;
     align-items: center;
@@ -190,7 +236,8 @@
     display: grid;
     /* 三页统一 1040px 内容列后，4 列每列仅 240px 过窄，固定 3 列 */
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
+    /* 同一行的卡片拉伸到等高（原来 start 会让矮卡片下面留空洞） */
+    align-items: stretch;
     gap: 14px;
   }
   .cell {
@@ -233,14 +280,42 @@
   .cell-row .bill { color: var(--text); font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12px; }
   .cell-row .car { color: var(--text); font-weight: 500; }
   .cell-time { font-size: 11px; color: var(--text-3); }
-  .pound-block { margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border); }
+  /* 上下留白对称：虚线到「磅单」行 10px，末行到底栏线 11px（原来下方只有 4px，看着下挤上松） */
+  .pound-block {
+    margin-top: 10px;
+    padding: 10px 0 7px;
+    border-top: 1px dashed var(--border);
+  }
   .cell-row .pound-label {
     font-size: 11px; color: var(--primary); background: var(--primary-soft);
     padding: 0 6px; border-radius: 4px; margin-right: 2px;
   }
-  .cell-row.pound-weights { gap: 10px; margin-top: 7px; }
+  /* 磅单首行：字号/行高与数值行对齐（都是 11px、1.5 行高），上边距归零由区块 padding 提供，
+     这样「顶线→磅单行」与「末行→底栏线」的留白对称，三行之间的行距也一致 */
+  .cell-row.pound-head { gap: 4px; margin-top: 0; font-size: 11px; line-height: 1.5; }
+  .cell-row.pound-head .pound-label { margin-right: 0; }
+  .cell-row.pound-head .cell-time { margin-right: 4px; }
+  /* 结算价的数值在标签块外，与日期同为普通文字，只有标签是蓝底 */
+  .cell-row.pound-head .pound-value { font-size: 11px; color: var(--text); font-weight: 500; }
+  /* 磅单数值区：固定两行（① 毛/皮/净/水分  ② 总扣点/结算重/结算额），每行都留一行高度，
+     这样每张卡片的磅单区块高度完全一致，「总扣点」到下方下划线的间距不会忽大忽小。 */
+  .cell-row.pound-weights {
+    gap: 2px 10px;
+    margin-top: 4px;
+    font-size: 11px;
+    line-height: 1.5;
+    min-height: 1.5em;
+    align-content: flex-start;
+  }
   .cell-row.pound-weights span { font-size: 11px; color: var(--text-2); }
-  .cell-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+  /* 「磅单/结算价」这一行带浅蓝底块，底边比普通文字低约 3px，所以紧接其后的第一个数值行
+     多留 4px，才能和「毛→总扣点」的行距看起来一致 */
+  .cell-row.pound-weights.first { margin-top: 6px; }
+  /* 底栏贴底：卡片被拉伸时，多出来的空白留在正文下方，避免行与行之间出现空洞 */
+  .cell-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border);
+  }
   .cell-arrow { font-size: 11px; color: var(--text-3); }
   .cell:hover .cell-arrow { color: var(--primary); }
 
@@ -305,8 +380,8 @@
       <span class="brand">建晖 GSC 平台 <span class="hl">· 木片预约</span></span>
     </div>
     <div class="right">
-      <span class="user">广西贵港市鼎荣实业投资有限公司</span>
-      <span class="avatar">鼎</span>
+      <span class="user" id="top-org">GSC 工作台</span>
+      <span class="avatar" id="top-avatar">G</span>
     </div>
   </div>
 
@@ -319,12 +394,8 @@
           <div class="crumbs">我的发货预约端</div>
         </div>
         <div class="export-group">
-          <a class="export-btn" id="exportBtn" href="/api/export"
-             onclick="this.href=buildExportUrl();this.textContent='导出中…';
-                      setTimeout(function(el){el.textContent='⬇ 导出 Excel'},3000,this);">⬇ 导出 Excel</a>
-          <a class="export-btn ghost" id="settleBtn" href="/api/export"
-             onclick="this.href=buildExportUrl('settlement');this.textContent='导出中…';
-                      setTimeout(function(el){el.textContent='⬇ 导出对账单'},3000,this);">⬇ 导出对账单</a>
+          <a class="export-btn" id="exportBtn" href="#" onclick="openExportDialog();return false;">⬇ 导出 Excel</a>
+          <a class="export-btn ghost" id="settleBtn" href="#" onclick="openExportDialog('settlement');return false;">⬇ 导出对账单</a>
         </div>
       </div>
 
@@ -333,10 +404,15 @@
           <span>🔍</span>
           <input id="search" placeholder="搜索单号、流水号、车牌、司机" oninput="debouncedLoad()">
           <div class="date-filter">
-            <button class="date-icon" id="dateIcon" onclick="toggleDatePicker(event)" title="按入场日期筛选（可选范围）">📅</button>
+            <button class="date-icon" id="dateIcon" onclick="toggleDatePicker(event)" title="按录单 / 磅单日期筛选（可选范围）">📅</button>
+            <span class="date-label" id="dateLabel" onclick="toggleDatePicker(event)" style="display:none;"></span>
             <button class="date-clear" id="clearDate" onclick="clearEnterDate(event)" style="display:none;">✕</button>
-            <!-- 自定义日历弹窗（区间选择） -->
+            <!-- 自定义日历弹窗（区间选择 + 日期类别） -->
             <div class="date-popup" id="datePopup">
+              <div class="dp-types">
+                <span class="dp-type active" data-date-type="create" onclick="switchDateType('create')">录单</span>
+                <span class="dp-type" data-date-type="pound" onclick="switchDateType('pound')">磅单</span>
+              </div>
               <div class="dp-head">
                 <button class="dp-nav" onclick="calPrevMonth()">‹</button>
                 <span class="dp-title" id="dpTitle"></span>
@@ -385,23 +461,62 @@
     <div class="detail-head">
       <span class="back" onclick="closeDetail()">‹</span>
       <h1>预约单详情</h1>
-      <span class="ship" onclick="openTrack()">供货跟踪</span>
+      <!-- 只有该单已有供货跟踪数据时才显示（openDetail 里按 /api/track 的 available 判断） -->
+      <span class="ship" id="shipBtn" onclick="openTrack()" style="display:none;">供货跟踪</span>
     </div>
     <div class="form" id="detailForm"></div>
   </div>
 
-  <!-- 供货跟踪子页面（电子磅单） -->
+  <!-- 供货跟踪子页面 -->
   <div class="detail" id="trackView">
     <div class="detail-head">
       <span class="back" onclick="closeTrack()">‹</span>
-      <h1>电子磅单</h1>
+      <h1>供货跟踪</h1>
     </div>
     <div class="form" id="trackForm"></div>
   </div>
 
 <script>
+// 登录失效拦截：任意接口返回 401（会话过期 / IP 变化）时通知父窗口跳登录页
+const _origFetch = window.fetch;
+window.fetch = function(...args) {
+  return _origFetch.apply(this, args).then(res => {
+    if (res.status === 401) {
+      try { window.parent.postMessage({ type: 'gsc:unauthorized' }, '*'); } catch (e) {}
+    }
+    return res;
+  });
+};
+// 公司名/头像从后端动态获取（会话信息存本地库，仓库内不硬编码客户名）
+// 本地缓存：先读 localStorage 立即显示（避免刷新闪烁），接口返回且名称变化才更新。
+// localStorage 用 try-catch 包裹：隐私模式 / iframe 沙箱环境下访问会抛异常，需降级。
+const ORG_KEY = 'gsc_org_name';
+function _readCache() { try { return localStorage.getItem(ORG_KEY); } catch (e) { return null; } }
+function _writeCache(v) { try { localStorage.setItem(ORG_KEY, v); } catch (e) {} }
+(function () {
+  const cached = _readCache();
+  if (cached) {
+    const u = document.getElementById('top-org');
+    const a = document.getElementById('top-avatar');
+    if (u) u.textContent = cached;
+    if (a) a.textContent = cached.trim().charAt(0) || 'G';
+  }
+})();
+fetch('/api/status').then(r => r.json()).then(d => {
+  const org = d && d.user && (d.user.name || d.user.orgName || d.user.org_name);
+  if (!org) return;
+  const u = document.getElementById('top-org');
+  const a = document.getElementById('top-avatar');
+  if (u && u.textContent !== org) {
+    u.textContent = org;
+    _writeCache(org);
+  }
+  if (a && a.textContent !== (org.trim().charAt(0) || 'G')) {
+    a.textContent = org.trim().charAt(0) || 'G';
+  }
+}).catch(() => {});
 const API = ''; // 相对路径，跟随统一端口
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 21;
 let currentGroup = '进行中';
 let currentStatus = '';
 let currentProduct = '';
@@ -409,6 +524,7 @@ let currentPage = 1;
 let hasMore = false;
 let loading = false;
 let currentOrderId = null;
+let trackFromList = false; // 供货跟踪是从卡片磅单区进来的（返回列表），还是从详情页进来的（返回详情）
 let timer = null;
 let pendingReset = null;   // 上次请求未回来时记下待执行的刷新，避免快速输入把搜索丢掉
 
@@ -435,14 +551,23 @@ function renderStatusFilters() {
   ).join('');
 }
 
+// 导出按钮只对「已完成」数据开放：进行中 tab 不显示导出入口
+function syncExportVisibility() {
+  const box = document.querySelector('.export-group');
+  if (box) box.style.display = currentGroup === '已完成' ? '' : 'none';
+}
+
 function switchTab(group) {
   currentGroup = group;
+  syncExportVisibility();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.group === group));
-  // 切换 tab 后清除所有筛选（状态、品类、搜索关键词、日期范围）
+  // 切换 tab 后清除所有筛选（状态、品类、搜索关键词、日期范围与类别）
   currentStatus = '';
   currentProduct = '';
   document.getElementById('search').value = '';
   dateStart = ''; dateEnd = ''; picking = false;
+  dateType = 'create';
+  renderDateTypeUI();
   syncDateUI();
   document.getElementById('datePopup').classList.remove('show');
   renderStatusFilters();
@@ -472,7 +597,10 @@ function renderProductFilters() {
   });
 }
 
-// ---- 自定义日历（入场日期范围） ----
+// ---- 自定义日历（日期范围 + 日期类别） ----
+// 日期类别：录单日期（订单录入时间）/ 磅单日期（磅单入厂过磅时间），默认录单。
+const DATE_TYPE_LABELS = { create: '录单', pound: '磅单' };
+let dateType = 'create';
 let calYear = null;   // 当前展示的年份
 let calMonth = null;  // 当前展示的月份 (0-11)
 let dateStart = '';   // 范围开始 YYYY-MM-DD
@@ -486,6 +614,33 @@ function syncDateUI() {
   const has = !!(dateStart || dateEnd);
   document.getElementById('dateIcon').classList.toggle('active', has);
   document.getElementById('clearDate').style.display = has ? 'inline-block' : 'none';
+  const label = document.getElementById('dateLabel');
+  if (has) {
+    const lo = dateStart || dateEnd;
+    const hi = dateEnd || dateStart;
+    const range = (lo === hi) ? fmtShort(lo) : `${fmtShort(lo)} ~ ${fmtShort(hi)}`;
+    label.textContent = `${DATE_TYPE_LABELS[dateType]} ${range}`;
+  }
+  label.style.display = has ? 'inline-block' : 'none';
+}
+
+// 弹窗里的类别高亮（默认录单）
+function renderDateTypeUI() {
+  document.querySelectorAll('#datePopup .dp-type').forEach(el => {
+    el.classList.toggle('active', el.dataset.dateType === dateType);
+  });
+}
+
+// 切换日期类别：两种日期不是同一件事，已选范围不再成立，直接清掉重选
+function switchDateType(type) {
+  if (!DATE_TYPE_LABELS[type] || type === dateType) return;
+  dateType = type;
+  renderDateTypeUI();
+  const had = !!(dateStart || dateEnd);
+  dateStart = ''; dateEnd = ''; picking = false;
+  renderCalendar();
+  syncDateUI();
+  if (had) load(true);
 }
 
 function toggleDatePicker(e) {
@@ -504,6 +659,7 @@ function toggleDatePicker(e) {
     }
     // 重新打开视为重新选范围：下一次点击从新的开始日期算起
     picking = false;
+    renderDateTypeUI();
     renderCalendar();
   }
   popup.classList.toggle('show', willShow);
@@ -542,18 +698,19 @@ function renderCalendar() {
   }
   daysEl.innerHTML = html;
 
-  // 底部选中提示
+  // 底部选中提示（带上当前日期类别，避免看日历时分不清筛的是哪种日期）
   const selEl = document.getElementById('dpSelected');
   const hintEl = document.getElementById('dpHint');
+  const typeLabel = DATE_TYPE_LABELS[dateType];
   if (dateStart && dateEnd && dateStart !== dateEnd) {
     selEl.innerHTML = `已选 <b>${fmtShort(dateStart)} ~ ${fmtShort(dateEnd)}</b>`;
-    hintEl.textContent = '点击日期可重新选择范围';
+    hintEl.textContent = `${typeLabel}：点击日期可重新选择范围`;
   } else if (dateStart || dateEnd) {
     selEl.innerHTML = `已选 <b>${fmtShort(dateStart || dateEnd)}</b>`;
-    hintEl.textContent = '再点一个日期可选范围；只选一天则按当天筛选';
+    hintEl.textContent = `${typeLabel}：再点一个日期可选范围；只选一天则按当天筛选`;
   } else {
     selEl.textContent = '未选择';
-    hintEl.textContent = '先点开始日期，再点结束日期';
+    hintEl.textContent = `${typeLabel}：先点开始日期，再点结束日期`;
   }
   document.getElementById('dpApply').disabled = !(dateStart || dateEnd);
 }
@@ -649,6 +806,7 @@ async function load(reset = false) {
   if (currentStatus) params.set('status', currentStatus);
   if (dateStart) params.set('enterDateStart', dateStart);
   if (dateEnd) params.set('enterDateEnd', dateEnd);
+  if (dateStart || dateEnd) params.set('dateType', dateType);
   if (currentProduct) params.set('productType', currentProduct);
   try {
     const r = await fetch(`${API}/api/orders?${params.toString()}`);
@@ -684,12 +842,14 @@ function loadMore() {
 
 // ---- 按当前筛选条件拼导出地址（供导出链接使用） ----
 function buildExportUrl(format) {
-  const params = new URLSearchParams({ group: currentGroup });
+  // 导出只针对已完成数据，口径锁死为「已完成」，不随当前 tab / 筛选漂移
+  const params = new URLSearchParams({ group: '已完成' });
   const kw = document.getElementById('search').value.trim();
   if (kw) params.set('keyword', kw);
   if (currentStatus) params.set('status', currentStatus);
   if (dateStart) params.set('enterDateStart', dateStart);
   if (dateEnd) params.set('enterDateEnd', dateEnd);
+  if (dateStart || dateEnd) params.set('dateType', dateType);
   if (currentProduct) params.set('productType', currentProduct);
   if (format) params.set('format', format);
   return `${API}/api/export?${params.toString()}`;
@@ -707,6 +867,20 @@ function appendRows(rows) {
   const frag = document.createElement('div');
   frag.innerHTML = rows.map(r => cardHtml(r)).join('');
   while (frag.firstChild) list.appendChild(frag.firstChild);
+}
+
+// 卡片点击分流（#list 上一次性事件委托，只绑一次）：
+//   点在磅单区块 → 供货跟踪；点在卡片其它任何位置 → 预约单详情。
+function bindListClicks() {
+  const list = document.getElementById('list');
+  if (!list || list.dataset.clickBound === '1') return;
+  list.dataset.clickBound = '1';
+  list.addEventListener('click', ev => {
+    const cell = ev.target.closest('.cell[data-order-id]');
+    if (!cell) return;
+    if (ev.target.closest('.pound-block')) openTrackFromCard(cell.dataset.orderId);
+    else openDetail(cell.dataset.orderId);
+  });
 }
 
 function statusOf(r) {
@@ -748,28 +922,44 @@ function cardHtml(r) {
   const deduct = pound.total_deduct;
   // 判断字段是否有有效值（null/undefined/空串/0 都视为空）
   const hasVal = v => v !== null && v !== undefined && v !== '' && v !== '0' && v !== 0;
-  // 进行中订单尚未结算，只显示毛重/皮重/净重；已完成订单才显示价格/金额/扣点
-  const isInProgress = r.group_name === '进行中';
-  const hasPound = !!(poundTime || gross || tare || net || moisture || settle || price || amount || deduct);
+  // 磅单区块只在「已完成」的单上显示：进行中的单即便已入场过磅，也不展示磅单/毛/净/结算价，
+  // 避免看到一半的数据。分组为已完成、或状态已是已完成，都算已完成（两者取或，防口径漂移）。
+  const isDone = r.group_name === '已完成' || status === '已完成';
+  const hasPound = isDone &&
+    !!(poundTime || gross || tare || net || moisture || settle || price || amount || deduct);
   let poundHtml = '';
   if (hasPound) {
-    const datePart = poundTime ? `<span class="pound-label">磅单</span><span class="cell-time">${escapeHtml(poundTime)}</span>` : '';
-    const wParts = [];
-    if (hasVal(gross)) wParts.push(`毛 ${escapeHtml(gross)}`);
-    if (hasVal(tare)) wParts.push(`皮 ${escapeHtml(tare)}`);
-    if (hasVal(net)) wParts.push(`净 ${escapeHtml(net)}`);
-    if (hasVal(price)) wParts.push(`结算价 ${escapeHtml(price)}`);
-    if (!isInProgress) {
-      if (hasVal(moisture)) wParts.push(`水分 ${escapeHtml(moisture)}`);
-      if (hasVal(settle)) wParts.push(`结算重 ${escapeHtml(settle)}`);
-      if (hasVal(amount)) wParts.push(`结算额 ${escapeHtml(amount)}`);
-      if (hasVal(deduct)) wParts.push(`总扣点 ${escapeHtml(deduct)}`);
-    }
-    poundHtml = `<div class="cell-row">${datePart}</div>` +
-      (wParts.length ? `<div class="cell-row pound-weights">${wParts.map(p => `<span>${p}</span>`).join('')}</div>` : '');
+    // 首行是「磅单 + 过磅日期 + 结算价」：结算价与「磅单」同为标签块、排在同一行，
+    // 数值行只放重量/结算重/结算额/水分/总扣点，避免首行空一半、数值行挤在一起。
+    // 标签块内只放文字（磅单 / 结算价），数值都放在块外，和日期一样是普通文字，
+    // 避免把金额涂成蓝底、看起来像状态标记。
+    const headParts = [];
+    if (poundTime) headParts.push(`<span class="pound-label">磅单</span><span class="cell-time">${escapeHtml(poundTime)}</span>`);
+    if (hasVal(price)) headParts.push(`<span class="pound-label">结算价</span><span class="pound-value">${escapeHtml(price)}</span>`);
+    // 数值区固定两行，按指定顺序分组，不让字段自由换行：
+    //   ① 毛 / 皮 / 净 / 水分   ② 总扣点 / 结算重 / 结算额
+    const rowWeight = [];
+    if (hasVal(gross)) rowWeight.push(`毛 ${escapeHtml(gross)}`);
+    if (hasVal(tare)) rowWeight.push(`皮 ${escapeHtml(tare)}`);
+    if (hasVal(net)) rowWeight.push(`净 ${escapeHtml(net)}`);
+    if (hasVal(moisture)) rowWeight.push(`水分 ${escapeHtml(moisture)}`);
+    const rowSettle = [];
+    if (hasVal(deduct)) rowSettle.push(`总扣点 ${escapeHtml(deduct)}`);
+    if (hasVal(settle)) rowSettle.push(`结算重 ${escapeHtml(settle)}`);
+    if (hasVal(amount)) rowSettle.push(`结算额 ${escapeHtml(amount)}`);
+    const cells = items => items.map(p => `<span>${p}</span>`).join('');
+    poundHtml = (headParts.length ? `<div class="cell-row pound-head">${headParts.join('')}</div>` : '') +
+      `<div class="cell-row pound-weights first">${cells(rowWeight)}</div>` +
+      `<div class="cell-row pound-weights">${cells(rowSettle)}</div>`;
   }
-  const poundBlock = poundHtml ? `<div class="pound-block">${poundHtml}</div>` : '';
-  return `<div class="cell" onclick="openDetail('${escapeHtml(r.id)}')">
+  // 磅单区块整块可点：直达「供货跟踪」；点卡片其它位置仍是「预约单详情」。
+  // 两者都由 #list 上的一次事件委托分流（见 bindListClicks），不靠行内 onclick 阻断冒泡，
+  // 避免「内层 click 冒泡到卡片导致两个页面互相覆盖」。
+  // 区块不做 hover 变色、不加右箭头文案（按要求保持卡片原有观感），只留 title 提示。
+  const poundBlock = poundHtml
+    ? `<div class="pound-block" data-order-id="${escapeHtml(r.id)}" title="查看供货跟踪">${poundHtml}</div>`
+    : '';
+  return `<div class="cell" data-order-id="${escapeHtml(r.id)}">
     <div class="cell-top">
       <div class="cell-title-wrap">
         <div class="cell-title">${escapeHtml(raw.BILLTYPE_NAME || '木片预约')}-${escapeHtml(shortOrgName)}</div>
@@ -786,11 +976,26 @@ function cardHtml(r) {
   </div>`;
 }
 
+// 详情页右上角「供货跟踪」入口：有供货跟踪数据才显示，没数据就整个收起来
+function setShipVisible(show) {
+  const el = document.getElementById('shipBtn');
+  if (el) el.style.display = show ? '' : 'none';
+}
+
 async function openDetail(id) {
   currentOrderId = id;
+  trackFromList = false;   // 详情页里的「供货跟踪」回退目标是详情，不是列表
   try {
-    const r = await fetch(`${API}/api/order/${encodeURIComponent(id)}`);
+    // 详情与「有没有供货跟踪数据」并行取：后者只用来决定右上角「供货跟踪」显不显示
+    const [r, t] = await Promise.all([
+      fetch(`${API}/api/order/${encodeURIComponent(id)}`),
+      fetch(`${API}/api/track/${encodeURIComponent(id)}`).catch(() => null),
+    ]);
     const d = await r.json();
+    let track = null;
+    if (t && t.ok) { try { track = await t.json(); } catch (e) { track = null; } }
+    // 取不到探测结果（网络抖动等）时不隐藏，避免把入口误吞
+    setShipVisible(track ? !!track.available : true);
     const row = d.row;
     const raw = row._raw || {};
     document.getElementById('listView').classList.add('hide');
@@ -809,11 +1014,20 @@ function closeDetail() {
   document.body.classList.remove('subpage');
 }
 
+// 卡片上的磅单区块直达供货跟踪，返回时回到列表
+async function openTrackFromCard(id) {
+  if (!id) return;
+  currentOrderId = id;
+  trackFromList = true;
+  await openTrack();
+}
+
 async function openTrack() {
   if (!currentOrderId) return;
   try {
     const r = await fetch(`${API}/api/track/${encodeURIComponent(currentOrderId)}`);
     const d = await r.json();
+    document.getElementById('listView').classList.add('hide');
     document.getElementById('detailView').classList.remove('show');
     document.getElementById('trackView').classList.add('show');
     document.body.classList.add('subpage');
@@ -825,6 +1039,12 @@ async function openTrack() {
 
 function closeTrack() {
   document.getElementById('trackView').classList.remove('show');
+  if (trackFromList) {          // 从卡片的磅单区块进来的，退回列表
+    trackFromList = false;
+    document.getElementById('listView').classList.remove('hide');
+    document.body.classList.remove('subpage');
+    return;
+  }
   document.getElementById('detailView').classList.add('show');
   document.body.classList.add('subpage');
 }
@@ -922,7 +1142,85 @@ function escapeHtml(s) {
 
 renderStatusFilters();
 renderProductFilters();
+syncExportVisibility();
+bindListClicks();
 load(true);
+
+// ---- 导出弹窗：先选上游供应商，再带 supplierId 导出 ----
+function openExportDialog(format) {
+  const dlg = document.getElementById('exportDialog');
+  dlg.dataset.format = format || '';
+  const select = document.getElementById('exportSupplier');
+  const tip = document.getElementById('exportTip');
+  const isSettlement = format === 'settlement';
+  // 期数/合同说明只对结算单有意义；普通对账单隐藏供应商选择
+  document.getElementById('settlementFields').style.display = isSettlement ? '' : 'none';
+  select.innerHTML = '<option value="">加载中…</option>';
+  tip.textContent = '';
+  dlg.showModal();
+  // 用导出专用只读接口：普通用户无权限访问管理员的 /api/suppliers（会返回 403）。
+  fetch('/api/export/suppliers').then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(d => {
+    const list = d.suppliers || [];
+    if (!list.length) {
+      select.innerHTML = '<option value="">（未配置供应商，可在「供应商配置」添加）</option>';
+      return;
+    }
+    select.innerHTML = list.map((s, i) =>
+      `<option value="${s.id}" data-adj="${Number(s.price_adjust).toFixed(0)}" data-contract="${escapeHtml(s.contract_no || '')}">${escapeHtml(s.company_name)} · ${escapeHtml(s.supply_type)} · 减${Number(s.price_adjust).toFixed(0)}元</option>`
+    ).join('');
+    updateExportTip();
+  }).catch(e => {
+    select.innerHTML = '<option value="">加载失败，请刷新页面重试</option>';
+    tip.textContent = '供应商列表加载失败：' + e.message;
+  });
+}
+
+function updateExportTip() {
+  const sel = document.getElementById('exportSupplier');
+  const opt = sel.options[sel.selectedIndex];
+  const tip = document.getElementById('exportTip');
+  if (!opt || !opt.dataset.adj) { tip.textContent = ''; return; }
+  const pno = document.getElementById('exportPeriodNo').value.trim() || '1';
+  tip.textContent = `单价减 ${opt.dataset.adj} 元 · 合同 ${opt.dataset.contract || '未填（导出用默认编号）'} · 第 ${pno} 期`;
+}
+
+function confirmExport() {
+  const dlg = document.getElementById('exportDialog');
+  const format = dlg.dataset.format || '';
+  const sel = document.getElementById('exportSupplier');
+  const sid = sel.value;
+  let url = buildExportUrl(format);
+  if (format === 'settlement') {
+    if (sid) url += '&supplierId=' + encodeURIComponent(sid);
+    const pno = document.getElementById('exportPeriodNo').value.trim();
+    if (pno) url += '&periodNo=' + encodeURIComponent(pno);
+  }
+  window.location.href = url;
+  dlg.close();
+}
+
 </script>
+
+<dialog id="exportDialog" style="border:1px solid var(--border);border-radius:12px;padding:22px;max-width:420px;width:90%;box-shadow:0 12px 40px rgba(0,0,0,.18);">
+  <h3 style="margin:0 0 6px;font-size:16px;">导出对账单</h3>
+  <p style="margin:0 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;">选择本次导出的供应商，结算单乙方名称、合同编号与单价减价按此确定。</p>
+  <div id="settlementFields">
+    <label style="display:block;font-size:12px;color:var(--text-2);margin-bottom:5px;">上游供应商</label>
+    <select id="exportSupplier" onchange="updateExportTip()" style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--card);color:var(--text-1);">
+      <option value="">加载中…</option>
+    </select>
+    <label for="exportPeriodNo" style="display:block;font-size:12px;color:var(--text-2);margin:12px 0 5px;">结算期数（合同项下第几期）</label>
+    <input id="exportPeriodNo" type="number" min="1" step="1" value="1" oninput="updateExportTip()"
+           style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--card);color:var(--text-1);box-sizing:border-box;">
+    <div id="exportTip" style="font-size:12px;color:var(--primary);margin-top:10px;min-height:16px;"></div>
+  </div>
+  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px;">
+    <button onclick="document.getElementById('exportDialog').close()" style="padding:8px 16px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text-1);cursor:pointer;">取消</button>
+    <button onclick="confirmExport()" style="padding:8px 16px;border:0;border-radius:8px;background:var(--primary);color:#fff;cursor:pointer;">确认导出</button>
+  </div>
+</dialog>
 </body>
 </html>

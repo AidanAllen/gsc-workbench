@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f4f6fb">
+<title>建晖 GSC 平台 · 用户管理</title>
+<link rel="stylesheet" href="/common.css">
+<script>if(window.self!==window.top){document.documentElement.classList.add('embedded');}</script>
+<style>
+  body { -webkit-tap-highlight-color: transparent; padding: 18px; }
+  button, .btn { touch-action: manipulation; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  .page-head { margin-bottom: 18px; }
+  .page-head h1 { font-size: 20px; font-weight: 600; }
+  .page-head .sub { font-size: 12px; color: var(--text-2); margin-top: 4px; line-height: 1.6; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow-sm);
+    padding: 18px; margin-bottom: 16px;
+  }
+  .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .card .desc { font-size: 12px; color: var(--text-2); margin-bottom: 14px; line-height: 1.6; }
+
+  /* 编辑弹窗：common.css 的 *{margin:0} 会覆盖 dialog 默认居中 */
+  dialog#editDialog {
+    margin: auto;
+    max-height: calc(100% - 32px);
+    overflow: auto;
+  }
+  dialog#editDialog::backdrop {
+    background: rgba(20, 27, 40, .42);
+    backdrop-filter: blur(2px);
+  }
+  .edit-dialog { border: 1px solid var(--border); border-radius: 14px; padding: 22px; width: min(420px, calc(100% - 24px)); box-shadow: 0 12px 40px rgba(0,0,0,.18); }
+  .edit-dialog h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .edit-dialog .dialog-desc { font-size: 12px; color: var(--text-2); line-height: 1.6; margin-bottom: 16px; }
+  .edit-dialog .dialog-desc strong { color: var(--text); }
+  .edit-field { margin-bottom: 14px; }
+  .edit-field label { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
+  .edit-field input, .edit-field select { width: 100%; flex: none; }
+  .edit-field .hint { font-size: 11px; color: var(--text-3); margin-top: 5px; line-height: 1.5; }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .btn-ghost { background: var(--primary-soft); color: var(--primary); }
+  .btn-ghost:hover { background: var(--primary-soft); filter: brightness(.97); }
+
+  /* ===== 用户列表 ===== */
+  .table-box { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 560px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-2); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: none; }
+
+  /* 身份：头像 + 名字/昵称 */
+  .person { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 600; color: #fff; background: var(--primary);
+  }
+  .avatar.admin { background: var(--text-2); }
+  .person-text { display: flex; flex-direction: column; min-width: 0; }
+  .person-name { font-size: 13px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 6px; }
+  .person-nick { font-size: 11px; color: var(--text-3); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .self {
+    font-size: 10px; font-weight: 500; color: var(--primary);
+    background: var(--primary-soft); border-radius: 4px; padding: 0 5px; line-height: 16px;
+  }
+
+  .badge {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 500; line-height: 18px; flex-shrink: 0;
+  }
+  .badge.admin { background: #f2f4f7; color: var(--text-2); }
+  .badge.user { background: var(--primary-soft); color: var(--primary); }
+  .c-time { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+  .act {
+    margin-right: 8px; color: var(--primary); cursor: pointer; font-size: 12px;
+    background: none; border: 1px solid transparent; padding: 5px 10px;
+    border-radius: 7px; font-family: inherit; transition: all .15s;
+  }
+  .act:hover { background: var(--primary-soft); }
+  .act.del { color: var(--red); }
+  .act.del:hover { background: var(--red-soft); }
+  .acts { display: flex; gap: 4px; flex-wrap: wrap; }
+
+  .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+  input, select {
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    font-size: 13px; background: var(--card); color: var(--text);
+  }
+  input { flex: 1 1 200px; min-width: 0; }
+  button {
+    padding: 8px 16px; border: 0; border-radius: 8px; cursor: pointer;
+    background: var(--primary); color: #fff; font-size: 13px;
+  }
+  button:disabled { opacity: .6; cursor: not-allowed; }
+  .msg { font-size: 12px; margin-top: 10px; min-height: 16px; }
+  .msg.ok { color: var(--green); }
+  .msg.err { color: var(--red); }
+
+  /* ===== 手机端：用户行重排为卡片 ===== */
+  @media (max-width: 600px) {
+    body { padding: 12px; }
+    .card { padding: 14px; }
+    .table-box { overflow: visible; }
+    table, tbody { display: block; width: 100%; min-width: 0; }
+    thead { display: none; }
+    tbody tr.user-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      grid-template-areas:
+        "user user"
+        "role time"
+        "acts acts";
+      gap: 10px 8px;
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px; margin-bottom: 12px; background: var(--card);
+      box-shadow: var(--shadow-sm);
+    }
+    .c-user { grid-area: user; display: flex; align-items: center; gap: 8px; }
+    .c-user .person { flex: 1; }
+    .c-role { grid-area: role; display: flex; align-items: center; gap: 6px; }
+    .c-time { grid-area: time; text-align: right; align-self: center; }
+    .c-acts { grid-area: acts; border-top: 1px dashed var(--border); padding-top: 10px; }
+    .acts { width: 100%; }
+    .act {
+      flex: 1; text-align: center; margin-right: 0; padding: 9px 10px;
+      border: 1px solid var(--border-strong); background: var(--card);
+    }
+    .act.del { border-color: #f3c7c9; }
+    /* 空态 */
+    tbody tr.empty-row { display: block; }
+    tbody tr.empty-row td { text-align: center; color: var(--text-2); padding: 20px 0; display: block; }
+    /* 表单单列铺开 */
+    .form-row { flex-direction: column; align-items: stretch; }
+    .form-row input, .form-row select { width: 100%; flex: none; }
+    .form-row button { width: 100%; padding: 10px 16px; }
+    .edit-dialog { padding: 18px; }
+    .dialog-actions { gap: 8px; }
+    .dialog-actions button { flex: 1; padding: 10px 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-head">
+    <h1>用户管理</h1>
+    <div class="sub">仅管理员可访问。管理员可使用全部面板；普通用户仅能访问「木片预约」页面及其数据，无法查看定时任务、接口测试、供应商配置与本页。</div>
+  </div>
+
+  <div class="card">
+    <h2>用户列表</h2>
+    <div class="desc">角色变更后立即生效。管理员角色固定不可更改，普通用户可升级为管理员；不能删除当前登录账号或最后一个管理员。</div>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>用户</th><th>角色</th><th>创建时间</th><th>操作</th></tr></thead>
+        <tbody id="userRows"></tbody>
+      </table>
+    </div>
+    <div class="msg" id="listMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>新增用户</h2>
+    <div class="desc">用户名 3-24 位（字母、数字、点、下划线、连字符），初始密码至少 6 位。</div>
+    <div class="form-row">
+      <input id="newUsername" placeholder="用户名" maxlength="24" autocomplete="off">
+      <input id="newNickname" placeholder="昵称（可选，默认同用户名）" maxlength="20">
+      <input id="newPassword" type="password" placeholder="初始密码（至少6位）" maxlength="64" autocomplete="new-password">
+      <select id="newRole">
+        <option value="user">普通用户</option>
+        <option value="admin">管理员</option>
+      </select>
+      <button id="addBtn" onclick="createUser()">添加用户</button>
+    </div>
+    <div class="msg" id="createMsg"></div>
+  </div>
+</div>
+
+<script>
+// 会话失效时通知外层跳登录页（与其它面板一致）
+const _fetch = window.fetch.bind(window);
+window.fetch = function (...args) {
+  return _fetch(...args).then(r => {
+    if (r.status === 401) {
+      try { parent.postMessage({ type: 'gsc:unauthorized' }, '*'); } catch (e) {}
+    }
+    return r;
+  });
+};
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function showMsg(id, text, ok) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'msg ' + (ok ? 'ok' : 'err');
+}
+
+function fmtTime(ts) {
+  if (!ts) return '-';
+  const d = new Date(ts * 1000);
+  return isNaN(d.getTime()) ? '-' : d.toLocaleString('zh-CN', { hour12: false });
+}
+
+function loadUsers() {
+  fetch('/api/users').then(r => r.json()).then(d => {
+    if (!Array.isArray(d.users)) { showMsg('listMsg', d.message || '加载失败', false); return; }
+    renderUsers(d.users, d.current);
+  }).catch(e => showMsg('listMsg', '加载失败：' + e, false));
+}
+
+function renderUsers(list, current) {
+  const tb = document.getElementById('userRows');
+  if (!list.length) {
+    tb.innerHTML = '<tr class="empty-row"><td colspan="4">暂无用户</td></tr>';
+    return;
+  }
+  tb.innerHTML = list.map(u => {
+    const isSelf = u.username === current;
+    const isAdmin = u.role === 'admin';
+    const initial = (u.nickname || u.username || '用').trim().charAt(0).toUpperCase() || '用';
+    const roleText = isAdmin ? '管理员' : '普通用户';
+    // 角色统一用徽章展示；修改入口收拢到「编辑」弹窗，避免列表与弹窗两处都能改
+    const roleCell = '<span class="badge ' + (isAdmin ? 'admin' : 'user') + '">' + roleText + '</span>';
+    return '<tr class="user-row">' +
+      '<td class="c-user"><div class="person">' +
+        '<span class="avatar' + (isAdmin ? ' admin' : '') + '" aria-hidden="true">' + escapeHtml(initial) + '</span>' +
+        '<span class="person-text">' +
+          '<span class="person-name">' + escapeHtml(u.username) + (isSelf ? ' <span class="self">我</span>' : '') + '</span>' +
+          '<span class="person-nick">' + escapeHtml(u.nickname || u.username) + '</span>' +
+        '</span>' +
+      '</div></td>' +
+      '<td class="c-role">' + roleCell + '</td>' +
+      '<td class="c-time">' + escapeHtml(fmtTime(u.created)) + '</td>' +
+      '<td class="c-acts"><div class="acts">' +
+        '<button type="button" class="act" onclick="openEditDialog(\'' + escapeHtml(u.username) + '\',\'' + escapeHtml(u.role) + '\')">编辑</button>' +
+        '<button type="button" class="act del" onclick="delUser(\'' + escapeHtml(u.username) + '\')">删除</button>' +
+      '</div></td>' +
+    '</tr>';
+  }).join('');
+}
+
+function postJson(path, payload, msgId) {
+  return fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(r => r.json()).then(d => {
+    showMsg(msgId, d.message || (d.ok ? '操作成功' : '操作失败'), !!d.ok);
+    loadUsers();
+    return d;
+  }).catch(e => {
+    showMsg(msgId, '请求失败：' + e, false);
+    return { ok: false };
+  });
+}
+
+function createUser() {
+  const username = document.getElementById('newUsername').value.trim();
+  const nickname = document.getElementById('newNickname').value.trim();
+  const password = document.getElementById('newPassword').value;
+  const role = document.getElementById('newRole').value;
+  if (!username || !password) { showMsg('createMsg', '请填写用户名和初始密码', false); return; }
+  const btn = document.getElementById('addBtn');
+  btn.disabled = true;
+  postJson('/api/users/create', { username, password, role, nickname }, 'createMsg').then(d => {
+    btn.disabled = false;
+    if (d.ok) {
+      document.getElementById('newUsername').value = '';
+      document.getElementById('newNickname').value = '';
+      document.getElementById('newPassword').value = '';
+    }
+  });
+}
+
+let editingUser = '';
+
+function openEditDialog(username, role) {
+  editingUser = username;
+  const isAdmin = role === 'admin';
+  document.getElementById('editUsername').textContent = username;
+  document.getElementById('editPassword').value = '';
+  const roleSel = document.getElementById('editRole');
+  roleSel.value = isAdmin ? 'admin' : 'user';
+  roleSel.disabled = isAdmin;
+  document.getElementById('editRoleHint').textContent =
+    isAdmin ? '管理员角色固定，不可更改。' : '普通用户可升级为管理员，保存后立即生效。';
+  document.getElementById('editMsg').textContent = '';
+  document.getElementById('editDialog').showModal();
+}
+
+function closeEditDialog() {
+  document.getElementById('editDialog').close();
+}
+
+function saveEditUser() {
+  const password = document.getElementById('editPassword').value;
+  if (password && password.length < 6) {
+    showMsg('editMsg', '密码至少 6 位；留空表示不修改。', false);
+    return;
+  }
+  const roleSel = document.getElementById('editRole');
+  const payload = {
+    username: editingUser,
+    role: roleSel.disabled ? 'admin' : roleSel.value
+  };
+  if (password) payload.password = password;
+
+  const btn = document.getElementById('saveEditBtn');
+  btn.disabled = true;
+  showMsg('editMsg', '保存中…', true);
+  postJson('/api/users/update', payload, 'listMsg').then(d => {
+    btn.disabled = false;
+    if (d.ok) closeEditDialog();
+    else showMsg('editMsg', d.message || '保存失败', false);
+  });
+}
+
+function delUser(username) {
+  if (!window.confirm('确定删除用户「' + username + '」？此操作不可恢复。')) return;
+  postJson('/api/users/delete', { username }, 'listMsg');
+}
+
+loadUsers();
+</script>
+
+<dialog id="editDialog" class="edit-dialog">
+  <h3>编辑用户</h3>
+  <p class="dialog-desc">账号：<strong id="editUsername"></strong></p>
+  <div class="edit-field">
+    <label for="editPassword">登录密码</label>
+    <input id="editPassword" type="password" maxlength="64" autocomplete="new-password"
+           placeholder="留空表示不修改；修改需至少 6 位">
+  </div>
+  <div class="edit-field">
+    <label for="editRole">角色类型</label>
+    <select id="editRole">
+      <option value="user">普通用户</option>
+      <option value="admin">管理员</option>
+    </select>
+    <div class="hint" id="editRoleHint"></div>
+  </div>
+  <div class="msg" id="editMsg"></div>
+  <div class="dialog-actions">
+    <button type="button" class="btn-ghost" onclick="closeEditDialog()">取消</button>
+    <button type="button" id="saveEditBtn" onclick="saveEditUser()">保存</button>
+  </div>
+</dialog>
+</body>
+</html>

@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# GSC 登录会话 Cookie（敏感凭据，重启复用之用，不入库）
+gsc_core/session_cookie.json
+
 # Python 缓存与虚拟环境
 __pycache__/
 *.pyc

@@ -150,6 +150,229 @@ def fetch_orders_by_billcodes(session, bill_codes):
     return {row.get("BILLCODE"): row for row in rows if row.get("BILLCODE")}
 
 
+# ---- 数据库：gsc_session 表（登录信息本地持久化）----
+def init_gsc_session_table(conn):
+    """创建会话信息表（单行，id=1）。
+
+    登录/刷新成功时把用户信息写入本地库，作为公司名等信息的唯一本地数据源；
+    刷新失败时保留旧值，避免导出/页面因瞬时故障丢失公司名。此库不入库 git。
+    """
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS gsc_session (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            code TEXT, name TEXT, org_name TEXT,
+            tenant_name TEXT, tenant_id TEXT, mobile_phone TEXT,
+            session_id TEXT, updated_at TEXT
+        )
+    """)
+    conn.commit()
+
+
+def save_gsc_session(sso_state):
+    """把会话状态里的 user 信息写入 gsc_session（幂等 UPSERT）。"""
+    import sqlite3
+    from datetime import datetime
+    user = sso_state.get("user") or {}
+    if not isinstance(user, dict) or not (
+            user.get("code") or user.get("name") or user.get("orgName")):
+        return False
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_gsc_session_table(conn)
+        conn.execute("""
+            INSERT INTO gsc_session
+                (id, code, name, org_name, tenant_name, tenant_id, mobile_phone,
+                 session_id, updated_at)
+            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                code=excluded.code, name=excluded.name, org_name=excluded.org_name,
+                tenant_name=excluded.tenant_name, tenant_id=excluded.tenant_id,
+                mobile_phone=excluded.mobile_phone, session_id=excluded.session_id,
+                updated_at=excluded.updated_at
+        """, (
+            user.get("code"), user.get("name"), user.get("orgName"),
+            user.get("tenantName"), user.get("tenantId"), user.get("mobilePhone"),
+            sso_state.get("session_id"), datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        ))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def load_gsc_session():
+    """读取本地会话信息，返回 dict；无记录返回空 dict。"""
+    import sqlite3
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        init_gsc_session_table(conn)
+        row = conn.execute("SELECT * FROM gsc_session WHERE id=1").fetchone()
+        return dict(row) if row else {}
+    finally:
+        conn.close()
+
+
+# ---- 数据库：上游供应商与供货类型配置 ----
+# 合同编号缺省值：老供应商未配置时导出仍沿用原编号，避免文案变空。
+DEFAULT_CONTRACT_NO = "YY-DR-JH-20261125"
+
+
+def init_supplier_tables(conn):
+    """供应商表 + 供货类型减价配置表。
+
+    suppliers.supply_type 取值为 supply_type_config.supply_type（先货后款/先款后货）。
+    导出时选供应商 → 按其供货类型查减价金额 → 结算单单价减去该金额。
+    """
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS supply_type_config (
+            supply_type TEXT PRIMARY KEY,
+            price_adjust REAL NOT NULL DEFAULT 5,
+            updated_at TEXT
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS suppliers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_name TEXT NOT NULL UNIQUE,
+            supply_type TEXT NOT NULL,
+            contract_no TEXT,
+            icon_char TEXT,
+            created_at TEXT, updated_at TEXT
+        )
+    """)
+    # 旧库迁移：已有 suppliers 表缺列时补齐（不删数据）。
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(suppliers)")}
+    if "contract_no" not in cols:
+        conn.execute("ALTER TABLE suppliers ADD COLUMN contract_no TEXT")
+        conn.commit()
+    if "icon_char" not in cols:
+        conn.execute("ALTER TABLE suppliers ADD COLUMN icon_char TEXT")
+        conn.commit()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    for t in ("先货后款", "先款后货"):
+        conn.execute("""
+            INSERT OR IGNORE INTO supply_type_config (supply_type, price_adjust, updated_at)
+            VALUES (?, 5, ?)
+        """, (t, now))
+    conn.commit()
+
+
+def list_suppliers():
+    """返回供应商列表（含供货类型与当前减价）。
+
+    排序口径：先按供货类型（先款后货 → 先货后款 → 其他），同类型内按添加时间
+    升序（早添加的在前），时间相同再按 id 兜底，保证顺序稳定。
+    """
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        init_supplier_tables(conn)
+        return [dict(r) for r in conn.execute("""
+            SELECT s.id, s.company_name, s.supply_type,
+                   TRIM(COALESCE(s.contract_no, '')) AS contract_no,
+                   TRIM(COALESCE(s.icon_char, '')) AS icon_char,
+                   COALESCE(c.price_adjust, 5) AS price_adjust,
+                   s.created_at, s.updated_at
+            FROM suppliers s
+            LEFT JOIN supply_type_config c ON c.supply_type = s.supply_type
+            ORDER BY CASE s.supply_type
+                         WHEN '先款后货' THEN 0
+                         WHEN '先货后款' THEN 1
+                         ELSE 2
+                     END,
+                     COALESCE(s.created_at, '') ASC,
+                     s.id ASC
+        """)]
+    finally:
+        conn.close()
+
+
+def save_supplier(company_name, supply_type, supplier_id=None, contract_no=None,
+                  icon_char=None):
+    """新增或更新供应商，返回 (ok, message)。
+
+    contract_no 为购销合同编号；icon_char 为卡片图标用的单个字，留空则由前端回退到公司名首字。
+    """
+    name = (company_name or "").strip()
+    stype = (supply_type or "").strip()
+    cno = (contract_no or "").strip()
+    icon = (icon_char or "").strip()[:1]
+    if not name or not stype:
+        return False, "公司名称与供货类型不能为空"
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_supplier_tables(conn)
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if supplier_id:
+            conn.execute("""
+                UPDATE suppliers SET company_name=?, supply_type=?, contract_no=?,
+                                     icon_char=?, updated_at=?
+                WHERE id=?
+            """, (name, stype, cno, icon, now, supplier_id))
+        else:
+            conn.execute("""
+                INSERT INTO suppliers (company_name, supply_type, contract_no,
+                                       icon_char, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (name, stype, cno, icon, now, now))
+        conn.commit()
+        return True, "已保存"
+    except sqlite3.IntegrityError:
+        return False, "公司名称已存在"
+    finally:
+        conn.close()
+
+
+def delete_supplier(supplier_id):
+    """删除供应商，返回是否删除成功。"""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_supplier_tables(conn)
+        cur = conn.execute("DELETE FROM suppliers WHERE id=?", (supplier_id,))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def list_supply_types():
+    """返回供货类型减价配置列表。"""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        init_supplier_tables(conn)
+        return [dict(r) for r in conn.execute(
+            "SELECT supply_type, price_adjust, updated_at FROM supply_type_config "
+            "ORDER BY supply_type")]
+    finally:
+        conn.close()
+
+
+def save_supply_type(supply_type, price_adjust):
+    """设置某供货类型的单价减价金额，返回 (ok, message)。"""
+    stype = (supply_type or "").strip()
+    try:
+        adj = float(price_adjust)
+    except (TypeError, ValueError):
+        return False, "减价金额必须是数字"
+    if not stype or adj < 0:
+        return False, "参数无效"
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_supplier_tables(conn)
+        conn.execute("""
+            INSERT INTO supply_type_config (supply_type, price_adjust, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(supply_type) DO UPDATE SET
+                price_adjust=excluded.price_adjust, updated_at=excluded.updated_at
+        """, (stype, adj, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        conn.commit()
+        return True, "已保存"
+    finally:
+        conn.close()
+
+
 # ---- 数据库：orders 表 ----
 def init_orders_table(conn):
     """创建 orders 表（预约单列表），给旧库补 deleted / voided 列。
@@ -313,15 +536,35 @@ def _load_pounds(conn, order_ids):
     return result
 
 
+# ---- 日期筛选口径（列表页「录单 / 磅单」两类日期）----
+# 界面上的两个类别：录单 = 预约单录入时间，磅单 = 电子磅单的入厂过磅时间。
+# 两者是不同的业务时间（录单在前、过磅在后，跨天很常见），所以筛选要能分开选。
+DATE_TYPES = {"create": "录单日期", "pound": "磅单日期"}
+
+# 按日期串前 10 位（YYYY-MM-DD）比较；COALESCE 兜住 NULL，空串落在任何区间之外。
+DATE_FILTER_SQL = {
+    "create": (" AND substr(COALESCE(created_time, ''), 1, 10) BETWEEN ? AND ?"),
+    "pound": (" AND EXISTS (SELECT 1 FROM track_pound p"
+              " WHERE p.order_id = orders.id"
+              " AND substr(COALESCE(p.enter_time, ''), 1, 10) BETWEEN ? AND ?)"),
+}
+
+
 def query_orders(group=None, keyword=None, status=None, enter_date_start=None,
-                 enter_date_end=None, product_type=None):
+                 enter_date_end=None, product_type=None, date_type=None):
     """按筛选条件查询本地预约单并关联磅单，返回行 dict 列表（新→旧）。
 
-    分组 / 关键词 在 SQL 里过滤；状态 / 入场日期范围 / 品类 存在 raw_json 里，
+    分组 / 关键词 / 日期范围 在 SQL 里过滤；状态 / 品类 存在 raw_json 里，
     取出后在 Python 层过滤。列表页与 Excel 导出共用这一套筛选口径。
-    入场日期为闭区间 [enter_date_start, enter_date_end]，只给一端表示单边开区间。
+
+    日期范围为闭区间 [enter_date_start, enter_date_end]，只给一端表示单边开区间。
+    date_type 决定这个范围按哪种日期取（见 DATE_TYPES）：
+      - "create"（默认）录单日期 = orders.created_time（单据录入时间）
+      - "pound"        磅单日期 = track_pound.enter_time（磅单入厂过磅时间），
+                       没有磅单的订单天然不命中
     每行附带 _raw（接口原始字段）与 _pound（磅单记录，未抓到为 None）。
     """
+    date_type = date_type if date_type in DATE_FILTER_SQL else "create"
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
@@ -338,20 +581,19 @@ def query_orders(group=None, keyword=None, status=None, enter_date_start=None,
                     " AND p.sno LIKE ?))")
             kw = f"%{keyword}%"
             params += [kw] * 5
+        if enter_date_start or enter_date_end:
+            lo = enter_date_start or "0000-01-01"
+            hi = enter_date_end or "9999-12-31"
+            if lo > hi:
+                lo, hi = hi, lo
+            sql += DATE_FILTER_SQL[date_type]
+            params += [lo, hi]
         sql += " ORDER BY created_time DESC, bill_date DESC"
         rows = [dict(r) for r in conn.execute(sql, params)]
         for r in rows:
             r["_raw"] = _parse_raw(r.pop("raw_json", None))
         if status:
             rows = [r for r in rows if str(r["_raw"].get("PREORDERSTATUS", "")) == str(status)]
-        if enter_date_start or enter_date_end:
-            # ENTERTIME 形如 2026-12-07 10:20:30，取前 10 位按日期比较；两端都含
-            lo = enter_date_start or "0000-01-01"
-            hi = enter_date_end or "9999-12-31"
-            if lo > hi:
-                lo, hi = hi, lo
-            rows = [r for r in rows
-                    if lo <= (r["_raw"].get("ENTERTIME") or "")[:10] <= hi]
         if product_type:
             rows = [r for r in rows if r["_raw"].get("PRODUCTTYPE_NAME") == product_type]
         pounds = _load_pounds(conn, [r["id"] for r in rows])

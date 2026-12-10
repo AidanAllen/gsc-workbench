@@ -16,7 +16,7 @@ from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 
-from gsc_core.common import query_orders
+from gsc_core.common import DEFAULT_CONTRACT_NO, query_orders
 from gsc_core.deduct import quality_deduct_values
 
 # ---------------------------------------------------------------- 版式常量
@@ -42,8 +42,17 @@ STATUS_MAP = {"1": "未取号", "2": "已取号", "3": "已入场", "4": "已完
 
 # ---------------------------------------------------------------- 对账单
 
-TITLE = "广西贵港市鼎荣实业投资有限公司木片对账单"
+# 甲方公司名由服务端从 GSC 会话接口动态注入（见 set_company_name），
+# 仓库内不硬编码真实客户名称；未注入时用占位符，保证独立运行不出错。
+COMPANY_NAME = "客户公司"
 SHEET_NAME = "木片对账单"
+
+
+def set_company_name(name):
+    """注入当前会话的公司名（GSC userinfos/data 的 orgName）。"""
+    global COMPANY_NAME
+    if name and str(name).strip():
+        COMPANY_NAME = str(name).strip()
 
 # (表头文字, 数据键, 类型)  类型: text / dec2 / dec3 / seq / money
 COLUMNS = [
@@ -82,11 +91,12 @@ SUM_COLS = [(6, "dec3"), (9, "dec3"), (11, "dec2")]
 
 SETTLE_TITLE = "木片结算单（{period}）"
 SETTLE_SHEET = "结算单"
-SETTLE_PARTY_A = "广西贵港市鼎荣实业投资有限公司"   # 甲方（需方）
-SETTLE_PARTY_B = "广西妍宇贸易有限公司"             # 乙方（供方）
-SETTLE_CONTRACT = "YY-DR-JH-20261125"
-# 结算单「含税单价」= GSC 结算价格 + 此值（元）
-SETTLE_PRICE_ADJUST = -5
+# 甲方（需方）用动态注入的 COMPANY_NAME；乙方（供方）由导出时选中的上游供应商决定。
+SETTLE_PARTY_B = "供方公司"   # 未选供应商时的占位
+SETTLE_CONTRACT = DEFAULT_CONTRACT_NO  # 未选供应商时的兜底编号（供应商配置优先）
+# 结算单「含税单价」= GSC 结算价格 - price_adjust（元）。
+# 减价金额按供应商的供货类型配置（先货后款/先款后货，默认 5），导出时传入。
+DEFAULT_PRICE_ADJUST = 5
 
 SETTLE_COLUMNS = [
     ("序号", "__seq__", "seq"),
@@ -155,16 +165,17 @@ def _num(v):
 
 
 def collect_rows(group=None, keyword=None, status=None, enter_date_start=None,
-                 enter_date_end=None, product_type=None):
+                 enter_date_end=None, product_type=None, date_type=None):
     """按筛选条件取出订单 + 磅单，返回可直接写入表格的行 dict 列表。
 
-    筛选口径与列表页一致（共用 query_orders）。按交易时间先后升序，没有时间的排最后。
+    筛选口径与列表页一致（共用 query_orders），date_type 决定日期范围按录单还是磅单取。
+    按交易时间先后升序，没有时间的排最后。
     """
     rows = []
     for o in query_orders(group=group, keyword=keyword, status=status,
                           enter_date_start=enter_date_start,
                           enter_date_end=enter_date_end,
-                          product_type=product_type):
+                          product_type=product_type, date_type=date_type):
         p = o["_pound"] or {}
         raw = o["_raw"]
         trade = _first_time(p.get("enter_time"), p.get("out_time"),
@@ -301,7 +312,7 @@ def build_workbook(rows):
 
     # 标题（合并到最后一列）
     ws.merge_cells(f"A1:{last_col}1")
-    c = ws.cell(1, 1, TITLE)
+    c = ws.cell(1, 1, f"{COMPANY_NAME}木片对账单")
     c.font = TITLE_FONT
     c.alignment = CENTER
     ws.row_dimensions[1].height = 61
@@ -337,8 +348,12 @@ def build_workbook(rows):
 
 
 def make_filename(group=None, status=None, enter_date_start=None,
-                  enter_date_end=None, product_type=None):
-    """木片对账单_已完成_松木精片_20261207_1305.xlsx"""
+                  enter_date_end=None, product_type=None, date_type=None):
+    """木片对账单_已完成_松木精片_20261207_1305.xlsx
+
+    日期范围带上前缀说明口径：录单日期沿用纯日期；磅单日期加「磅单」前缀，
+    避免同名文件混在一起时分不清是哪个日期筛出来的。
+    """
     parts = ["木片对账单"]
     if group:
         parts.append(group)
@@ -349,9 +364,10 @@ def make_filename(group=None, status=None, enter_date_start=None,
     if enter_date_start or enter_date_end:
         # 日期范围：单日只写一个日期，跨日写 起_止
         if enter_date_start and enter_date_end and enter_date_start != enter_date_end:
-            parts.append(f"{enter_date_start}_{enter_date_end}")
+            rng = f"{enter_date_start}_{enter_date_end}"
         else:
-            parts.append(enter_date_start or enter_date_end)
+            rng = enter_date_start or enter_date_end
+        parts.append(f"磅单{rng}" if date_type == "pound" else rng)
     parts.append(datetime.datetime.now().strftime("%Y%m%d_%H%M"))
     # 文件名里的空格/斜杠换成下划线，避免下载失败
     safe = "_".join(p.replace(" ", "").replace("/", "_") for p in parts if p)
@@ -359,12 +375,13 @@ def make_filename(group=None, status=None, enter_date_start=None,
 
 
 def export(group=None, keyword=None, status=None, enter_date_start=None,
-           enter_date_end=None, product_type=None):
+           enter_date_end=None, product_type=None, date_type=None):
     """导出对账单，返回 (文件字节流, 文件名, 行数)。"""
     rows = collect_rows(group, keyword, status, enter_date_start, enter_date_end,
-                        product_type)
+                        product_type, date_type)
     return (build_workbook(rows),
-            make_filename(group, status, enter_date_start, enter_date_end, product_type),
+            make_filename(group, status, enter_date_start, enter_date_end,
+                          product_type, date_type),
             len(rows))
 
 
@@ -393,10 +410,10 @@ def _dec(v):
     return d if d.is_finite() else None
 
 
-def _settlement_pricing(rows):
+def _settlement_pricing(rows, price_adjust=DEFAULT_PRICE_ADJUST):
     """结算单的价格口径（对账单版式不经过这里）：
 
-    含税单价 = GSC 结算价格 + SETTLE_PRICE_ADJUST（现为 -5）
+    含税单价 = GSC 结算价格 - price_adjust（元，按供应商供货类型配置，默认 5）
     含税总价 = 结算重量 × 含税单价，四舍五入保留 2 位小数
     结算重量原样使用，不做任何舍入。
     未结算（没有结算重量）的行只给单价，总价留空。
@@ -404,10 +421,11 @@ def _settlement_pricing(rows):
     必须用 Decimal：单价尾数为 5 时，乘积第三位小数经常正好是 5（如 25.549 × 1165 = 29764.585），
     浮点 round() 会因二进制误差把它舍成 .58，而不是四舍五入的 .59。
     """
+    adjust = _dec(price_adjust) or Decimal(str(DEFAULT_PRICE_ADJUST))
     out = []
     for r in rows:
         price, weight = _dec(r.get("settle_price")), _dec(r.get("settle_weight"))
-        price = ((price + SETTLE_PRICE_ADJUST).quantize(CENT, rounding=ROUND_HALF_UP)
+        price = ((price - adjust).quantize(CENT, rounding=ROUND_HALF_UP)
                  if price is not None else None)
         amount = (float((weight * price).quantize(CENT, rounding=ROUND_HALF_UP))
                   if price is not None and weight is not None else None)
@@ -416,12 +434,23 @@ def _settlement_pricing(rows):
     return out
 
 
-def build_settlement(rows, period=None):
+def build_settlement(rows, period=None, party_b=None, price_adjust=None,
+                     contract_no=None, period_no=None):
     """生成「结算单」版式的工作簿，返回 BytesIO。
 
     period：结算期标签，写入标题括号里，如 "2026.11.30"；缺省取数据里最大交易日。
+    party_b：乙方（供方）名称，即导出时选中的上游供应商；缺省用占位。
+    price_adjust：单价减价金额（元），缺省 5。
+    contract_no：购销合同编号，来自选中供应商；缺省用默认编号。
+    period_no：第几期结算，导出弹窗填写；缺省 1。
     """
-    rows = _settlement_pricing(rows)
+    rows = _settlement_pricing(rows, price_adjust or DEFAULT_PRICE_ADJUST)
+    supplier_b = (party_b or "").strip() or SETTLE_PARTY_B
+    contract = (str(contract_no).strip() if contract_no is not None else "") or SETTLE_CONTRACT
+    try:
+        issue = max(1, int(period_no))
+    except (TypeError, ValueError):
+        issue = 1
     if period is None:
         dates = [r["trade_date"] for r in rows if r.get("trade_date")]
         period = max(dates) if dates else datetime.date.today().strftime("%Y.%m.%d")
@@ -442,15 +471,15 @@ def build_settlement(rows, period=None):
     ws.row_dimensions[1].height = 60
 
     # 第 2 行：甲乙双方名称
-    for col, text in ((2, f"甲方（需方）名称：{SETTLE_PARTY_A}"),
-                      (11, f"乙方（供方）名称：{SETTLE_PARTY_B}")):
+    for col, text in ((2, f"甲方（需方）名称：{COMPANY_NAME}"),
+                      (11, f"乙方（供方）名称：{supplier_b}")):
         c = ws.cell(2, col, text)
         c.font = PARTY_FONT
         c.alignment = LEFT
     ws.row_dimensions[2].height = 31
 
     # 第 3 行：合同说明 + 结算日期
-    c = ws.cell(3, 2, f"本结算对账单是编号为 {SETTLE_CONTRACT} 的《购销合同》项下的结算单")
+    c = ws.cell(3, 2, f"本结算对账单是编号为 {contract} 的《购销合同》项下的第 {issue} 期结算单")
     c.font = NOTE_FONT
     c.alignment = LEFT
     c = ws.cell(3, 11, "结算日期：")
@@ -474,7 +503,7 @@ def build_settlement(rows, period=None):
     ws.row_dimensions[total + 1].height = 20
     ws.row_dimensions[total + 2].height = 20
     for idx, (left, right, height) in enumerate([
-            (f"需方（甲方）盖章：{SETTLE_PARTY_A}", f"供方（乙方）盖章： {SETTLE_PARTY_B}", 20),
+            (f"需方（甲方）盖章：{COMPANY_NAME}", f"供方（乙方）盖章： {supplier_b}", 20),
             ("经办人：", "经办人：", 31),
             ("部门审核：", None, 31)]):
         for col, text in ((2, left), (12, right)):
@@ -505,8 +534,12 @@ def build_settlement(rows, period=None):
 
 
 def export_settlement(group=None, keyword=None, status=None, enter_date_start=None,
-                      enter_date_end=None, product_type=None, period=None):
+                      enter_date_end=None, product_type=None, period=None,
+                      party_b=None, price_adjust=None, contract_no=None, period_no=None,
+                      date_type=None):
     """导出结算单，返回 (文件字节流, 文件名, 行数)。"""
     rows = collect_rows(group, keyword, status, enter_date_start, enter_date_end,
-                        product_type)
-    return build_settlement(rows, period), _settle_filename(period), len(rows)
+                        product_type, date_type)
+    return (build_settlement(rows, period, party_b=party_b, price_adjust=price_adjust,
+                             contract_no=contract_no, period_no=period_no),
+            _settle_filename(period), len(rows))

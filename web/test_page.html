@@ -59,8 +59,8 @@
 <div class="topbar">
   <div class="brand">木片预约 <span class="hl">· 接口测试</span></div>
   <div style="display:flex;align-items:center;gap:10px;">
-    <span class="user">广西贵港市鼎荣实业投资有限公司</span>
-    <span class="avatar">鼎</span>
+    <span class="user" id="top-org">GSC 工作台</span>
+    <span class="avatar" id="top-avatar">G</span>
   </div>
 </div>
 
@@ -146,6 +146,44 @@
 </div>
 
 <script>
+// 登录失效拦截：任意接口返回 401（会话过期 / IP 变化）时通知父窗口跳登录页
+const _origFetch = window.fetch;
+window.fetch = function(...args) {
+  return _origFetch.apply(this, args).then(res => {
+    if (res.status === 401) {
+      try { window.parent.postMessage({ type: 'gsc:unauthorized' }, '*'); } catch (e) {}
+    }
+    return res;
+  });
+};
+// 公司名/头像从后端动态获取（会话信息存本地库，仓库内不硬编码客户名）
+// 本地缓存：先读 localStorage 立即显示（避免刷新闪烁），接口返回且名称变化才更新。
+// localStorage 用 try-catch 包裹：隐私模式 / iframe 沙箱环境下访问会抛异常，需降级。
+const ORG_KEY = 'gsc_org_name';
+function _readCache() { try { return localStorage.getItem(ORG_KEY); } catch (e) { return null; } }
+function _writeCache(v) { try { localStorage.setItem(ORG_KEY, v); } catch (e) {} }
+(function () {
+  const cached = _readCache();
+  if (cached) {
+    const u = document.getElementById('top-org');
+    const a = document.getElementById('top-avatar');
+    if (u) u.textContent = cached;
+    if (a) a.textContent = cached.trim().charAt(0) || 'G';
+  }
+})();
+fetch('/api/status').then(r => r.json()).then(d => {
+  const org = d && d.user && (d.user.name || d.user.orgName || d.user.org_name);
+  if (!org) return;
+  const u = document.getElementById('top-org');
+  const a = document.getElementById('top-avatar');
+  if (u && u.textContent !== org) {
+    u.textContent = org;
+    _writeCache(org);
+  }
+  if (a && a.textContent !== (org.trim().charAt(0) || 'G')) {
+    a.textContent = org.trim().charAt(0) || 'G';
+  }
+}).catch(() => {});
 const API = ''; // 相对路径，跟随统一端口
 
 function log(msg, cls) {
