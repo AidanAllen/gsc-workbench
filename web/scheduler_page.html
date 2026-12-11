@@ -527,6 +527,7 @@ function renderTask(t) {
             ? `<button class="btn danger" onclick="stopTask('${t.key}')">停止</button>`
             : `<button class="btn primary" onclick="startTask('${t.key}')">启动</button>`}
           <button class="btn" onclick="runOnce('${t.key}')" ${t.executing ? "disabled" : ""}>立即执行一次</button>
+          ${t.full_supported ? `<button class="btn" onclick="runFull('${t.key}')" ${t.executing ? "disabled" : ""}>全量执行</button>` : ""}
           <button class="btn" onclick="openLogModal('${t.key}', '${escapeHtml(t.name)}')">日志历史</button>
         </div>
       </div>
@@ -647,6 +648,7 @@ async function post(path, body, okMsg) {
 function startTask(key) { post("/tasks/start", { task: key }, "已启动"); }
 function stopTask(key) { post("/tasks/stop", { task: key }, "已停止"); }
 function runOnce(key) { post("/tasks/run_once", { task: key }, "已触发一次执行"); }
+function runFull(key) { post("/tasks/run_full", { task: key }, "已触发全量执行"); }
 function applyCron(key) {
   const v = document.getElementById("cron-" + key).value.trim();
   if (!v) { toast("cron 表达式不能为空", "err"); return; }

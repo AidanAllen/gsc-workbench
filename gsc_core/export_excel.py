@@ -17,7 +17,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from gsc_core.common import DEFAULT_CONTRACT_NO, query_orders
-from gsc_core.deduct import quality_deduct_values
+from gsc_core.deduct import statement_deduct_values
 
 # ---------------------------------------------------------------- 版式常量
 
@@ -67,13 +67,13 @@ COLUMNS = [
     ("结算重量", "settle_weight", "dec3"),
     ("销售含税单价", "settle_price", "dec2"),
     ("销售含税总价", "settle_amount", "dec2"),
-    ("非合约木片", "deduct8", "dec2"),
-    ("过大片", "deduct2", "dec2"),
-    ("木屑", "deduct1", "dec2"),
-    ("树皮", "deduct5", "dec2"),
-    ("木节", "deduct4", "dec2"),
-    ("腐材", "deduct3", "dec2"),
-    ("杂物", "deduct7", "dec2"),
+    ("非合约木片", "stmt_非合约木片", "dec2"),
+    ("过大片", "stmt_过大片", "dec2"),
+    ("木屑", "stmt_木屑", "dec2"),
+    ("树皮", "stmt_树皮", "dec2"),
+    ("木节", "stmt_木节", "dec2"),
+    ("腐材", "stmt_腐材", "dec2"),
+    ("杂物", "stmt_杂物", "dec2"),
     ("单号", "sno", "text"),
     ("库位", "location", "text"),
     ("备注", "remark", "text"),
@@ -109,13 +109,13 @@ SETTLE_COLUMNS = [
     ("结算重量", "settle_weight", "dec3"),
     ("含税单价", "settle_price", "dec2"),
     ("含税总价", "settle_amount", "dec2"),
-    ("非合约木片", "deduct8", "dec2"),
-    ("过大片", "deduct2", "dec2"),
-    ("木屑", "deduct1", "dec2"),
-    ("树皮", "deduct5", "dec2"),
-    ("木节", "deduct4", "dec2"),
-    ("腐材", "deduct3", "dec2"),
-    ("杂物", "deduct7", "dec2"),
+    ("非合约木片", "stmt_非合约木片", "dec2"),
+    ("过大片", "stmt_过大片", "dec2"),
+    ("木屑", "stmt_木屑", "dec2"),
+    ("树皮", "stmt_树皮", "dec2"),
+    ("木节", "stmt_木节", "dec2"),
+    ("腐材", "stmt_腐材", "dec2"),
+    ("杂物", "stmt_杂物", "dec2"),
     ("单号", "sno", "text"),
     ("已支付进度款", "paid", "money"),
     ("还应支付", "unpaid", "money"),
@@ -187,8 +187,8 @@ def collect_rows(group=None, keyword=None, status=None, enter_date_start=None,
         tw = _num(p.get("tare_weight"))
         net = round(gw - tw, 3) if gw is not None and tw is not None else None
 
-        # 质检扣点「值」：与网站详情页共用 gsc_core.deduct 的统一口径
-        dv = quality_deduct_values(p)
+        # 对账单扣点列走独立口径：直接取磅单 UDEC 原始字段（非合约木片=UDEC2）
+        sdv = statement_deduct_values(p)
 
         # 按完整交易时间先后排序（同一天内也有先后），表格里只展示日期
         rows.append({
@@ -205,13 +205,13 @@ def collect_rows(group=None, keyword=None, status=None, enter_date_start=None,
             "settle_weight": p.get("settle_weight"),
             "settle_price": p.get("settle_price"),
             "settle_amount": p.get("settle_amount"),
-            "deduct8": dv["deduct8"],       # 非合约木片
-            "deduct2": dv["deduct2"],       # 过大片
-            "deduct1": dv["deduct1"],       # 木屑/碎末
-            "deduct5": dv["deduct5"],       # 树皮/树枝
-            "deduct4": dv["deduct4"],       # 木节
-            "deduct3": dv["deduct3"],       # 腐材
-            "deduct7": dv["deduct7"],       # 杂物
+            "stmt_非合约木片": sdv["UDEC2"],   # 非合约木片（对账单口径）
+            "stmt_过大片": sdv["UDEC11"],      # 过大片
+            "stmt_木屑": sdv["UDEC12"],        # 木屑
+            "stmt_树皮": sdv["UDEC14"],        # 树皮
+            "stmt_木节": sdv["UDEC16"],        # 木节
+            "stmt_腐材": sdv["UDEC17"],        # 腐材
+            "stmt_杂物": sdv["UDEC18"],        # 杂物
             "sno": p.get("sno") or o.get("bill_code") or raw.get("BILLCODE", ""),
             "location": "",
             "remark": "",

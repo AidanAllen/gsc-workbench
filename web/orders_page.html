@@ -1056,7 +1056,7 @@ function buildTrack(d) {
   }
   const sections = d.sections || [];
   const field = (label, value) =>
-    `<div class="form-row"><span class="label">${label}</span><span class="value">${escapeHtml(value === null || value === undefined || value === '' ? '—' : value)}</span></div>`;
+    `<div class="form-row"><span class="label">${label}</span><span class="value">${escapeHtml(value === null || value === undefined || value === '' ? '' : value)}</span></div>`;
   let html = '';
   for (const [title, fields] of sections) {
     html += `<div class="form-section"><h3>${escapeHtml(title)}</h3>`;
@@ -1081,33 +1081,50 @@ function buildTrack(d) {
 }
 
 function buildForm(raw, row, photos = []) {
+  // 官方空值直接显示空白（不做「—」占位），与 GSC 前端一致
   const field = (label, value, opt = {}) => {
     const req = opt.req ? ' req' : '';
     const cls = opt.link ? ' link' : (opt.muted ? ' muted' : '');
     const arrow = opt.arrow ? '<span class="arrow">›</span>' : '';
-    return `<div class="form-row"><span class="label${req}">${label}</span><span class="value${cls}">${escapeHtml(value)}</span>${arrow}</div>`;
+    const v = (value === null || value === undefined || value === '') ? '' : value;
+    return `<div class="form-row"><span class="label${req}">${label}</span><span class="value${cls}">${escapeHtml(v)}</span>${arrow}</div>`;
   };
-  const product = raw.PRODUCTTYPE_NAME || '—';
-  const driver = raw.DRIVER || '—';
-  const phone = raw.DRIVERPHONE || '—';
+  const product = raw.PRODUCTTYPE_NAME || '';
+  const driver = raw.DRIVER || '';
+  const phone = raw.DRIVERPHONE || '';
+  // 官方 dropdown 选项值（ControlConfig.editor_dropdown.json，Base64 解码）
+  const hasTicket = raw.UTEXT1 === '1' ? '是' : (raw.UTEXT1 === '0' ? '否' : '');
+  const loadTypeMap = {'1': '正常平装车', '2': 'T字型装车'};
+  const loadType = loadTypeMap[raw.UTEXT3] || '';
+  // 包数 / 排数 / 包型装车方式 仅「废纸预约」类型显示（官方 hide 条件）
+  const isWaste = raw.BILLTYPE_NAME === '废纸预约';
   return `
     <div class="form-section">
       <h3>预约信息</h3>
-      ${field('单据编号', raw.BILLCODE || '—', {muted: true})}
-      ${field('往来单位', raw.VENDOR_NAME || '—', {muted: true})}
-      ${field('厂名', raw.ORGANIZATION_NAME || '—', {req: true, link: true})}
-      ${field('预约日期', raw.BILLDATE ? raw.BILLDATE.slice(0,10) : '—', {req: true, arrow: true})}
-      ${field('预约类型', raw.BILLTYPE_NAME || '—', {req: true, arrow: true})}
+      ${field('单据编号', raw.BILLCODE, {muted: true})}
+      ${field('往来单位', raw.VENDOR_NAME, {muted: true})}
+      ${field('厂名', raw.ORGANIZATION_NAME, {req: true, link: true})}
+      ${field('到货日期', raw.BILLDATE ? raw.BILLDATE.slice(0,10) : '', {req: true, arrow: true})}
+      ${field('预约类型', raw.BILLTYPE_NAME, {req: true, arrow: true})}
       ${field('预约产品', product, {req: true, arrow: true})}
-      ${field('是否含票', '是', {})}
-      ${field('车辆牌照', raw.CARNUM || '—', {req: true})}
+      ${field('是否含票', hasTicket)}
+      ${field('车辆牌照', raw.CARNUM, {req: true})}
     </div>
     <div class="form-section">
       <h3>司机信息</h3>
       ${field('司机姓名', driver)}
       ${field('司机手机号', phone, {req: true})}
       ${renderLicensePhotos(photos)}
-      ${field('货主', raw.CREATOR || '—')}
+    </div>
+    ${isWaste ? `<div class="form-section">
+      <h3>装车信息</h3>
+      ${field('包数', raw.PACKNUM)}
+      ${field('排数', raw.UDEC1)}
+      ${field('包型装车方式', loadType)}
+    </div>` : ''}
+    <div class="form-section">
+      <h3>其他</h3>
+      ${field('货主', raw.REMARK)}
     </div>`;
 }
 

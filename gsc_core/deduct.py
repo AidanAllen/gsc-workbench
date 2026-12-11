@@ -23,7 +23,7 @@ styleId=6db5f9d8-7693-4efa-a79b-b2cf2da08e8b）得到的官方字段 label：
 import json
 
 # 版本号：口径发生任何变更都必须 +1，并在 tests/test_deduct_mapping.py 留回归用例
-MAPPING_VERSION = 2
+MAPPING_VERSION = 4
 
 # (结算列名, 中文标签, UDEC 候选[按优先级], 旧版回退列或 None)
 # 顺序即页面与 Excel 的展示顺序，不可随意调整。
@@ -44,6 +44,25 @@ DEDUCT_FIELDS = (
 # 扣点列 -> extra_fields 里的 UDEC 候选（按优先级）；二段字段在一段缺失时补充
 UDEC_CANDIDATES = {col: list(keys) for col, _label, keys, _legacy in DEDUCT_FIELDS}
 
+# ---- 对账单扣点口径（Excel 导出用，与质检扣点「值」口径不同） ----
+# 官方木片对账单的 7 个扣点列，直接取磅单 UDEC 原始字段，不经过 deduct1~9：
+#   非合约木片 -> UDEC2（非针叶木木片量！不是 UDEC20 非合约木片扣点）
+#   过大片 -> UDEC11 / 木屑 -> UDEC12 / 树皮 -> UDEC14 /
+#   木节 -> UDEC16 / 腐材 -> UDEC17 / 杂物 -> UDEC18
+# 依据：2026-12-12 用官方对账单（建晖-鼎荣 11.26-11.30 / 12.01-12.06）逐列比对
+# 磅单接口实时值，UDEC2 等 13 列全部吻合。
+# 关键：对账单「非合约木片」取 UDEC2（量），页面质检扣点「非合约木片扣点」取
+# UDEC20（扣点），二者是不同字段，不可混用。
+STATEMENT_DEDUCT_COLS = (
+    ("非合约木片", "UDEC2"),
+    ("过大片", "UDEC11"),
+    ("木屑", "UDEC12"),
+    ("树皮", "UDEC14"),
+    ("木节", "UDEC16"),
+    ("腐材", "UDEC17"),
+    ("杂物", "UDEC18"),
+)
+
 # 扣点列 -> 中文标签（web/orders_service.py 用它生成页面字段结构）
 DEDUCT_LABELS = {col: label for col, label, _keys, _legacy in DEDUCT_FIELDS}
 
@@ -57,11 +76,37 @@ LEGACY_COL_FALLBACK = {col: legacy for col, _label, _keys, legacy in DEDUCT_FIEL
 # track.py 的 POUND_FIELD_MAP 直接展开它，避免「读写两处各维护一份映射」。
 POUND_UDEC_FIELDS = {keys[0]: col for col, _label, keys, _legacy in DEDUCT_FIELDS}
 
-# 需要原样保留进 extra_fields 的 UDEC 字段全集（含二段与历史量口径 UDEC2）。
+# ---- 扩展扣点（页面展示口径，不进对账单结算） ----
+# 官方磅单页按「产品类型」互斥展示两组扣点（靠前端 hide 条件切换）：
+#   木片类（PAPERTYPE != 竹类 b5f9abcb-bdf2-d6dd-1ccc-981bae23f3a5）：
+#       9 个基础扣点 + UDEC34 发霉发黑片扣点
+#   竹类（PAPERTYPE == 竹类）：UDEC27/26/22/25/23/21 六个竹类扣点
+# 这些扩展扣点只用于页面展示、直接从 extra_fields 取原始 UDEC 值，
+# 不进 DEDUCT_FIELDS（结算/对账单口径），None 保持 None（前端显示「—」）。
+BAMBOO_DEDUCT_FIELDS = (
+    ("UDEC27", "杂物扣点"),
+    ("UDEC26", "废竹料扣点"),
+    ("UDEC22", "过大片扣点"),
+    ("UDEC25", "竹节扣点"),
+    ("UDEC23", "竹屑扣点"),
+    ("UDEC21", "超大片扣点"),
+)
+WOOD_EXTRA_DEDUCT = ("UDEC34", "发霉发黑片扣点")
+
+# 竹类产品类型 ID（官方 PAPERTYPE 下拉值）。用于判断磅单按「木片类」还是
+# 「竹类」展示扣点组：两组互斥，靠前端 hide 条件切换。
+BAMBOO_PAPERTYPE_ID = "b5f9abcb-bdf2-d6dd-1ccc-981bae23f3a5"
+
+# 磅单确认状态「9」——只有 STATUS=="9" 官方才显示扣点区块（hide 含 STATUS!="9"）。
+POUND_CONFIRMED_STATUS = "9"
+
+# 需要原样保留进 extra_fields 的 UDEC 字段全集（含二段、历史量口径 UDEC2 与扩展扣点）。
 # 读取侧 _pick 依赖这些原值，写入侧不能漏。
 UDEC_EXTRA_KEYS = tuple(sorted(
     {key for _col, _label, keys, _legacy in DEDUCT_FIELDS for key in keys}
     | {"UDEC1", "UDEC5", "UDEC6"}
+    | {key for key, _label in BAMBOO_DEDUCT_FIELDS}
+    | {WOOD_EXTRA_DEDUCT[0]}
 ))
 
 
@@ -118,4 +163,29 @@ def quality_deduct_values(pound):
         if legacy and not val and legacy_col:
             val = _num(pound.get(legacy_col))
         out[col] = round(val, 2) if val else 0.0
+    return out
+
+
+def statement_deduct_values(pound):
+    """返回对账单口径的 7 个扣点值 dict，键为 UDEC 字段名。
+
+    与 quality_deduct_values（质检扣点口径，deduct1~9）不同：这里直接取
+    磅单 UDEC 原始字段，其中「非合约木片」取 UDEC2（非针叶木木片量），
+    与官方对账单逐列一致。None 保持 None（导出留空），不做 0 兜底。
+    """
+    extra = _extra_of(pound)
+    return {key: _num(extra.get(key)) for _label, key in STATEMENT_DEDUCT_COLS}
+
+
+def bamboo_deduct_values(pound):
+    """返回扩展扣点的原始值 dict（页面展示口径，键为 UDEC 字段名）。
+
+    含 6 个竹类扣点 + UDEC34 发霉发黑片，直接从 extra_fields 取原始值；
+    不进结算、不做 0 兜底，None 保持 None（前端显示「—」）。
+    """
+    extra = _extra_of(pound)
+    out = {}
+    for key, _label in BAMBOO_DEDUCT_FIELDS:
+        out[key] = _num(extra.get(key))
+    out[WOOD_EXTRA_DEDUCT[0]] = _num(extra.get(WOOD_EXTRA_DEDUCT[0]))
     return out

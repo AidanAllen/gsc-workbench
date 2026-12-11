@@ -26,13 +26,15 @@ from gsc_core.scheduler import CronSchedule, CronError, describe
 class TaskRunner:
     """单个定时任务：后台线程 + cron 表达式调度 + 状态/日志。"""
 
-    def __init__(self, key, name, desc, default_cron, run_fn, deprecated=False):
+    def __init__(self, key, name, desc, default_cron, run_fn, deprecated=False,
+                 full_run_fn=None):
         self.key = key
         self.name = name
         self.desc = desc
         self.cron = default_cron          # cron 表达式字符串
         self._schedule = CronSchedule(default_cron)
         self.run_fn = run_fn              # callable(sso, log, owner)->str 结果摘要
+        self.full_run_fn = full_run_fn    # 全量执行的 run_fn；为 None 时任务不支持全量
         self.deprecated = deprecated      # 已并入其它任务：保留展示但拒绝启动
         self._stop_event = threading.Event()
         self._thread = None
@@ -61,6 +63,7 @@ class TaskRunner:
                 "active": self._running,
                 "executing": self._executing,
                 "deprecated": self.deprecated,
+                "full_supported": bool(self.full_run_fn),
                 "last_run": self.last_run,
                 "last_result": self.last_result,
             }
@@ -185,7 +188,7 @@ class TaskRunner:
             self._run_once()
         self._log("任务已停止")
 
-    def _run_once(self):
+    def _run_once(self, run_fn=None):
         with self._lock:
             if self._executing:
                 self._log("上一轮仍在执行，跳过本轮")
@@ -216,7 +219,7 @@ class TaskRunner:
             if not u or not p:
                 self._log("✗ 未配置凭据（.env 缺少 INSPUR_USERNAME/PASSWORD）")
                 return
-            result = self._exec_with_retry(u, p)
+            result = self._exec_with_retry(u, p, run_fn)
             if result is None:
                 return
             with self._lock:
@@ -243,14 +246,15 @@ class TaskRunner:
             except Exception:
                 pass
 
-    def _exec_with_retry(self, u, p):
+    def _exec_with_retry(self, u, p, run_fn=None):
         """执行任务，遇会话失效/瞬时故障时重新登录重试一次。"""
+        fn = run_fn or self.run_fn
         sso = InspurSsoSession(u, p)
         if not sso.login():
             self._log("✗ SSO 登录失败")
             return None
         try:
-            return self.run_fn(sso, self._log, self._owner)
+            return fn(sso, self._log, self._owner)
         except Exception as e:
             msg = str(e)
             transient = ("JSONDecodeError" in type(e).__name__ or "非 JSON" in msg
@@ -261,7 +265,7 @@ class TaskRunner:
             time.sleep(2)
             sso2 = InspurSsoSession(u, p)
             if sso2.login(force=True):
-                return self.run_fn(sso2, self._log, self._owner)
+                return fn(sso2, self._log, self._owner)
             self._log("  重试登录失败")
             return None
 
@@ -274,6 +278,21 @@ class TaskRunner:
                         daemon=True).start()
         self._log("手动触发一次执行")
         return True, "已触发执行"
+
+    def run_full_once_now(self):
+        """全量执行一次（进行中全量 + 已完成固定翻前 10 页，不早停）。
+
+        仅支持绑定了 full_run_fn 的任务；复用 _run_once 的单写锁 / 心跳 / 重试。
+        """
+        if not self.full_run_fn:
+            return False, "该任务不支持全量执行"
+        with self._lock:
+            if self._executing:
+                return False, "任务正在执行中，请稍候"
+        threading.Thread(target=self._run_once, args=(self.full_run_fn,),
+                         name=f"task-{self.key}-full", daemon=True).start()
+        self._log("手动触发全量执行（进行中全量 + 已完成前 10 页）")
+        return True, "已触发全量执行"
 
 
 # ---------------------------------------------------------------------------
@@ -481,9 +500,10 @@ UNSETTLED_LIMIT = 50             # 每轮最多重抓多少笔未结算单
 EARLY_STOP_IDLE_BATCHES = 3      # 已完成扫描：连续多少批无新增/无缺口才停
 COMPLETED_BATCH_PAGES = 3        # 已完成扫描：每批拉 3 页
 COMPLETED_MAX_PAGES = 50
+FULL_COMPLETED_PAGES = 10        # 全量执行：已完成固定翻满前 N 页（不早停）
 
 
-def run_unified_sync(sso, log, owner=None):
+def run_unified_sync(sso, log, owner=None, full=False):
     """五段式统一同步，一个任务覆盖原来的两个任务。
 
     ① 拉取  进行中全量 + 已完成按批扫描（带早停）
@@ -495,6 +515,9 @@ def run_unified_sync(sso, log, owner=None):
     ③ 是这次整合的关键：旧实现里「移出进行中」的订单只补缺磅单的，
     已有磅单但结算字段为空的一律不碰，全靠另一个任务兜底，而那个任务
     又会提前停止——「状态变了但磅单没更新」就是这么来的。
+
+    full=True 为「全量执行」：已完成固定翻满前 FULL_COMPLETED_PAGES 页、
+    不早停，用于一次性补全历史已完成数据（进行中仍是全量）。
     """
     t0 = time.time()
     run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -578,12 +601,15 @@ def run_unified_sync(sso, log, owner=None):
             with_images=True, log=log, scope="transition", task_key="sync", owner=owner))
 
     # ---- ④ 已完成：按批扫描，连续 N 批既无新增也无缺口才停 ----
+    # 全量执行（full）时不早停，固定翻满前 FULL_COMPLETED_PAGES 页。
     pages = iter_order_pages(sso.gsc, GROUPS["已完成"], 100)
     scanned = idle = 0
     stopped_early = False
     completed_rows, new_completed = [], []
-    while scanned < COMPLETED_MAX_PAGES:
-        batch = list(islice(pages, COMPLETED_BATCH_PAGES))
+    max_pages = FULL_COMPLETED_PAGES if full else COMPLETED_MAX_PAGES
+    batch_size = 1 if full else COMPLETED_BATCH_PAGES
+    while scanned < max_pages:
+        batch = list(islice(pages, batch_size))
         if not batch:
             break
         batch_rows = [r for page in batch for r in page]
@@ -606,6 +632,10 @@ def run_unified_sync(sso, log, owner=None):
         new_completed += fresh
         lacking = [r for r in batch_rows
                    if not tk.has_pound(r.get("ID") or r.get("BILLCODE") or "")]
+        if full:
+            # 全量执行：逐页推进，不因无新增/无缺口提前停止
+            log(f"  已完成 第 {scanned} 页：新增 {len(fresh)} / 缺磅单 {len(lacking)}")
+            continue
         if fresh or lacking:
             idle = 0
             log(f"  已完成 第 {first}-{scanned} 页：新增 {len(fresh)} / 缺磅单 {len(lacking)}，继续")
@@ -655,7 +685,8 @@ def run_unified_sync(sso, log, owner=None):
     summary = (f"进行中 {len(online)} 条（新增 {len(new_ids)} / 变更 {len(changed)} / "
                f"移出 {len(removed)}，其中删除 {len(removed) - len(removed_active)}）"
                f" | 已完成扫描 {scanned} 页（新增 {len(new_completed)}"
-               f"{'，提前停止' if stopped_early else ''}）"
+               f"{'，提前停止' if stopped_early else ''}"
+               f"{'，全量' if full else ''}）"
                f" | 磅单写入 {st['written']} | 跳过 {st['skip']} | 失败 {st['fail']}"
                f" | 照片 {st['photos']} 张 | 驾驶证 {license_count} 张"
                f" | 未结算重抓 {len(unsettled)}（转结算 {recheck}）| 用时 {dur}s")
@@ -672,6 +703,14 @@ def run_unified_sync(sso, log, owner=None):
     return summary
 
 
+def run_full_sync(sso, log, owner=None):
+    """全量执行：进行中全量 + 已完成固定翻前 FULL_COMPLETED_PAGES 页（不早停）。
+
+    供「全量执行」按钮一次性补全历史已完成数据用，不参与 cron 调度。
+    """
+    return run_unified_sync(sso, log, owner, full=True)
+
+
 TASKS = {
     "sync": TaskRunner(
         "sync", "统一同步",
@@ -679,7 +718,7 @@ TASKS = {
         "新增/变更/**移出进行中**的订单统一刷新磅单与照片，再按批扫描已完成（连续 3 批无变化才停），"
         "最后重抓本地已有磅单但未结算的订单（受每轮上限与账龄约束）；三条路径共用幂等写入口，"
         "跨进程单写锁保护，跳过与失败分开计数并留痕",
-        "0 8-23 * * *", run_unified_sync),
+        "0 8-23 * * *", run_unified_sync, full_run_fn=run_full_sync),
     "orders": TaskRunner(
         "orders", "进行中订单刷新（已并入统一同步）",
         "旧入口，已并入「统一同步」。保留仅为兼容与回滚，启动会被拒绝；"

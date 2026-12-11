@@ -3,11 +3,28 @@
 import os
 
 from gsc_core.common import GROUPS, IMAGE_DIR, IMAGE_EXTS, query_orders
-from gsc_core.deduct import DEDUCT_LABELS, quality_deduct_values
+from gsc_core.deduct import (
+    DEDUCT_LABELS, BAMBOO_DEDUCT_FIELDS, WOOD_EXTRA_DEDUCT,
+    BAMBOO_PAPERTYPE_ID, POUND_CONFIRMED_STATUS,
+    quality_deduct_values, bamboo_deduct_values, _extra_of,
+)
 from gsc_core.track import get_pound
 
-# 供货跟踪（电子磅单）字段结构，来自 GSC 供货跟踪页（styleId 6db5f9d8）。
-# 质检扣点的标签只以 gsc_core.deduct 为准，这里不重复维护一份。
+# 供货跟踪（电子磅单）字段结构，来自 GSC 供货跟踪页（styleId 6db5f9d8）
+# 的 ControlConfig.label（权威字段中文名）与 LayoutConfig.childs（展示顺序），
+# 以及 ControlConfig.express.hide（每个字段的显隐条件）。
+#
+# 字段项有两种写法：
+#   (label, key)                 —— 无条件，恒显示
+#   (label, key, hide_expr)      —— 带官方 hide 条件，见 _field_visible()
+# hide_expr 用 (状态字段, 目标值, 隐藏比较) 表达，与官方 hide 表达式一一对应：
+#   官方 hide 条件                  → hide_expr
+#   QUALITYINSPECTIONSTATUS != '9' → ("QUALITYINSPECTIONSTATUS", "9", "!=")
+#   CALCULATESTATUS == '9'         → ("CALCULATESTATUS", "9", "==")
+#   STATUS != "9"                  → ("STATUS", "9", "!=")
+#
+# 「质检扣点」区块按「产品类型」互斥且仅 STATUS=="9" 显示，不进这个静态结构，
+# 由 build_track 动态拼装（见 _deduct_section）。
 TRACK_SECTIONS = [
     ("基础信息", [
         ("流水号", "sno"), ("供应商", "vendor_name"), ("车牌号", "car_num"),
@@ -17,19 +34,25 @@ TRACK_SECTIONS = [
         ("排队时间", "queue_time"), ("入厂过磅时间", "enter_time"),
         ("出厂过磅时间", "out_time"),
     ]),
-    ("结算品类", [
+    ("品类", [
         ("结算品类", "product_name"),
     ]),
     ("重量信息", [
         ("毛重", "gross_weight"), ("皮重", "tare_weight"),
-        ("净重", "net_weight"), ("扣重", "deduct_weight"),
+        # 官方两个「净重」互斥：质检完成前显示司磅净重(NETWEIGHT)，质检完成后
+        # 显示结算净重(SOURCEID_NETWEIGHT)。
+        ("净重", "net_weight", ("CALCULATESTATUS", "9", "==")),
+        ("净重", "settle_net_weight", ("QUALITYINSPECTIONSTATUS", "9", "!=")),
+        ("扣重", "deduct_weight"),
     ]),
     ("价格金额", [
-        ("结算重量", "settle_weight"), ("结算价格", "settle_price"),
-        ("结算金额", "settle_amount"), ("总扣点", "total_deduct"),
+        ("结算重量", "settle_weight", ("STATUS", "9", "!=")),
+        ("结算价格", "settle_price"),
+        ("结算金额", "settle_amount", ("STATUS", "9", "!=")),
+        ("总扣点", "total_deduct", ("STATUS", "9", "!=")),
+        ("合格比例%", "qualified_proportion"),
+        ("水分", "moisture", ("STATUS", "9", "!=")),
     ]),
-    ("质检扣点", [("水分", "moisture")]
-     + [(label, key) for key, label in DEDUCT_LABELS.items()]),
 ]
 
 # 列表页每行展示的磅单字段
@@ -80,6 +103,52 @@ def query_orders_page(group=None, keyword=None, status=None, enter_date_start=No
     }
 
 
+def _field_visible(hide_expr, extra):
+    """按官方 hide 表达式判断字段是否显示（hide 为真则隐藏，取反得显示）。"""
+    field, target, op = hide_expr
+    val = str(extra.get(field)) if extra.get(field) is not None else None
+    if op == "!=":
+        hidden = val != target
+    else:  # "=="
+        hidden = val == target
+    return not hidden
+
+
+def _deduct_section(pound, extra):
+    """按官方 hide 条件动态生成「质检扣点」区块（互斥展示，STATUS=="9" 才显示）。
+
+    官方两组扣点的显隐规则（ControlConfig.express.hide 取反）：
+      - 木片类扣点（9 基础 + UDEC34）：显示 ⇔ PAPERTYPE != 竹类 且 STATUS == "9"
+      - 竹类扣点（UDEC27/26/22/25/23/21）：显示 ⇔ PAPERTYPE == 竹类 且 STATUS == "9"
+    即：同一单只显示其中一组；STATUS != "9"（未确认）时两组都不显示。
+    """
+    if str(extra.get("STATUS")) != POUND_CONFIRMED_STATUS:
+        return None
+    if extra.get("PAPERTYPE") == BAMBOO_PAPERTYPE_ID:
+        fields = [(label, udec) for udec, label in BAMBOO_DEDUCT_FIELDS]
+    else:
+        fields = [(label, key) for key, label in DEDUCT_LABELS.items()]
+        fields.append((WOOD_EXTRA_DEDUCT[1], WOOD_EXTRA_DEDUCT[0]))
+    return ("质检扣点", fields)
+
+
+def _apply_hide(sections, extra):
+    """对每个带 hide_expr 的字段按官方条件过滤，返回过滤后的 sections。"""
+    result = []
+    for title, fields in sections:
+        kept = []
+        for item in fields:
+            if len(item) == 3:  # (label, key, hide_expr)
+                label, key, hide_expr = item
+                if _field_visible(hide_expr, extra):
+                    kept.append((label, key))
+            else:
+                kept.append(item)
+        if kept:
+            result.append((title, kept))
+    return result
+
+
 def build_track(order):
     """供货跟踪数据：有磅单则给统一口径的字段，否则只给提示信息。"""
     if pound := get_pound(order["id"]):
@@ -87,9 +156,19 @@ def build_track(order):
         # 「扣点率」(LARGEAREA/BARK/INEPTMATERIAL/BAMBOOCHIPS)，不能直接展示。
         base = dict(pound)
         base.update(quality_deduct_values(pound))
+        # 扩展扣点（竹类 6 个 + UDEC34 发霉发黑片）从 extra_fields 取原始值
+        base.update(bamboo_deduct_values(pound))
+        # 合格比例 / 净重（结算）：不在 POUND_FIELD_MAP，走 extra_fields 原样保留
+        extra = _extra_of(pound)
+        base["qualified_proportion"] = extra.get("QUALIFIEDPROPORTION")
+        base["settle_net_weight"] = extra.get("SOURCEID_NETWEIGHT")
+        # 按官方 hide 条件逐字段过滤；再按产品类型/确认状态拼装「质检扣点」区块
+        sections = _apply_hide(TRACK_SECTIONS, extra)
+        if deduct_section := _deduct_section(pound, extra):
+            sections.append(deduct_section)
         return {
             "available": True,
-            "sections": TRACK_SECTIONS,
+            "sections": sections,
             "base": base,
             "photos": list_photos(order["_raw"].get("BILLCODE", "")),
             "message": "",

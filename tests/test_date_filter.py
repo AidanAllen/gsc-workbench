@@ -136,7 +136,7 @@ def main():
               date_type="pound"), [])
     check("不传日期不筛选", len(cm.query_orders()), 5)
 
-    # ---- 隐藏单仍不进入筛选结果 ----
+    # ---- 作废单仍命中；线上物理删除单不再命中 ----
     conn = sqlite3.connect(cm.DB_PATH)
     try:
         conn.execute("UPDATE orders SET voided=1 WHERE id='O2'")
@@ -144,12 +144,14 @@ def main():
         conn.commit()
     finally:
         conn.close()
-    check("作废单不再命中录单口径",
+    # 作废单（voided）仍属于「已完成」，继续命中筛选（与线上 Total 口径一致）
+    check("作废单仍命中录单口径",
           ids(enter_date_start="2026-12-02", enter_date_end="2026-12-02",
-              date_type="create"), [])
+              date_type="create"), ["O2"])
+    # 删除单（deleted）隐藏，O3 不再命中；O2 作废但仍在，磅单口径命中 O1/O2
     check("删除单不再命中磅单口径",
           ids(enter_date_start="2026-12-02", enter_date_end="2026-12-02",
-              date_type="pound"), ["O1"])
+              date_type="pound"), ["O1", "O2"])
 
     # ---- 无日期订单不被任何区间命中 ----
     put_order("O9", "")

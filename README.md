@@ -33,6 +33,7 @@
 - [注意事项](#注意事项)
 - [版本历史](#版本历史)
 - [项目交接与恢复指南](docs/PROJECT_HANDOVER.md)（换电脑 / 新环境必读）
+- [开发经验与踩坑记录](docs/EXPERIENCE.md)（字段口径 / 环境坑 / 测试约定）
 
 ---
 
@@ -226,8 +227,7 @@ gsc-workbench/
 │   └── reset_admin_password.py  # 忘记管理员密码时，本机重置（见「登录门禁」）
 ├── docs/
 │   ├── PROJECT_HANDOVER.md   #   换电脑恢复 + 全部会话改动总览（交接必读）
-│   ├── CHANGELOG-2026-12-09-identity.md
-│   │                         #   用户 ID 自动获取改动说明
+│   ├── EXPERIENCE.md         #   开发经验与踩坑记录（最终结论 + 可复用经验）
 │   └── _source_evidence.md   #   字段与接口取值的源码级核查记录
 ├── assets/gsc.ico            #   面板 / exe / 托盘图标（九档）
 ├── tests/                    #   独立测试脚本（见「测试」）
@@ -263,11 +263,24 @@ gsc-workbench/
 | 扣点**值**（结算口径，真正扣重） | UDEC11 / 12 / 14 / 16 / 17 / 18 / 19 / 20 / 21 | 过大片 / 木屑碎末 / 树皮树枝 / 木节 / 腐材 / 杂物 / 杂物个数 / 非合约木片 / 超大片 |
 | 「量」字段（非扣点） | UDEC1 / UDEC2 | 杂物个数 / 非针叶木木片量 |
 
-- 对账单 / 结算单的扣点列、网站详情页「质检扣点」区域统一取扣点**值**，映射集中在 `gsc_core/deduct.py` 的 `quality_deduct_values()`，抓取 / 网站 / 导出共用。
+- 网站详情页「质检扣点」区域取扣点**值**，映射集中在 `gsc_core/deduct.py` 的 `quality_deduct_values()`（deduct1~9），抓取 / 网站共用。
+- **对账单 / 结算单的扣点列走独立口径** `statement_deduct_values()`（`gsc_core/deduct.py`）：直接取磅单 UDEC 原始字段，其中「非合约木片」取 `UDEC2`（非针叶木木片量），过大片/木屑/树皮/木节/腐材/杂物取 `UDEC11/12/14/16/17/18`。依据 2026-12-12 用官方对账单（建晖-鼎荣 11.26-11.30 / 12.01-12.06）逐列比对磅单接口实时值，13 列全部吻合。
 - 采用**多候选兼容**：新字段优先（UDEC11/20），旧值回退（如非合约木片 11 月在 deduct6），绝不使用存「率」的 deduct2/3/5 列。
-- `UDEC1/UDEC2` 是「量」不是扣点，早期误当扣点，已修正。
+- `UDEC1/UDEC2` 是「量」不是「扣点」——但注意官方对账单的「非合约木片」列绑的是 `UDEC2`（量），与质检扣点「非合约木片扣点」`UDEC20` 是不同字段，不可混用。
 - 验证：11 月基准 56 笔 392/392 全吻合；12 月新数据 UDEC11/UDEC20 正确取到。
 - **结算重量 = 司磅重量 ×（1 − 总扣点 / 100）**，司磅重量取 `NETWEIGHT`（净重），56/56 验证。
+
+> **扩展扣点（页面展示口径，不进结算）**：官方磅单页按「产品类型」互斥展示两组扣点，且仅 `STATUS=="9"`（已确认）才显示——木片类（`PAPERTYPE` 非竹类）显示 9 个基础扣点 + `UDEC34` 发霉发黑片扣点；竹类（`PAPERTYPE=b5f9abcb-...`）显示 `UDEC27/26/22/25/23/21` 六个竹类扣点；`STATUS!="9"`（未确认）时两组都不显示。这些字段由 `gsc_core/deduct.py` 的 `bamboo_deduct_values()` 从 `extra_fields` 取原始值，供货跟踪页 `build_track` 按产品类型/状态动态拼装「质检扣点」区块（`web/orders_service.py` 的 `_deduct_section`），仅用于页面展示，不进对账单 / 结算。
+
+### 页面字段对齐官方
+
+- 供货跟踪页（磅单 `styleId=6db5f9d8`）与预约单详情页（`styleId=af530589`）的字段 label、展示顺序、取值均以 GSC 表单设计元数据 `MobileForm/getAll` 的 `ControlConfig.label` 与 `LayoutConfig.childs` 为唯一权威来源，抓取结果见 `gsc_meta.json`。
+- 关键 label：磅单 `SOURCEID_CUSTOMERID_NAME`=供应商、`PAPERTYPE_NAME`=结算品类、`UDEC20`=非合约木片扣点、`QUALIFIEDPROPORTION`=合格比例%、`SOURCEID_NETWEIGHT`=净重（结算）；预约单 `VENDOR_NAME`=往来单位、`ORGANIZATION_NAME`=厂名、`BILLDATE`=到货日期、`BILLTYPE_NAME`=预约类型、`PRODUCTTYPE_NAME`=预约产品、`CARNUM`=车辆牌照、`REMARK`=货主、`UTEXT1`=是否含票（0 否 / 1 是）。
+- 预约单「包数 / 排数 / 包型装车方式」仅「废纸预约」类型显示（官方 `hide` 条件），`CREATOR`（创建人）不在官方展示列表内。
+- 供货跟踪页逐字段 `hide` 条件（官方 `ControlConfig.express.hide` 1:1 复现，见 `web/orders_service.py` 的 `_field_visible` / `_deduct_section`）：
+  - `净重` 两个字段互斥——`NETWEIGHT`（司磅净重）在 `CALCULATESTATUS=="9"`（计算完成）时隐藏；`SOURCEID_NETWEIGHT`（结算净重）在 `QUALITYINSPECTIONSTATUS!="9"`（质检未完成）时隐藏。
+  - `结算重量(UDEC3)` / `结算金额(UDEC4)` / `总扣点(TOTALDEDUCTIONPOINTS)` / `水分(MOISTURE)` 仅在 `STATUS=="9"`（已确认）时显示。
+  - `结算价格(SETTLEMENTPRICE)` / `合格比例%(QUALIFIEDPROPORTION)` 无 `hide` 条件，恒显示。
 
 核查全过程见 [`docs/_source_evidence.md`](docs/_source_evidence.md)。
 

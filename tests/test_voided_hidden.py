@@ -1,11 +1,13 @@
-"""作废单隐藏（预约作废 5 / 过号作废 6）。
+"""作废单标记（预约作废 5 / 过号作废 6）。
 
 按前端列表设计元数据（MobileForm/getAll）的权威口径：
-PREORDERSTATUS = 5（预约作废）或 6（过号作废）即作废，与 deleted（线上物理删除）
-一样由列表与导出统一隐藏，但保留本地记录可追溯。状态回转时标记自动归零。
+PREORDERSTATUS = 5（预约作废）或 6（过号作废）即作废，用 voided 标记。
+作废单仍属于「已完成」分组，计入列表 / 统计 / 导出（与线上 getListPage 的
+Total 口径一致），仅在未结算重抓队列等抓取层排除；线上物理删除（deleted）
+仍统一隐藏。状态回转时标记自动归零。
 
 覆盖：新库建列、旧库迁移回填与幂等、字符串/数字状态、状态回转、
-列表/统计/导出过滤、与 deleted 标记并存、json 非法不报错。
+列表/统计/导出口径、与 deleted 标记并存、json 非法不报错。
 
 用法：python tests/test_voided_hidden.py
 """
@@ -99,15 +101,17 @@ def main():
     check("再次作废可重新标记", flag("B"), 1)
 
     codes = [r["bill_code"] for r in cm.query_orders()]
-    check("列表不含预约作废单", "BC-B" in codes, False)
-    check("列表不含过号作废单", "BC-C" in codes, False)
+    # 作废单（预约作废5/过号作废6）不再从展示层隐藏，仍计入「已完成」，
+    # 与线上 getListPage 的 Total 口径一致；只有线上物理删除（deleted）才隐藏。
+    check("列表含预约作废单", "BC-B" in codes, True)
+    check("列表含过号作废单", "BC-C" in codes, True)
     check("列表保留正常完成单", "BC-A" in codes, True)
-    # 此刻库中 A/E 为正常单，B/C/D 作废，F 尚未创建
-    check("统计不含作废单", cm.db_stats()["groups"].get("已完成"), 2)
+    # 此刻库中 A/B/C/D/E 均在已完成分组且均非 deleted：A(4) B(5) C(6) D(5) E(7)
+    check("统计含作废单", cm.db_stats()["groups"].get("已完成"), 5)
 
     exp_codes = [r["sno"] for r in ex.collect_rows(group="已完成")]
-    check("导出不含预约作废单", "BC-B" in exp_codes, False)
-    check("导出不含过号作废单", "BC-C" in exp_codes, False)
+    check("导出含预约作废单", "BC-B" in exp_codes, True)
+    check("导出含过号作废单", "BC-C" in exp_codes, True)
     check("导出保留正常完成单", "BC-A" in exp_codes, True)
 
     # 与 deleted 并存：线上物理删除的单即使状态不是 5/6 也要隐藏

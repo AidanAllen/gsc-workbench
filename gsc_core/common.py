@@ -568,8 +568,11 @@ def query_orders(group=None, keyword=None, status=None, enter_date_start=None,
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
+        # 展示层只隐藏「线上已物理删除」的单（deleted），不隐藏作废单（voided）：
+        # 作废单（预约作废5/过号作废6）仍属于「已完成」分组，需计入总数与导出，
+        # 与线上 getListPage 的 Total 口径保持一致。作废单仅在未结算重抓队列等抓取层排除。
         sql, params = ("SELECT * FROM orders "
-                       "WHERE COALESCE(deleted,0)=0 AND COALESCE(voided,0)=0"), []
+                       "WHERE COALESCE(deleted,0)=0"), []
         if group:
             sql += " AND group_name = ?"
             params.append(group)
@@ -623,9 +626,11 @@ def db_stats():
     """各分组订单数与磅单总数。"""
     conn = sqlite3.connect(DB_PATH)
     try:
+        # 统计同样只排除线上已物理删除的单，作废单计入「已完成」总数，
+        # 与 query_orders / 线上 Total 口径一致。
         groups = {g: c for g, c in conn.execute(
             "SELECT group_name, COUNT(*) FROM orders "
-            "WHERE COALESCE(deleted,0)=0 AND COALESCE(voided,0)=0 "
+            "WHERE COALESCE(deleted,0)=0 "
             "GROUP BY group_name")}
         pound_count = conn.execute("SELECT COUNT(*) FROM track_pound").fetchone()[0]
     finally:

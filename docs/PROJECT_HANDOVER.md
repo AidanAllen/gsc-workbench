@@ -1,7 +1,7 @@
 # GSC 工作台 · 项目交接与恢复指南
 
 > **用途**：把分散在多次会话中的改动与决策沉淀到仓库内。换电脑后 clone 仓库，照本文档即可独立恢复使用，不依赖聊天记录或本机记忆。
-> **覆盖时间**：2026-12-06 ~ 2026-12-09
+> **覆盖时间**：2026-12-06 ~ 2026-12-12
 > **仓库**：https://github.com/AidanAllen/gsc-workbench （私有；旧地址 `AidanAllen/gsc-login` 会自动跳转）
 > **一句话定位**：建晖 GSC 木片预约数据工作台——纯 HTTP 抓取预约单 / 磅单 / 质检与过磅照片，本地 SQLite 存储，网页展示 + 定时同步 + 对账单/结算单 Excel 导出，附 Windows 可视化面板。
 
@@ -105,11 +105,12 @@
 - **命名陷阱**：按钮名与产物名不一致，见上。
 - 结算单价格口径含税单价 = GSC 结算价格 + `SETTLE_PRICE_ADJUST`（-5），含税总价 = 四舍五入后的乘积。
 
-### 4.5 质检扣点口径（12-07，反复修正后才定稿）
+### 4.5 质检扣点口径（12-07 起反复修正，12-12 定稿）
 - GSC 磅单有「率」（LARGEAREA/BARK 等，仅质检参考）与「值」（UDEC 系列，结算口径）两套字段，旧版误把「率」写进扣点列，经多轮对账才定位。
 - 最终权威依据来自 GSC 表单设计元数据 `MobileForm/getAll` 的控件 label，而非猜测。
 - 口径统一到 `gsc_core/deduct.py` 单一来源，抓取 / 网站 / 导出三处共用，禁止各自内联。
-- 详见 README「质检扣点口径」节与 `docs/_source_evidence.md`。
+- **12-12 定稿（对账单 vs 质检扣点分开）**：用官方对账单逐列比对钉死——对账单「非合约木片」列取 `UDEC2`（非针叶木木片量），质检扣点「非合约木片扣点」取 `UDEC20`。故新增 `statement_deduct_values()`（对账单口径）与 `quality_deduct_values()`（质检口径）分离。
+- 详见 README「质检扣点口径」节、`docs/_source_evidence.md` 与 `docs/EXPERIENCE.md`。
 
 ### 4.6 定时任务与统一同步（12-06 ~ 12-08）
 - 定时任务从 `time.sleep` 轮询改为 cron 调度（`0 8-23 * * *`）；任务开关与 cron 持久化到数据库，重启自动恢复。
@@ -136,7 +137,22 @@
 ### 4.10 用户 ID 自动获取（12-09）
 - 新增 `gsc_core/identity.py`，登录成功后从 `userinfos/data` 取 `userInfo.id` 注入；抓取侧与加密侧统一动态读取。
 - `.env` 不再需要 `GSC_CREATOR_ID`（仅作未登录时的兼容回退）。
-- 新增 `tests/test_identity.py`；变更说明见 `docs/CHANGELOG-2026-12-09-identity.md`。
+- 新增 `tests/test_identity.py`。
+
+### 4.11 登录门禁、供应商配置与移动端（12-10）
+- 工作台独立账号体系：`web/auth_service.py`（PBKDF2 加盐哈希 + `logs/auth.json`）、Cookie 会话（`logs/sessions.json`）+ IP 绑定 + 记住我 30 天。
+- 角色权限（admin/user）：普通用户只能访问木片预约页；管理员可访问用户管理/供应商配置。
+- 上游供应商配置（`gsc_core/common.py` suppliers/supply_type_config 表）：公司名、供货类型（先货后款/先款后货）、单价减价（可自定义金额）、购销合同编号、图标字。
+- 导出弹窗选供应商决定结算单乙方名与减价；结算单「第 X 期」文案 + 合同编号可配置。
+- 客户名/乙方名脱敏：从硬编码改为会话接口 `userinfos/data` 动态获取 + 本地 `gsc_session` 表缓存。
+- 管理员密码重置脚本 `scripts/reset_admin_password.py`。
+- 目录重命名 `gsc_login` → `gsc_core`。
+
+### 4.12 页面字段对齐官方 + 对账单口径修正（12-12）
+- 供货跟踪页 / 预约单详情页的字段 label、展示顺序、显隐条件 1:1 复现 GSC 官方（权威依据 = `MobileForm/getAll` 的 `ControlConfig.label` + `LayoutConfig.childs` + `express.hide`）。
+- 空值显示空白（去掉「—」占位），与官方「空即空」一致。
+- **对账单扣点取值修正**：官方对账单「非合约木片」列 = `UDEC2`，项目原取 `UDEC20` 导致导出全错；新增 `statement_deduct_values()` 独立口径 + 全量重抓 212 笔磅单补齐 UDEC2/UDEC12。
+- 日期筛选用 `date_type="pound"`（磅单日期）对齐官方对账单。
 
 ---
 
@@ -145,6 +161,8 @@
 | 决策 | 内容 |
 |---|---|
 | 扣点口径单一来源 | 只改 `gsc_core/deduct.py`；`DEDUCT_FIELDS` 含 `MAPPING_VERSION`，口径变更须 +1 并同步改 `test_deduct_mapping.py`、补回归用例 |
+| 对账单 vs 质检扣点分离 | 对账单「非合约木片」取 `UDEC2`（`statement_deduct_values`），质检扣点「非合约木片扣点」取 `UDEC20`（`quality_deduct_values`），两者不可混用 |
+| 日期筛选口径 | 导出对账单一律用磅单日期（`date_type="pound"`），不是录单日期 |
 | 金额计算 | 一律用 `Decimal` + `ROUND_HALF_UP`，**不要用 float `round()`**（会少算 1 分） |
 | 司磅重量 | = 净重 = 毛重 − 皮重 = `NETWEIGHT` 裸字段；`SOURCEID_NETWEIGHT` 是结算净重，不要混用 |
 | 统一同步 | 五段式 + 单写锁 + 写边界 + 幂等 + 回执；`orders`/`completed` 是 deprecated 别名，启动会被拒绝 |
@@ -211,7 +229,7 @@ python tests/test_golden_sensitivity.py   # 基准灵敏度双向验证
 | 文档 | 内容 |
 |---|---|
 | `README.md` | 使用说明：快速开始、日常使用、配置、核心机制、测试 |
-| `docs/CHANGELOG-2026-12-09-identity.md` | 用户 ID 自动获取改动的团队变更说明 |
+| `docs/EXPERIENCE.md` | 开发经验与踩坑记录（最终正确结论 + 可复用经验） |
 | `docs/_source_evidence.md` | GSC 扣点字段映射的源码级核查证据 |
 | `docs/PROJECT_HANDOVER.md` | 本文档：换电脑恢复 + 全部会话改动总览 |
 

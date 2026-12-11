@@ -516,7 +516,8 @@ class Handler(BaseHandler):
             else:
                 action = {"/api/tasks/start": task.start,
                          "/api/tasks/stop": task.stop,
-                         "/api/tasks/run_once": task.run_once_now}.get(path)
+                         "/api/tasks/run_once": task.run_once_now,
+                         "/api/tasks/run_full": task.run_full_once_now}.get(path)
                 if action is None:
                     self._send({"error": "not found"}, 404)
                     return

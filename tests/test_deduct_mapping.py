@@ -39,7 +39,7 @@ def pound(extra=None, cols=None):
 
 def main():
     # ---- 1. 单一来源：结构、顺序、派生视图 ----
-    check("MAPPING_VERSION 锁定为 2", d.MAPPING_VERSION, 2)
+    check("MAPPING_VERSION 锁定为 4", d.MAPPING_VERSION, 4)
     check("扣点字段共 9 个", len(d.DEDUCT_FIELDS), 9)
     check("列顺序为 deduct1~9",
           [col for col, _l, _k, _g in d.DEDUCT_FIELDS],
@@ -72,7 +72,7 @@ def main():
         "UDEC17": "3.1", "UDEC16": "0",    # 腐材/木节
         "UDEC14": "0.5", "UDEC15": "0",    # 树皮一段/二段
         "UDEC19": "0", "UDEC18": "0.7",    # 杂物个数/杂物
-        "UDEC20": "1.2", "UDEC21": "0",    # 非合约木片/超大片
+        "UDEC20": "1.2", "UDEC21": "0",    # 非针叶木/超大片
     }
     check("新版行九字段取值", d.quality_deduct_values(pound(full)), {
         "deduct1": 1.5, "deduct2": 2.25, "deduct3": 3.1, "deduct4": 0.0,
@@ -94,7 +94,7 @@ def main():
         cols={"deduct1": "4.4", "deduct7": "0.6", "deduct6": "2.1", "deduct2": "9.9"}))
     check("旧版行 木屑回退 deduct1", legacy["deduct1"], 4.4)
     check("旧版行 杂物回退 deduct7", legacy["deduct7"], 0.6)
-    check("旧版行 非合约木片回退 deduct6", legacy["deduct8"], 2.1)
+    check("旧版行 非针叶木回退 deduct6", legacy["deduct8"], 2.1)
     check("旧版行 不在白名单的列不回退", legacy["deduct2"], 0.0)
 
     # ---- 5. 率字段一律不进结算 ----
@@ -103,7 +103,7 @@ def main():
          "BAMBOOCHIPS": "66", "BAMBOOJOINT": "55", "SHAVINGS": "44"}))
     check("扣点率字段全部不采用", all(v == 0.0 for v in rates.values()), True)
 
-    # ---- 6. 历史量口径 UDEC2 作非合约木片候选 ----
+    # ---- 6. 历史量口径 UDEC2 作非针叶木候选 ----
     check("UDEC2 历史量口径仍可取",
           d.quality_deduct_values(pound({"UDEC2": "3.3"}))["deduct8"], 3.3)
     check("UDEC20 优先于 UDEC2",
