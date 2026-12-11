@@ -590,9 +590,13 @@ function renderGrid(tasks) {
 
 let lastSig = "";
 
+// 面板可见性：父窗口 switchTab 时通过 postMessage 告知。iframe 用 display:none 隐藏
+// 不会触发本页的 visibilitychange，故需父窗口显式同步，据此暂停/恢复 5 秒轮询。
+let isVisible = true;
+
 async function loadAll(force) {
-  // 后台标签页不轮询，回前台立刻补一次
-  if (document.hidden && !force) return;
+  // 后台标签页或隐藏面板不轮询，回前台/可见时立刻补一次
+  if ((document.hidden || !isVisible) && !force) return;
   try {
     const [tasks, stats, receipt, skips] = await Promise.all([
       fetch(API + "/tasks").then(r => r.json()),
@@ -737,6 +741,16 @@ document.addEventListener("keydown", e => {
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) loadAll(true);
+});
+
+// 父窗口告知面板可见性（切走=隐藏，切回=可见）。可见时立即补刷一次，隐藏时停止轮询。
+window.addEventListener("message", e => {
+  const d = e.data;
+  if (d && d.type === "gsc:visibility") {
+    const next = !!d.visible;
+    if (next && !isVisible) loadAll(true);
+    isVisible = next;
+  }
 });
 
 loadAll(true);

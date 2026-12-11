@@ -73,7 +73,13 @@
   }
   .badge.admin { background: #f2f4f7; color: var(--text-2); }
   .badge.user { background: var(--primary-soft); color: var(--primary); }
+  .badge.online { background: var(--green-soft, #e6f7ec); color: var(--green, #1a9c5b); }
+  .badge.offline { background: var(--text-4, #f2f4f7); color: var(--text-3, #9aa3af); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+  .dot.online { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.15); }
+  .dot.offline { background: #c3c9d2; }
   .c-time { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+  .sess-ip { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--text-3); }
   .act {
     margin-right: 8px; color: var(--primary); cursor: pointer; font-size: 12px;
     background: none; border: 1px solid transparent; padding: 5px 10px;
@@ -162,6 +168,18 @@
   </div>
 
   <div class="card">
+    <h2>登录会话</h2>
+    <div class="desc">合并展示「当前在线」与「有效登录」用户。在线 = 15 分钟内有操作；离线但会话未过期仍视为有效登录。会话未过期前，用户关闭浏览器后重新打开仍在登录态。</div>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>用户</th><th>状态</th><th>来源 IP</th><th>登录时间</th><th>最后活跃</th><th>过期时间</th><th>操作</th></tr></thead>
+        <tbody id="sessRows"></tbody>
+      </table>
+    </div>
+    <div class="msg" id="sessMsg"></div>
+  </div>
+
+  <div class="card">
     <h2>新增用户</h2>
     <div class="desc">用户名 3-24 位（字母、数字、点、下划线、连字符），初始密码至少 6 位。</div>
     <div class="form-row">
@@ -208,10 +226,63 @@ function fmtTime(ts) {
   return isNaN(d.getTime()) ? '-' : d.toLocaleString('zh-CN', { hour12: false });
 }
 
+function renderSessions(list) {
+  const tb = document.getElementById('sessRows');
+  const msgEl = document.getElementById('sessMsg');
+  msgEl.textContent = '';
+  if (!list.length) {
+    tb.innerHTML = '<tr class="empty-row"><td colspan="7">当前无有效登录会话</td></tr>';
+    return;
+  }
+  tb.innerHTML = list.map(s => {
+    const online = !!s.online;
+    const isAdmin = s.role === 'admin';
+    const isSelf = s.username === currentUsername;
+    const initial = (s.username || '用').trim().charAt(0).toUpperCase() || '用';
+    const statusBadge = online
+      ? '<span class="badge online"><span class="dot online"></span>在线</span>'
+      : '<span class="badge offline"><span class="dot offline"></span>离线</span>';
+    const kickCell = isSelf
+      ? '<span class="c-time" style="color:var(--text-3)">当前账号</span>'
+      : '<button type="button" class="act del" onclick="kickUser(\'' + escapeHtml(s.username) + '\')">踢出</button>';
+    return '<tr>' +
+      '<td><div class="person">' +
+        '<span class="avatar' + (isAdmin ? ' admin' : '') + '" aria-hidden="true">' + escapeHtml(initial) + '</span>' +
+        '<span class="person-text">' +
+          '<span class="person-name">' + escapeHtml(s.username) + (isSelf ? ' <span class="self">我</span>' : '') + '</span>' +
+          '<span class="person-nick">' + (isAdmin ? '管理员' : '普通用户') + '</span>' +
+        '</span>' +
+      '</div></td>' +
+      '<td>' + statusBadge + '</td>' +
+      '<td class="sess-ip">' + escapeHtml(s.ip) + '</td>' +
+      '<td class="c-time">' + escapeHtml(fmtTime(s.created)) + '</td>' +
+      '<td class="c-time">' + escapeHtml(fmtTime(s.last_active)) + '</td>' +
+      '<td class="c-time">' + escapeHtml(fmtTime(s.expires)) + '</td>' +
+      '<td>' + kickCell + '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+function kickUser(username) {
+  if (!window.confirm('确定强制下线「' + username + '」？其所有设备将立即退出登录。')) return;
+  fetch('/api/users/kick', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username })
+  }).then(r => r.json()).then(d => {
+    showMsg('sessMsg', d.message || (d.ok ? '已踢出' : '操作失败'), !!d.ok);
+    if (d.ok) loadUsers();
+  }).catch(e => showMsg('sessMsg', '请求失败：' + e, false));
+}
+
+let currentUsername = '';
+
 function loadUsers() {
   fetch('/api/users').then(r => r.json()).then(d => {
     if (!Array.isArray(d.users)) { showMsg('listMsg', d.message || '加载失败', false); return; }
+    currentUsername = d.current || '';
     renderUsers(d.users, d.current);
+    renderSessions(d.sessions || []);
   }).catch(e => showMsg('listMsg', '加载失败：' + e, false));
 }
 
@@ -327,7 +398,31 @@ function delUser(username) {
   postJson('/api/users/delete', { username }, 'listMsg');
 }
 
+// 只刷新会话列表（不重绘用户列表，避免打断正在编辑的用户弹窗/输入）
+function refreshSessions() {
+  fetch('/api/users').then(r => r.json()).then(d => {
+    if (Array.isArray(d.sessions)) {
+      currentUsername = d.current || '';
+      renderSessions(d.sessions);
+    }
+  }).catch(() => { /* 静默：临时网络失败不影响已显示内容 */ });
+}
+
 loadUsers();
+
+// iframe 内被切到后台（display:none）时不会触发 visibilitychange，document.hidden 也保持 false，
+// 因此由父窗口通过 postMessage 广播「当前页面是否可见」，本页据此控制自动刷新。
+let isVisible = true;
+window.addEventListener('message', (e) => {
+  const m = e.data || {};
+  if (m.type === 'gsc:visibility') isVisible = m.visible !== false;
+});
+
+// 每 30 秒自动刷新会话列表（在线状态是实时数据，需周期性更新）。
+// 仅当页面可见时才刷新：被切到后台时跳过，避免空转浪费请求。
+setInterval(() => {
+  if (isVisible) refreshSessions();
+}, 30000);
 </script>
 
 <dialog id="editDialog" class="edit-dialog">

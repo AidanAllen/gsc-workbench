@@ -19,7 +19,9 @@ class BaseHandler(BaseHTTPRequestHandler):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        # 安全：不开放跨域。此服务是带 Cookie 会话的工作台，放开 * 会让任意网站
+        # 跨域读取接口响应（虽然 SameSite=Lax 已挡跨站带 Cookie，但仍应默认收紧）。
+        # 如需跨域，改为显式白名单，切勿用 *。
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -46,7 +48,6 @@ class BaseHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(data)
             return True
@@ -59,7 +60,6 @@ class BaseHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Access-Control-Allow-Origin", "*")
         if filename:
             ascii_name = filename.encode("ascii", "ignore").decode() or "export.bin"
             self.send_header(
@@ -81,7 +81,6 @@ class BaseHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()

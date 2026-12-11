@@ -13,6 +13,7 @@
   页面及其数据接口。用户管理接口仅管理员可用（由 app.py 强制校验）。
 """
 
+import base64
 import hashlib
 import hmac
 import json
@@ -21,6 +22,10 @@ import re
 import secrets
 import threading
 import time
+
+from Crypto.Cipher import PKCS1_OAEP
+from Crypto.Hash import SHA256
+from Crypto.PublicKey import RSA
 
 WEB_DIR = os.path.dirname(os.path.abspath(__file__))
 # 认证数据放项目根 logs/ 下（与其它运行数据一致，且已 gitignore）
@@ -32,11 +37,205 @@ COOKIE_NAME = "gsc_token"
 REMEMBER_TTL = 30 * 24 * 3600      # 记住我：30 天
 SESSION_TTL = 8 * 3600             # 不记住：8 小时（会话级兜底）
 
+# 在线状态判定：距最后活跃时间不超过该秒数视为「在线」
+ONLINE_IDLE = 15 * 60              # 15 分钟无请求即视为离线
+# last_active 落盘节流：距上次落盘超过该秒数才重新写盘，避免每请求都写盘
+_LAST_ACTIVE_FLUSH = ONLINE_IDLE // 2
+
 # 密码哈希参数
 _PBKDF2_ITER = 120_000
 _SALT_BYTES = 16
 
+# 暴力破解防护参数
+_FAIL_LOCKOUT_MAX = 5              # 同一「IP+用户名」连续失败 N 次触发锁定
+_FAIL_LOCKOUT_WINDOW = 15 * 60     # 锁定窗口（秒）：失败计数在此窗口内累计
+_IP_LOCKOUT_MAX = 20               # 同一 IP 累计失败（跨用户名）达到 N 次也锁定，防分布式爆破
+_LOCKOUT_FILE = os.path.join(_LOGS_DIR, "auth_lockout.json")
+
 _lock = threading.RLock()
+
+
+# ============================ 登录密码 RSA 加密传输 ============================
+# 传输层：前端用 RSA 公钥加密密码后 POST，后端用私钥解密再走 PBKDF2 校验。
+# 这样即便走 HTTP（尚未上 HTTPS 时），抓包也只能看到密文，无法还原明文密码。
+# 密钥对首次启动时生成并持久化到 logs/auth_rsa.pem（已 gitignore，不入库）。
+
+_RSA_KEY_FILE = os.path.join(_LOGS_DIR, "auth_rsa.pem")
+_RSA_KEY_LOCK = threading.Lock()
+_rsa_key = None
+
+
+def _load_or_create_rsa_key():
+    """加载 RSA 私钥；不存在则生成 2048 位密钥对并落盘。返回 RSA 私钥对象。"""
+    global _rsa_key
+    if _rsa_key is not None:
+        return _rsa_key
+    with _RSA_KEY_LOCK:
+        if _rsa_key is not None:
+            return _rsa_key
+        if os.path.exists(_RSA_KEY_FILE):
+            try:
+                with open(_RSA_KEY_FILE, "rb") as fh:
+                    _rsa_key = RSA.import_key(fh.read())
+            except Exception:
+                _rsa_key = None
+        if _rsa_key is None:
+            _rsa_key = RSA.generate(2048)
+            os.makedirs(os.path.dirname(_RSA_KEY_FILE), exist_ok=True)
+            try:
+                with open(_RSA_KEY_FILE, "wb") as fh:
+                    fh.write(_rsa_key.export_key("PEM"))
+            except Exception:
+                pass
+        return _rsa_key
+
+
+def get_rsa_public_key_pem() -> str:
+    """返回 RSA 公钥 PEM（供前端加密密码）。"""
+    return _load_or_create_rsa_key().publickey().export_key("PEM").decode()
+
+
+def decrypt_password(cipher_b64: str) -> str:
+    """RSA-OAEP(SHA-256) 解密前端传来的 Base64 密文，返回明文密码；失败返回空串。
+
+    与前端 WebCrypto 的 RSA-OAEP/SHA-256 严格对齐。解密失败不抛异常，
+    避免被利用做错误探测。
+    """
+    if not cipher_b64:
+        return ""
+    try:
+        raw = base64.b64decode(cipher_b64)
+        cipher = PKCS1_OAEP.new(_load_or_create_rsa_key(), hashAlgo=SHA256)
+        plain = cipher.decrypt(raw)
+        return plain.decode("utf-8") if plain else ""
+    except Exception:
+        return ""
+
+
+# ============================ 防暴力破解 ============================
+# 两级计数，精确到不同攻击场景：
+# 1) pair:{ip}:{username} —— 单账号爆破，连续失败 N 次锁定该「IP+账号」组合。
+# 2) ip:{ip}            —— 跨账号爆破，同一 IP 累计失败达更高阈值也锁定，防攻击者轮换用户名。
+# 计数持久化到 logs/auth_lockout.json，服务重启后仍生效，避免重启即绕过。
+
+def _load_lockout():
+    data = _load_json(_LOCKOUT_FILE, {})
+    if isinstance(data, dict):
+        return data
+    return {}
+
+
+def _save_lockout(data):
+    _save_json(_LOCKOUT_FILE, data)
+
+
+def _prune_lockout(data, now):
+    """清理已过期且无计数的条目，避免文件无限增长。"""
+    stale = [k for k, v in data.items()
+             if not isinstance(v, dict) or (v.get("until", 0) < now
+                                            and v.get("count", 0) == 0)]
+    for k in stale:
+        data.pop(k, None)
+    return data
+
+
+def _record_failure(ip, username):
+    """记录一次失败，两级计数。返回 (是否已锁定, 剩余锁定秒数)。"""
+    now = time.time()
+    with _lock:
+        data = _load_lockout()
+        pair_key = f"pair:{ip}:{username}" if username else f"pair:{ip}:"
+        ip_key = f"ip:{ip}"
+
+        def bump(key, threshold):
+            rec = data.get(key)
+            if not isinstance(rec, dict):
+                rec = {"count": 0, "until": 0}
+            # 若上次失败已超出窗口期，重置计数
+            if rec.get("until", 0) < now and rec.get("count", 0) == 0:
+                rec = {"count": 0, "until": 0}
+            rec["count"] = rec.get("count", 0) + 1
+            if rec["count"] >= threshold:
+                rec["until"] = now + _FAIL_LOCKOUT_WINDOW
+            data[key] = rec
+            return rec
+
+        pair_rec = bump(pair_key, _FAIL_LOCKOUT_MAX)
+        ip_rec = bump(ip_key, _IP_LOCKOUT_MAX)
+        data = _prune_lockout(data, now)
+        _save_lockout(data)
+        lock_until = max(pair_rec.get("until", 0), ip_rec.get("until", 0))
+        if lock_until > now:
+            return True, int(lock_until - now)
+        return False, 0
+
+
+def _is_locked(ip, username):
+    """查询当前是否处于锁定态。返回剩余锁定秒数，0 表示未锁定。"""
+    now = time.time()
+    with _lock:
+        data = _load_lockout()
+        keys = [f"ip:{ip}"]
+        if username:
+            keys.append(f"pair:{ip}:{username}")
+        for k in keys:
+            rec = data.get(k)
+            if isinstance(rec, dict) and rec.get("until", 0) > now:
+                return int(rec.get("until") - now)
+    return 0
+
+
+def _reset_failures(ip, username):
+    """登录成功后清空该「IP+用户名」组合与 IP 的失败计数。"""
+    with _lock:
+        data = _load_lockout()
+        for k in (f"pair:{ip}:{username}", f"pair:{ip}:", f"ip:{ip}"):
+            data.pop(k, None)
+        _save_lockout(data)
+
+
+def check_login_allowed(ip, username):
+    """登录前检查是否被锁定。返回 (allowed, 剩余秒数)。"""
+    left = _is_locked(ip, username)
+    return (left == 0), left
+
+
+def record_login_result(ip, username, success):
+    """登录结束后记录结果：失败累加计数，成功清零。"""
+    if success:
+        _reset_failures(ip, username)
+        return
+    return _record_failure(ip, username)
+
+
+# ---- 敏感接口限流（改密/重置/创建用户等已认证但高风险写操作）----
+# 复用同一套计数机制，但用独立 key 前缀，避免与登录锁定混淆。
+_SENSITIVE_MAX = 10               # 窗口期内最多 N 次
+_SENSITIVE_WINDOW = 10 * 60       # 窗口期（秒）
+
+_sensitive_lock = threading.RLock()
+_sensitive_data = {}              # 内存态即可：重启清零无碍（这些接口需已登录才能调用）
+
+
+def sensitive_rate_limit(key):
+    """对已认证的敏感写接口做滑动窗口限流。返回 (allowed, 剩余秒数)。
+
+    key 建议为 f"{ip}:{username}"，同一会话身份连续高频调用即被限流。
+    """
+    now = time.time()
+    with _sensitive_lock:
+        rec = _sensitive_data.get(key)
+        if not rec:
+            rec = {"window_start": now, "count": 0}
+        # 窗口过期则重置
+        if now - rec["window_start"] > _SENSITIVE_WINDOW:
+            rec = {"window_start": now, "count": 0}
+        rec["count"] += 1
+        _sensitive_data[key] = rec
+        if rec["count"] > _SENSITIVE_MAX:
+            left = int(_SENSITIVE_WINDOW - (now - rec["window_start"]))
+            return False, max(left, 1)
+    return True, 0
 
 # 登录页可匿名访问的资源（路径精确匹配或前缀）
 _PUBLIC_PREFIXES = ("/api/auth/",)
@@ -177,6 +376,13 @@ def is_admin(username: str) -> bool:
     return get_role(username) == "admin"
 
 
+def count_admins() -> int:
+    """当前管理员账号数量（用于防止删除/降级/踢出最后一个管理员）。"""
+    with _lock:
+        accounts = _load_accounts()
+    return sum(1 for acc in accounts.values() if acc.get("role") == "admin")
+
+
 def list_users():
     """用户列表，绝不返回密码哈希。"""
     with _lock:
@@ -185,6 +391,43 @@ def list_users():
              "nickname": acc.get("nickname") or name,
              "created": acc.get("created")}
             for name, acc in sorted(accounts.items())]
+
+
+def list_active_sessions():
+    """返回当前所有「有效登录会话」列表（会话未过期的账号），含在线状态。
+
+    每个会话返回：username、role、ip、created（登录时间）、last_active（最后活跃）、
+    expires（过期时间）、online（是否在线，= now - last_active <= ONLINE_IDLE）。
+
+    只返回尚未过期的会话（有效登录）；过期会话在此一并惰性清理，避免文件膨胀。
+    """
+    now = time.time()
+    with _lock:
+        sessions = _load_sessions()
+        # 惰性清理过期会话
+        valid = {k: v for k, v in sessions.items() if v.get("expires", 0) > now}
+        if len(valid) != len(sessions):
+            _save_sessions(valid)
+    result = []
+    for token, v in valid.items():
+        # 账号可能已被删除：会话失效，跳过（不展示孤儿会话）
+        role = get_role(v.get("username"))
+        if role is None:
+            continue
+        last = v.get("last_active") or v.get("created") or now
+        result.append({
+            "username": v.get("username"),
+            "role": role,
+            "ip": v.get("ip") or "-",
+            "created": v.get("created"),
+            "last_active": last,
+            "expires": v.get("expires"),
+            "remember": bool(v.get("remember")),
+            "online": (now - last) <= ONLINE_IDLE,
+        })
+    # 按「在线优先，再按最后活跃时间倒序」排序
+    result.sort(key=lambda s: (not s["online"], -(s["last_active"] or 0)))
+    return result
 
 
 def get_profile(username):
@@ -421,6 +664,13 @@ def validate_session(token: str, client_ip: str, headers) -> dict:
             sess["expires"] = now + REMEMBER_TTL
             sessions[token] = sess
             changed = True
+        # 记录「最后活跃时间」，供在线状态判定（15 分钟内活跃视为在线）。
+        # 为减少写盘频率，仅当距上次活跃超过 ONLINE_IDLE 的一半时才落盘刷新。
+        last = sess.get("last_active", 0)
+        if now - last >= _LAST_ACTIVE_FLUSH:
+            sess["last_active"] = now
+            sessions[token] = sess
+            changed = True
         if changed:
             _save_sessions(sessions)
         return sess
@@ -435,6 +685,25 @@ def revoke_session(token: str):
         if token in sessions:
             del sessions[token]
             _save_sessions(sessions)
+
+
+def kick_user_sessions(username: str) -> int:
+    """强制下线某用户的全部会话（踢出所有设备）。返回踢出的会话数。
+
+    删除该用户名下的所有 token，使其后续请求因找不到会话而 401。角色校验
+    （仅管理员可踢人、不能踢自己/最后一个管理员）由 app.py 层负责。
+    """
+    name = (username or "").strip()
+    if not name:
+        return 0
+    with _lock:
+        sessions = _load_sessions()
+        removed = [k for k, v in sessions.items() if v.get("username") == name]
+        for k in removed:
+            del sessions[k]
+        if removed:
+            _save_sessions(sessions)
+    return len(removed)
 
 
 # ============================ 鉴权辅助 ============================
@@ -459,13 +728,33 @@ def is_public_path(path: str) -> bool:
     return path.startswith(_PUBLIC_PREFIXES)
 
 
-def auth_cookie_header(token: str, remember: bool) -> str:
-    """生成 Set-Cookie 值。记住我 -> Max-Age 30 天；否则会话 cookie（关闭浏览器失效）。"""
+def is_https_request(headers) -> bool:
+    """判断请求是否经 HTTPS 到达（用于决定 Cookie 是否加 Secure 标记）。
+
+    后端自身监听 http://127.0.0.1，TLS 由上游反代（如 1Panel/Nginx）终结，
+    反代会透传 X-Forwarded-Proto。据此判断，避免「上了 HTTPS 但 Cookie 没 Secure」
+    或「没上 HTTPS 却加了 Secure 导致 Cookie 发不出去」两种情况。
+    """
+    proto = (headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return proto == "https"
+
+
+def auth_cookie_header(token: str, remember: bool, secure: bool = False) -> str:
+    """生成 Set-Cookie 值。记住我 -> Max-Age 30 天；否则会话 cookie（关闭浏览器失效）。
+
+    secure=True 时附加 Secure 标记，Cookie 仅在 HTTPS 下发送。
+    """
     attrs = [f"{COOKIE_NAME}={token}", "Path=/", "HttpOnly", "SameSite=Lax"]
+    if secure:
+        attrs.append("Secure")
     if remember:
         attrs.append(f"Max-Age={REMEMBER_TTL}")
     return "; ".join(attrs)
 
 
-def clear_cookie_header() -> str:
-    return f"{COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+def clear_cookie_header(secure: bool = False) -> str:
+    """清除登录 Cookie；secure 与签发时保持一致，否则同站清除会因属性不匹配而失效。"""
+    attrs = [f"{COOKIE_NAME}=", "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"]
+    if secure:
+        attrs.append("Secure")
+    return "; ".join(attrs)

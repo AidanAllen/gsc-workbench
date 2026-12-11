@@ -277,9 +277,15 @@ def _write_sum(ws, row, ncol, label, label_col, sum_cols, first_row, last_row, f
         c.alignment = CENTER
         c.border = BORDER
     ws.cell(row, label_col, label)
+    # 无明细行时（first_row > last_row）不能写倒序的 SUM 范围，WPS 会提示
+    # 「公式引用范围无效 / 可能无法正确计算」；此时直接写 0。
+    empty = first_row > last_row
     for col, fmt in sum_cols:
         letter = get_column_letter(col)
-        c = ws.cell(row, col, f"=SUM({letter}{first_row}:{letter}{last_row})")
+        if empty:
+            c = ws.cell(row, col, 0)
+        else:
+            c = ws.cell(row, col, f"=SUM({letter}{first_row}:{letter}{last_row})")
         c.number_format = MONEY_FMT if fmt == "money" else FMT[fmt]
     ws.row_dimensions[row].height = 20
 
@@ -329,7 +335,10 @@ def build_workbook(rows):
         c.border = BORDER
     ws.row_dimensions[blank].height = 20
 
-    _write_sum(ws, blank + 1, ncol, "合计", 1, SUM_COLS, 3, blank, TOTAL_FONT)
+    # 无数据时（blank == 3）last_row 传 2，使 first_row(3) > last_row(2)，
+    # _write_sum 据此识别为无明细，合计写 0 而非空范围的 SUM 公式。
+    _write_sum(ws, blank + 1, ncol, "合计", 1, SUM_COLS,
+               3, blank if rows else 2, TOTAL_FONT)
 
     # 空分隔行（无边框）后是送货 / 收货签名区（B 列、N 列）
     ws.row_dimensions[blank + 2].height = 17
@@ -434,15 +443,33 @@ def _settlement_pricing(rows, price_adjust=DEFAULT_PRICE_ADJUST):
     return out
 
 
+def _period_from_range(start, end):
+    """把磅单/录单日期筛选范围转成结算单标题括号里的日期标签。
+
+    单日（或只给一端）→ "2026.12.09"；跨日 → "2026.11.26 - 2026.11.30"。
+    输入形如 "2026-11-26" / "2026/11/26" / "2026.11.26"，统一点分隔。
+    """
+    s = str(start).strip() if start else ""
+    e = str(end).strip() if end else ""
+    s = s[:10].replace("-", ".").replace("/", ".")
+    e = e[:10].replace("-", ".").replace("/", ".")
+    if s and e and s != e:
+        return f"{s} - {e}"
+    return s or e
+
+
 def build_settlement(rows, period=None, party_b=None, price_adjust=None,
-                     contract_no=None, period_no=None):
+                     contract_no=None, period_no=None,
+                     enter_date_start=None, enter_date_end=None):
     """生成「结算单」版式的工作簿，返回 BytesIO。
 
-    period：结算期标签，写入标题括号里，如 "2026.11.30"；缺省取数据里最大交易日。
+    period：结算期标签，写入标题括号里，如 "2026.11.30"；缺省时优先用日期
+            筛选范围（enter_date_start/end），再退到数据最大交易日。
     party_b：乙方（供方）名称，即导出时选中的上游供应商；缺省用占位。
     price_adjust：单价减价金额（元），缺省 5。
     contract_no：购销合同编号，来自选中供应商；缺省用默认编号。
     period_no：第几期结算，导出弹窗填写；缺省 1。
+    enter_date_start / enter_date_end：导出时的日期筛选范围，用于推导标题日期。
     """
     rows = _settlement_pricing(rows, price_adjust or DEFAULT_PRICE_ADJUST)
     supplier_b = (party_b or "").strip() or SETTLE_PARTY_B
@@ -452,10 +479,16 @@ def build_settlement(rows, period=None, party_b=None, price_adjust=None,
     except (TypeError, ValueError):
         issue = 1
     if period is None:
-        dates = [r["trade_date"] for r in rows if r.get("trade_date")]
-        period = max(dates) if dates else datetime.date.today().strftime("%Y.%m.%d")
-    # 统一成「2026.11.30」点分隔形式（模板风格）
-    period = str(period).replace("-", ".").replace("/", ".")
+        # 优先用日期筛选范围；无筛选时退到数据最大交易日。
+        period = _period_from_range(enter_date_start, enter_date_end)
+        if not period:
+            dates = [r["trade_date"] for r in rows if r.get("trade_date")]
+            period = max(dates) if dates else datetime.date.today().strftime("%Y.%m.%d")
+    # 统一日期分隔符为点号（模板风格）；范围串「2026.11.26 - 2026.11.30」里的
+    # 短横是范围分隔符，必须保留，故仅当不含范围分隔时才替换连字符。
+    period = str(period).replace("/", ".")
+    if " - " not in period:
+        period = period.replace("-", ".")
     today = datetime.date.today()
 
     wb, ws = _new_sheet(SETTLE_SHEET, SETTLE_WIDTHS)
@@ -541,5 +574,7 @@ def export_settlement(group=None, keyword=None, status=None, enter_date_start=No
     rows = collect_rows(group, keyword, status, enter_date_start, enter_date_end,
                         product_type, date_type)
     return (build_settlement(rows, period, party_b=party_b, price_adjust=price_adjust,
-                             contract_no=contract_no, period_no=period_no),
+                             contract_no=contract_no, period_no=period_no,
+                             enter_date_start=enter_date_start,
+                             enter_date_end=enter_date_end),
             _settle_filename(period), len(rows))

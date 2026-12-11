@@ -14,7 +14,7 @@
   dialog#exportDialog {
     margin: auto;
     max-height: calc(100% - 32px);
-    overflow: auto;
+    overflow: visible;
   }
   dialog#exportDialog::backdrop {
     background: rgba(20, 27, 40, .42);
@@ -164,6 +164,8 @@
   .date-popup .dp-day.empty { cursor: default; }
   .date-popup .dp-day.empty:hover { background: transparent; }
   .date-popup .dp-day.today { color: var(--primary); font-weight: 600; }
+  .date-popup .dp-day.disabled { color: var(--text-3); cursor: not-allowed; opacity: .5; }
+  .date-popup .dp-day.disabled:hover { background: transparent; }
   /* 区间内：浅色连成一条；起止两端实心 */
   .date-popup .dp-day.in-range { background: var(--primary-soft); color: var(--primary); border-radius: 0; }
   .date-popup .dp-day.in-range:hover { background: #e2ecff; }
@@ -200,6 +202,48 @@
   }
   .date-popup .dp-apply:hover { background: var(--primary-hover); }
   .date-popup .dp-apply:disabled { opacity: .4; cursor: default; background: var(--primary); }
+
+  /* ===== 导出弹窗 · 磅单日期范围美化（与列表页同款日历弹窗） ===== */
+  .export-date-range {
+    display: flex; align-items: center; gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+    position: relative;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .export-date-range:hover { border-color: var(--border-strong); }
+  .export-date-range.open {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-soft);
+  }
+  .export-date-range .edr-icon {
+    font-size: 14px; line-height: 1; flex-shrink: 0; color: var(--primary);
+  }
+  .export-date-range .edr-value {
+    flex: 1; min-width: 0;
+    font-size: 13px; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .export-date-range .edr-value.placeholder { color: var(--text-3); }
+  .export-date-range .edr-caret {
+    font-size: 11px; color: var(--text-3); flex-shrink: 0; user-select: none;
+    transition: transform .15s;
+  }
+  .export-date-range.open .edr-caret { transform: rotate(180deg); }
+  /* 导出弹窗里的日历复用列表页 .date-popup 样式，这里只做定位与宽度约束。
+     面板是 .export-date-range 的子元素，向下弹出 */
+  #exportDatePopup {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: auto;
+    bottom: auto;
+    left: 0;
+    width: 280px;
+    max-width: none;
+  }
 
   /* ===== 标签页 ===== */
   .tabs {
@@ -337,17 +381,24 @@
   .subpage .topbar { display: none; }
   .detail-head {
     background: var(--card); border-bottom: 1px solid var(--border);
-    height: 56px; padding: 0 24px; display: flex; align-items: center; gap: 10px;
+    height: 56px; padding: 0 16px;
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
     position: sticky; top: 0; z-index: 20;
   }
   .detail-head .back {
-    width: 30px; height: 30px; border-radius: 7px;
+    width: 32px; height: 32px; border-radius: 8px;
     display: flex; align-items: center; justify-content: center;
     font-size: 20px; cursor: pointer; color: var(--text-2); line-height: 1;
+    justify-self: start;
   }
   .detail-head .back:hover { color: var(--primary); background: var(--primary-soft); }
-  .detail-head h1 { font-size: 16px; font-weight: 600; flex: 1; text-align: center; }
+  .detail-head h1 {
+    justify-self: center;
+    font-size: 16px; font-weight: 600;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .detail-head .ship {
+    justify-self: end;
     font-size: 12px; color: var(--primary); background: var(--primary-soft);
     padding: 6px 14px; border-radius: 7px; cursor: pointer; white-space: nowrap;
   }
@@ -364,7 +415,7 @@
     .search-row { min-width: 100%; }
     .tabs { width: 100%; min-width: 0; }
     .waterfall { grid-template-columns: minmax(0, 1fr); }
-    .detail-head { padding: 0 16px; }
+    .detail-head { padding: 0 12px; }
     .form { padding: 14px 16px 40px; }
     .form-section { padding: 8px 12px 2px; }
   }
@@ -374,6 +425,19 @@
   @media (min-width: 1025px) and (max-width: 1400px) {
     .waterfall { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
+
+  /* ===== 轻量 toast 提示（替代原生 alert） ===== */
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+    background: #1b2430; color: #fff; font-size: 13px; line-height: 1.5;
+    padding: 10px 16px; border-radius: 10px; max-width: min(90vw, 420px);
+    box-shadow: 0 8px 24px rgba(16,24,40,.24); z-index: 200;
+    transition: opacity .18s ease, transform .18s ease;
+    text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.err { background: #b3261e; }
 </style>
 </head>
 <body>
@@ -774,11 +838,21 @@ function clearEnterDate(e) {
 document.addEventListener('click', function (e) {
   const popup = document.getElementById('datePopup');
   const filter = document.querySelector('.date-filter');
-  if (!popup || !popup.classList.contains('show')) return;
-  // 选日期时会重建日历格，e.target 已脱离文档（isConnected=false），
-  // 此时不能当成「点到了外面」，否则选完第一个日期弹窗就被关掉
-  if (filter.contains(e.target) || !e.target.isConnected) return;
-  popup.classList.remove('show');
+  if (popup && popup.classList.contains('show')) {
+    // 选日期时会重建日历格，e.target 已脱离文档（isConnected=false），
+    // 此时不能当成「点到了外面」，否则选完第一个日期弹窗就被关掉
+    if (!filter.contains(e.target) && e.target.isConnected) popup.classList.remove('show');
+  }
+  // 导出弹窗里的日历同理
+  const epopup = document.getElementById('exportDatePopup');
+  const ebox = document.querySelector('.export-date-range');
+  const ewrap = document.getElementById('exportDateWrap');
+  if (epopup && epopup.classList.contains('show')) {
+    if (ewrap && !ewrap.contains(e.target) && e.target.isConnected) {
+      epopup.classList.remove('show');
+      ebox.classList.remove('open');
+    }
+  }
 });
 
 function debouncedLoad() {
@@ -786,7 +860,7 @@ function debouncedLoad() {
   timer = setTimeout(() => load(true), 300);
 }
 
-async function load(reset = false) {
+async function load(reset = false, silent = false) {
   if (loading) {
     // 上一轮请求还没回来：记下待执行，完成后按输入框里的最新内容重查，不能丢掉这次搜索
     pendingReset = pendingReset === null ? reset : (pendingReset || reset);
@@ -794,8 +868,12 @@ async function load(reset = false) {
   }
   if (reset) {
     currentPage = 1;
-    document.getElementById('list').innerHTML = '<div class="loading">加载中…</div>';
-    document.getElementById('loadMore').style.display = 'none';
+    // silent（静默刷新）不清空列表、不显示「加载中」，保留旧内容直到新数据回来无缝替换，
+    // 用于切回面板等无需打断视觉的场景，避免「旧内容→空白→新内容」的闪烁。
+    if (!silent) {
+      document.getElementById('list').innerHTML = '<div class="loading">加载中…</div>';
+      document.getElementById('loadMore').style.display = 'none';
+    }
   }
   loading = true;
   const kw = document.getElementById('search').value.trim();
@@ -826,7 +904,8 @@ async function load(reset = false) {
     document.getElementById('loadMore').style.display = hasMore ? 'block' : 'none';
     currentPage++;
   } catch (e) {
-    if (reset) {
+    // 静默刷新失败：保留旧内容不动，仅在下一次主动操作时再提示
+    if (reset && !silent) {
       document.getElementById('list').innerHTML = `<div class="empty">加载失败：${escapeHtml(String(e))}<br>请确认后端已启动（python web/server.py）</div>`;
     }
   } finally {
@@ -841,6 +920,17 @@ async function load(reset = false) {
 
 function loadMore() {
   load(false);
+}
+
+// 覆盖 URL 中已有的同名查询参数（后端 parse_qs 取第一个值，重复 append 会失效）
+function setParam(url, key, value) {
+  if (!value) return url;
+  const qm = url.indexOf('?');
+  const base = qm === -1 ? url : url.slice(0, qm);
+  const params = new URLSearchParams(qm === -1 ? '' : url.slice(qm + 1));
+  params.set(key, value);
+  const qs = params.toString();
+  return base + (qs ? '?' + qs : '');
 }
 
 // ---- 按当前筛选条件拼导出地址（供导出链接使用） ----
@@ -1010,7 +1100,7 @@ async function openDetail(id) {
     document.body.classList.add('subpage');
     document.getElementById('detailForm').innerHTML = buildForm(raw, row, row.photos || []);
   } catch (e) {
-    alert('加载详情失败：' + e);
+    toast('加载详情失败：' + e, 'err');
   }
 }
 
@@ -1039,7 +1129,7 @@ async function openTrack() {
     document.body.classList.add('subpage');
     document.getElementById('trackForm').innerHTML = buildTrack(d);
   } catch (e) {
-    alert('加载供货跟踪失败：' + e);
+    toast('加载供货跟踪失败：' + e, 'err');
   }
 }
 
@@ -1169,15 +1259,37 @@ syncExportVisibility();
 bindListClicks();
 load(true);
 
-// ---- 导出弹窗：先选上游供应商，再带 supplierId 导出 ----
+// 父窗口切回「木片预约」面板时通知刷新：收到 gsc:refresh 即静默重拉第一页数据。
+// 保留当前筛选条件（分组/状态/品类/日期/关键词），silent=true 不清空旧列表，避免闪烁。
+window.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'gsc:refresh') {
+    load(true, true);
+  }
+});
+
+// ---- 导出弹窗：先选磅单日期范围，结算单再选供应商 ----
 function openExportDialog(format) {
   const dlg = document.getElementById('exportDialog');
   dlg.dataset.format = format || '';
   const select = document.getElementById('exportSupplier');
   const tip = document.getElementById('exportTip');
   const isSettlement = format === 'settlement';
+  // 标题/说明按导出类型区分，避免两种导出共用同一套结算单文案
+  document.getElementById('exportTitle').textContent = isSettlement ? '导出对账单' : '导出 Excel';
+  document.getElementById('exportDesc').textContent = isSettlement
+    ? '选择磅单时间范围，并选择上游供应商确定结算单乙方名称、合同编号与单价减价。'
+    : '选择磅单时间范围，导出该范围内的对账单明细。';
   // 期数/合同说明只对结算单有意义；普通对账单隐藏供应商选择
   document.getElementById('settlementFields').style.display = isSettlement ? '' : 'none';
+  // 磅单日期范围每次打开清空，避免残留上一次的筛选
+  exportDateStart = '';
+  exportDateEnd = '';
+  exportPicking = false;
+  exportCalYear = null;
+  exportCalMonth = null;
+  document.getElementById('exportDatePopup').classList.remove('show');
+  document.querySelector('.export-date-range').classList.remove('open');
+  syncExportDateUI();
   select.innerHTML = '<option value="">加载中…</option>';
   tip.textContent = '';
   dlg.showModal();
@@ -1215,21 +1327,263 @@ function confirmExport() {
   const format = dlg.dataset.format || '';
   const sel = document.getElementById('exportSupplier');
   const sid = sel.value;
-  let url = buildExportUrl(format);
-  if (format === 'settlement') {
-    if (sid) url += '&supplierId=' + encodeURIComponent(sid);
-    const pno = document.getElementById('exportPeriodNo').value.trim();
-    if (pno) url += '&periodNo=' + encodeURIComponent(pno);
+  // 磅单日期范围必填：不选则默认导出全部数据、结算单表头日期还会退到「今天」，直接拦截。
+  let ds = exportDateStart;
+  let de = exportDateEnd;
+  if (!ds && !de) {
+    toast('请先选择磅单日期范围', 'err');
+    document.getElementById('exportDatePopup').classList.remove('show');
+    document.querySelector('.export-date-range').classList.remove('open');
+    document.querySelector('.export-date-range').focus();
+    return;
   }
-  window.location.href = url;
+  // 只填一端视为单日（另一端补成相同），避免残留列表页旧值造成错乱。
+  if (ds && !de) de = ds;
+  if (!ds && de) ds = de;
+  if (ds && de && ds > de) { const t = ds; ds = de; de = t; }
+  let url = buildExportUrl(format);
+  url = setParam(url, 'enterDateStart', ds);
+  url = setParam(url, 'enterDateEnd', de);
+  url = setParam(url, 'dateType', 'pound');
+  if (format === 'settlement') {
+    if (sid) url = setParam(url, 'supplierId', sid);
+    const pno = document.getElementById('exportPeriodNo').value.trim();
+    if (pno) url = setParam(url, 'periodNo', pno);
+  }
+  // 用 fetch 拿结果：无数据时后端返回 JSON 错误，弹提示；有数据时触发下载
+  fetch(url).then(async r => {
+    const ct = r.headers.get('content-type') || '';
+    if (ct.indexOf('application/json') !== -1) {
+      let msg = '导出失败';
+      try { const d = await r.json(); msg = d.error || msg; } catch (e) {}
+      toast(msg, 'err');
+      return;
+    }
+    if (!r.ok) { toast('导出失败：HTTP ' + r.status, 'err'); return; }
+    const blob = await r.blob();
+    // 从响应头 Content-Disposition 取文件名：优先 filename*（UTF-8 中文名），
+    // 回退 filename=，都拿不到再用时间戳兜底。
+    const cd = r.headers.get('content-disposition') || '';
+    let fname = '';
+    const m2 = cd.match(/filename\*=UTF-8''([^;]+)/i);
+    if (m2) { fname = decodeURIComponent(m2[1]); }
+    else {
+      const m1 = cd.match(/filename="?([^";]+)"?/i);
+      fname = m1 ? m1[1] : `导出_${Date.now()}.xlsx`;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(a.href);
+  }).catch(e => {
+    toast('导出失败：' + e.message, 'err');
+  });
   dlg.close();
+}
+
+// ---- 导出弹窗 · 磅单日期范围（与列表页同款日历，独立状态） ----
+let exportCalYear = null;      // 导出日历当前展示年份
+let exportCalMonth = null;     // 导出日历当前展示月份 (0-11)
+let exportDateStart = '';      // 导出磅单日期范围开始 YYYY-MM-DD
+let exportDateEnd = '';        // 导出磅单日期范围结束；单日时与开始相同
+let exportPicking = false;     // 已点第一下，等选结束日期
+
+function exportTodayMax() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+// 触发框文字：有范围显示「12/08 ~ 12/12」，单日「12/08」，否则占位提示
+function syncExportDateUI() {
+  const valEl = document.getElementById('exportDateValue');
+  if (exportDateStart || exportDateEnd) {
+    let lo = exportDateStart || exportDateEnd;
+    let hi = exportDateEnd || exportDateStart;
+    if (lo && hi && lo > hi) { const t = lo; lo = hi; hi = t; }
+    valEl.textContent = (lo === hi) ? fmtShort(lo) : `${fmtShort(lo)} ~ ${fmtShort(hi)}`;
+    valEl.classList.remove('placeholder');
+  } else {
+    valEl.textContent = '全部磅单（不限日期）';
+    valEl.classList.add('placeholder');
+  }
+}
+
+function toggleExportDatePicker(e) {
+  if (e) e.stopPropagation();
+  const popup = document.getElementById('exportDatePopup');
+  const box = document.querySelector('.export-date-range');
+  const willShow = !popup.classList.contains('show');
+  if (willShow) {
+    const anchor = exportDateStart || exportDateEnd;
+    if (anchor) {
+      const [y, m] = anchor.split('-');
+      exportCalYear = parseInt(y); exportCalMonth = parseInt(m) - 1;
+    } else {
+      const now = new Date();
+      exportCalYear = now.getFullYear(); exportCalMonth = now.getMonth();
+    }
+    exportPicking = false;
+    renderExportCalendar();
+  }
+  popup.classList.toggle('show', willShow);
+  box.classList.toggle('open', willShow);
+}
+
+function renderExportCalendar() {
+  if (exportCalYear === null || exportCalMonth === null) {
+    const now = new Date();
+    exportCalYear = now.getFullYear(); exportCalMonth = now.getMonth();
+  }
+  document.getElementById('exportDpTitle').textContent = `${exportCalYear}年${exportCalMonth + 1}月`;
+  const first = new Date(exportCalYear, exportCalMonth, 1);
+  const startWeek = first.getDay();
+  const daysInMonth = new Date(exportCalYear, exportCalMonth + 1, 0).getDate();
+  const today = new Date();
+  let lo = exportDateStart || exportDateEnd;
+  let hi = exportDateEnd || exportDateStart;
+  if (lo && hi && lo > hi) { const t = lo; lo = hi; hi = t; }
+
+  const daysEl = document.getElementById('exportDpDays');
+  let html = '';
+  for (let i = 0; i < startWeek; i++) html += '<div class="dp-day empty"></div>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${exportCalYear}-${String(exportCalMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const maxToday = exportTodayMax();
+    let cls = 'dp-day';
+    if (dateStr > maxToday) {
+      cls += ' disabled';
+    } else if (lo && hi && dateStr >= lo && dateStr <= hi) {
+      cls += ' in-range';
+      if (dateStr === lo) cls += ' range-start selected';
+      if (dateStr === hi) cls += ' range-end selected';
+    } else if (exportCalYear === today.getFullYear() && exportCalMonth === today.getMonth() && d === today.getDate()) {
+      cls += ' today';
+    }
+    html += `<div class="${cls}" onclick="exportPickDate('${dateStr}')">${d}</div>`;
+  }
+  daysEl.innerHTML = html;
+
+  const selEl = document.getElementById('exportDpSelected');
+  const hintEl = document.getElementById('exportDpHint');
+  if (exportDateStart && exportDateEnd && exportDateStart !== exportDateEnd) {
+    selEl.innerHTML = `已选 <b>${fmtShort(exportDateStart)} ~ ${fmtShort(exportDateEnd)}</b>`;
+    hintEl.textContent = '磅单：点击日期可重新选择范围';
+  } else if (exportDateStart || exportDateEnd) {
+    selEl.innerHTML = `已选 <b>${fmtShort(exportDateStart || exportDateEnd)}</b>`;
+    hintEl.textContent = '磅单：再点一个日期可选范围；只选一天则按当天筛选';
+  } else {
+    selEl.textContent = '未选择';
+    hintEl.textContent = '磅单：先点开始日期，再点结束日期';
+  }
+  document.getElementById('exportDpApply').disabled = !(exportDateStart || exportDateEnd);
+}
+
+function exportCalPrevMonth(e) {
+  if (e) e.stopPropagation();
+  exportCalMonth--;
+  if (exportCalMonth < 0) { exportCalMonth = 11; exportCalYear--; }
+  renderExportCalendar();
+}
+
+function exportCalNextMonth(e) {
+  if (e) e.stopPropagation();
+  exportCalMonth++;
+  if (exportCalMonth > 11) { exportCalMonth = 0; exportCalYear++; }
+  renderExportCalendar();
+}
+
+function exportPickDate(dateStr) {
+  // 磅单时间不能晚于今天：未来日期不可选
+  if (dateStr > exportTodayMax()) return;
+  if (exportPicking && exportDateStart) {
+    if (dateStr < exportDateStart) { exportDateEnd = exportDateStart; exportDateStart = dateStr; }
+    else exportDateEnd = dateStr;
+    exportPicking = false;
+    renderExportCalendar();
+    syncExportDateUI();
+    return;
+  }
+  exportDateStart = dateStr;
+  exportDateEnd = '';
+  exportPicking = true;
+  renderExportCalendar();
+}
+
+function applyExportDateRange() {
+  if (!exportDateStart && !exportDateEnd) return;
+  if (!exportDateEnd) exportDateEnd = exportDateStart;
+  if (!exportDateStart) exportDateStart = exportDateEnd;
+  exportPicking = false;
+  document.getElementById('exportDatePopup').classList.remove('show');
+  document.querySelector('.export-date-range').classList.remove('open');
+  renderExportCalendar();
+  syncExportDateUI();
+}
+
+function clearExportDate(e) {
+  if (e) e.stopPropagation();
+  exportDateStart = ''; exportDateEnd = ''; exportPicking = false;
+  document.getElementById('exportDatePopup').classList.remove('show');
+  document.querySelector('.export-date-range').classList.remove('open');
+  renderExportCalendar();
+  syncExportDateUI();
+}
+
+// 轻量 toast 提示（替代原生 alert），type 传 'err' 时为红色错误样式
+let toastTimer = null;
+function toast(msg, type) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.className = 'toast show' + (type === 'err' ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = 'toast'; }, 2400);
 }
 
 </script>
 
 <dialog id="exportDialog" style="border:1px solid var(--border);border-radius:12px;padding:22px;max-width:420px;width:90%;box-shadow:0 12px 40px rgba(0,0,0,.18);">
-  <h3 style="margin:0 0 6px;font-size:16px;">导出对账单</h3>
-  <p style="margin:0 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;">选择本次导出的供应商，结算单乙方名称、合同编号与单价减价按此确定。</p>
+  <h3 id="exportTitle" style="margin:0 0 6px;font-size:16px;">导出对账单</h3>
+  <p id="exportDesc" style="margin:0 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;">选择本次导出的供应商，结算单乙方名称、合同编号与单价减价按此确定。</p>
+  <div style="margin-bottom:14px;" id="exportDateWrap">
+    <label style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-2);margin-bottom:6px;">
+      <span>磅单日期范围<span style="color:#e5484d;"> *</span></span>
+      <button type="button" onclick="clearExportDate()" style="border:0;background:none;color:var(--text-3);font-size:12px;cursor:pointer;padding:0;">清空</button>
+    </label>
+    <!-- 与列表页同款的日历弹窗触发框：点日期文字或图标打开日历选范围 -->
+    <div class="export-date-range" onclick="toggleExportDatePicker(event)" title="点我选择磅单日期范围">
+      <span class="edr-icon">📅</span>
+      <span class="edr-value" id="exportDateValue">全部磅单（不限日期）</span>
+      <span class="edr-caret">▾</span>
+      <div class="date-popup" id="exportDatePopup" onclick="event.stopPropagation()">
+        <div class="dp-head">
+          <button class="dp-nav" onclick="exportCalPrevMonth(event)">‹</button>
+          <span class="dp-title" id="exportDpTitle"></span>
+          <button class="dp-nav" onclick="exportCalNextMonth(event)">›</button>
+        </div>
+        <div class="dp-week">
+          <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+        </div>
+        <div class="dp-days" id="exportDpDays"></div>
+        <div class="dp-hint" id="exportDpHint">磅单：先点开始日期，再点结束日期</div>
+        <div class="dp-foot">
+          <span class="dp-selected" id="exportDpSelected">未选择</span>
+          <div class="dp-actions">
+            <button class="dp-clear" onclick="clearExportDate(event)">清除</button>
+            <button class="dp-apply" id="exportDpApply" onclick="applyExportDateRange()">确定</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
   <div id="settlementFields">
     <label style="display:block;font-size:12px;color:var(--text-2);margin-bottom:5px;">上游供应商</label>
     <select id="exportSupplier" onchange="updateExportTip()" style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--card);color:var(--text-1);">

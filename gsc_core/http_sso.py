@@ -22,7 +22,7 @@ import re
 
 import requests
 
-from . import config, identity
+from . import config, dpapi, identity
 
 GSC_BASE = config.BASE_URL
 INSPUR_HOST = "https://id.inspuronline.com"
@@ -66,12 +66,25 @@ class InspurSsoSession:
         return config.SESSION_COOKIE_PATH
 
     def _load_cookies(self):
-        """从磁盘回灌 GSC Cookie；无文件/损坏时静默跳过，交给 login() 走完整登录。"""
+        """从磁盘回灌 GSC Cookie；无文件/损坏时静默跳过，交给 login() 走完整登录。
+
+        落盘内容为「跨平台 AES-GCM 加密后的密文」（见 _save_cookies），此处先解密再
+        解析；同时兼容升级前的旧明文文件：读到明文 JSON 也能正常回灌，并在下次保存
+        时自动迁移为加密格式。
+        """
         try:
             if not os.path.exists(self._cookie_file()):
                 return
             with open(self._cookie_file(), "r", encoding="utf-8") as f:
-                raw = json.load(f)
+                content = f.read()
+            # 先尝试按加密格式解密；失败则按旧明文 JSON 兜底解析
+            try:
+                raw = json.loads(dpapi.unprotect(content).decode("utf-8"))
+            except (dpapi.DpapiError, ValueError):
+                # 旧明文文件：直接 json.load；但明文会被后续 _save_cookies 覆盖为密文
+                raw = json.loads(content)
+            if not isinstance(raw, dict):
+                return
             # requests 的 cookie jar 需要完整的 domain/path 才能正确回灌并随请求带上；
             # 仅靠 name/value 的 update 会丢域信息导致失效，故逐个 set 回 gsc 会话。
             for name, meta in raw.items():
@@ -88,7 +101,12 @@ class InspurSsoSession:
             pass
 
     def _save_cookies(self):
-        """把当前 GSC 会话 Cookie 落盘，供下次启动复用。"""
+        """把当前 GSC 会话 Cookie 落盘，供下次启动复用。
+
+        Cookie 属敏感凭据，落盘前先经跨平台 AES-256-GCM 加密（密钥存项目根
+        .gsc_cookie_key，Windows/Linux 通用），避免明文文件被整体窃取后离线还原。
+        加密失败时回退为明文（保证功能可用，但会打印告警提醒），不阻断登录流程。
+        """
         try:
             raw = {}
             for c in self.gsc.cookies:
@@ -97,10 +115,17 @@ class InspurSsoSession:
                     "domain": getattr(c, "domain", None),
                     "path": getattr(c, "path", "/"),
                 }
+            plain = json.dumps(raw, ensure_ascii=False).encode("utf-8")
+            # 优先加密；失败回退明文（环境异常时不至于写不了盘）
+            payload = plain
+            try:
+                payload = dpapi.protect(plain).encode("ascii")
+            except Exception:
+                print("[sso] 警告：Cookie 加密失败，将以明文落盘（仅限异常兜底）")
             os.makedirs(os.path.dirname(self._cookie_file()), exist_ok=True)
             tmp = self._cookie_file() + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(raw, f, ensure_ascii=False)
+                f.write(payload.decode("utf-8") if isinstance(payload, bytes) else payload)
             os.replace(tmp, self._cookie_file())
         except Exception:
             # 落盘失败不影响本次会话运行

@@ -193,25 +193,67 @@ class Handler(BaseHandler):
                             "nickname": profile.get("nickname") or sess.get("username"),
                             "role": sess.get("role") or "user"})
             return True
+        if path == "/api/auth/pubkey":
+            # 前端登录前取 RSA 公钥，用于加密密码（免鉴权）
+            self._send({"ok": True, "pubkey": auth_service.get_rsa_public_key_pem()})
+            return True
         return False
+
+    def _handle_diag(self, path):
+        """反向代理头透传诊断接口（仅管理员可见，只读）。
+
+        返回后端实际收到的客户端地址与反代透传头，用于排查 1Panel/Nginx 是否
+        正确透传 X-Forwarded-For / X-Real-IP / X-Forwarded-Proto。
+        若 X-Forwarded-For 缺失或一直是 127.0.0.1，说明反代头没配好，IP 绑定会失效。
+        """
+        if path != "/api/diag/headers":
+            return False
+        headers = self._headers()
+        token = auth_service.extract_token(headers)
+        sess = auth_service.validate_session(token, self._client_addr(), headers)
+        if sess is None or not auth_service.is_admin((sess or {}).get("username")):
+            self._send({"error": "forbidden", "message": "仅管理员可访问"}, 403)
+            return True
+        self._send({
+            "client_addr": self._client_addr(),
+            "resolved_client_ip": auth_service._client_ip(self._client_addr(), headers),
+            "x_forwarded_for": headers.get("x-forwarded-for"),
+            "x_real_ip": headers.get("x-real-ip"),
+            "x_forwarded_proto": headers.get("x-forwarded-proto"),
+            "host": headers.get("host"),
+            "is_https": auth_service.is_https_request(headers),
+        })
+        return True
 
     def _handle_auth_post(self, path, req):
         if path == "/api/auth/login":
             username = req.get("username", "")
-            password = req.get("password", "")
             remember = bool(req.get("remember"))
+            # 密码传输加密：优先取加密密文，兼容旧前端明文
+            password = auth_service.decrypt_password(req.get("password_enc", ""))
+            if not password:
+                password = req.get("password", "")
+            client_ip = auth_service._client_ip(self._client_addr(), self._headers())
+            # 暴力破解防护：锁定期间直接拒绝，不校验密码（避免时序探测）
+            allowed, left = auth_service.check_login_allowed(client_ip, username)
+            if not allowed:
+                self._send({"ok": False, "error": f"尝试过于频繁，请 {left // 60 + 1} 分钟后再试"},
+                           429)
+                return True
             if auth_service.verify_login(username, password):
-                token = auth_service.create_session(
-                    username, auth_service._client_ip(
-                        self._client_addr(), self._headers()), remember)
+                auth_service.record_login_result(client_ip, username, True)
+                token = auth_service.create_session(username, client_ip, remember)
+                secure = auth_service.is_https_request(self._headers())
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Set-Cookie", auth_service.auth_cookie_header(token, remember))
+                self.send_header("Set-Cookie",
+                                 auth_service.auth_cookie_header(token, remember, secure))
                 body = json.dumps({"ok": True, "username": username}).encode("utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
             else:
+                auth_service.record_login_result(client_ip, username, False)
                 self._send({"ok": False, "error": "账号或密码错误"}, 401)
             return True
 
@@ -219,9 +261,10 @@ class Handler(BaseHandler):
             headers = self._headers()
             token = auth_service.extract_token(headers)
             auth_service.revoke_session(token)
+            secure = auth_service.is_https_request(headers)
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Set-Cookie", auth_service.clear_cookie_header())
+            self.send_header("Set-Cookie", auth_service.clear_cookie_header(secure))
             body = json.dumps({"ok": True}).encode("utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -234,6 +277,12 @@ class Handler(BaseHandler):
             sess = auth_service.validate_session(token, self._client_addr(), headers)
             if sess is None:
                 self._send({"ok": False, "message": "请先登录后再修改密码"}, 401)
+                return True
+            # 敏感写接口限流：防止已登录会话被用于爆破旧密码
+            rkey = f"{self._client_addr()}:{sess.get('username')}"
+            ok, left = auth_service.sensitive_rate_limit(rkey)
+            if not ok:
+                self._send({"ok": False, "message": f"操作过于频繁，请 {left} 秒后再试"}, 429)
                 return True
             # 只按会话身份改自己的密码，忽略请求里的 username，防越权
             ok, msg = auth_service.change_password(
@@ -263,6 +312,10 @@ class Handler(BaseHandler):
 
         # 认证接口优先（免鉴权）
         if self._handle_auth_get(path):
+            return
+
+        # 反代头诊断接口（接口内部自行校验管理员）
+        if self._handle_diag(path):
             return
 
         # 统一鉴权拦截 + 角色权限校验
@@ -343,6 +396,10 @@ class Handler(BaseHandler):
                 self._send({"error": f"导出失败：{e}"}, 500)
                 return
             print(f"[export] {filename} rows={count}", flush=True)
+            # 无数据时不下发空 Excel，直接提示，避免导出空表给用户造成困惑
+            if count <= 0:
+                self._send({"error": "没有获取到数据，请检查筛选条件后重试。"}, 200)
+                return
             self._send_bytes(buf.getvalue(), filename, XLSX_TYPE)
             return
 
@@ -432,6 +489,7 @@ class Handler(BaseHandler):
 
         if path == "/api/users":
             self._send({"users": auth_service.list_users(),
+                        "sessions": auth_service.list_active_sessions(),
                         "current": (sess or {}).get("username")})
             return
 
@@ -470,7 +528,17 @@ class Handler(BaseHandler):
         current_user = (sess or {}).get("username")
 
         # ---- 用户管理（普通用户已被 _check_permission 拦截）----
+        # 敏感写接口统一限流，防止已登录管理员会话被滥用高频写入
+        def _throttle():
+            rkey = f"{self._client_addr()}:{current_user}"
+            ok, left = auth_service.sensitive_rate_limit(rkey)
+            if not ok:
+                self._send({"ok": False, "message": f"操作过于频繁，请 {left} 秒后再试"}, 429)
+            return ok
+
         if path == "/api/users/create":
+            if not _throttle():
+                return
             ok, msg = auth_service.create_user(req.get("username"), req.get("password"),
                                                req.get("role", "user"), req.get("nickname"))
             self._send({"ok": ok, "message": msg}, 200 if ok else 400)
@@ -488,14 +556,34 @@ class Handler(BaseHandler):
             return
 
         if path == "/api/users/update":
+            if not _throttle():
+                return
             ok, msg = auth_service.update_user(
                 req.get("username"), req.get("password"), req.get("role"), current_user)
             self._send({"ok": ok, "message": msg}, 200 if ok else 400)
             return
 
         if path == "/api/users/password":
+            if not _throttle():
+                return
             ok, msg = auth_service.reset_password(req.get("username"), req.get("password"))
             self._send({"ok": ok, "message": msg}, 200 if ok else 400)
+            return
+
+        if path == "/api/users/kick":
+            # 强制下线（踢出）指定用户的全部会话。管理员专属；不能踢自己或最后一个管理员。
+            target = (req.get("username") or "").strip()
+            if not target:
+                self._send({"ok": False, "message": "缺少目标用户"}, 400)
+                return
+            if target == current_user:
+                self._send({"ok": False, "message": "不能踢出当前登录账号"}, 400)
+                return
+            if auth_service.is_admin(target) and auth_service.count_admins() <= 1:
+                self._send({"ok": False, "message": "不能踢出最后一个管理员"}, 400)
+                return
+            n = auth_service.kick_user_sessions(target)
+            self._send({"ok": True, "message": f"已强制下线「{target}」的 {n} 个会话"})
             return
 
         if path.startswith("/api/tasks/"):

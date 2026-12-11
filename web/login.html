@@ -145,6 +145,36 @@ fetch('/api/auth/whoami').then(r => r.json()).then(d => {
   if (d && d.ok) location.replace('/');
 }).catch(() => {});
 
+// RSA 公钥（登录前获取，用于加密密码传输）
+let pubKey = null;
+async function ensurePubKey() {
+  if (pubKey) return pubKey;
+  const r = await fetch('/api/auth/pubkey');
+  const d = await r.json();
+  if (!d || !d.pubkey) throw new Error('获取加密公钥失败');
+  pubKey = d.pubkey;
+  return pubKey;
+}
+
+// 把 PEM 公钥导入为 WebCrypto 可用对象
+async function importPemKey(pem) {
+  const bin = atob(pem
+    .replace(/-----BEGIN PUBLIC KEY-----/, '')
+    .replace(/-----END PUBLIC KEY-----/, '')
+    .replace(/\s+/g, ''));
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return crypto.subtle.importKey(
+    'spki', bytes, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+}
+
+// 用 RSA-OAEP 加密密码，返回 Base64
+async function encryptPassword(pem, plaintext) {
+  const key = await importPemKey(pem);
+  const enc = await crypto.subtle.encrypt(
+    { name: 'RSA-OAEP' }, key, new TextEncoder().encode(plaintext));
+  return btoa(String.fromCharCode(...new Uint8Array(enc)));
+}
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   clearErr();
@@ -160,10 +190,13 @@ form.addEventListener('submit', async (e) => {
   btn.disabled = true;
   btn.textContent = '登录中…';
   try {
+    // 传输层加密：密码用 RSA 公钥加密后再发送，抓包只能看到密文
+    const pem = await ensurePubKey();
+    const enc = await encryptPassword(pem, password);
     const r = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password, remember }),
+      body: JSON.stringify({ username, password_enc: enc, remember }),
     });
     const d = await r.json();
     if (r.ok && d.ok) {

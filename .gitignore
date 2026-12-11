@@ -6,6 +6,10 @@
 # GSC 登录会话 Cookie（敏感凭据，重启复用之用，不入库）
 gsc_core/session_cookie.json
 
+# 会话凭据加密密钥（跨平台 AES-GCM，不入库；丢失则旧密文无法解密，需重新登录）
+.gsc_cookie_key
+.gsc_cookie_key.tmp
+
 # Python 缓存与虚拟环境
 __pycache__/
 *.pyc
@@ -42,6 +46,9 @@ logs/
 Thumbs.db
 .idea/
 .vscode/
+
+# WorkBuddy 本地项目数据（记忆日志等，不入库）
+.workbuddy/
 
 # 打包产物（exe 由 build_exe.py 生成，不入库）
 build/

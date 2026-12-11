@@ -550,12 +550,22 @@ DATE_FILTER_SQL = {
 }
 
 
+def _escape_like(term):
+    """转义 LIKE 通配符，防止用户输入 % / _ / \\ 被当作通配符匹配。
+
+    SQLite 默认 ESCAPE 为反斜杠；把输入里的 \\ % _ 都转义后，
+    用户搜「100%」只匹配字面「100%」，不会误匹配「1001」「100x」等。
+    """
+    return (term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"))
+
+
 def query_orders(group=None, keyword=None, status=None, enter_date_start=None,
                  enter_date_end=None, product_type=None, date_type=None):
     """按筛选条件查询本地预约单并关联磅单，返回行 dict 列表（新→旧）。
 
-    分组 / 关键词 / 日期范围 在 SQL 里过滤；状态 / 品类 存在 raw_json 里，
-    取出后在 Python 层过滤。列表页与 Excel 导出共用这一套筛选口径。
+    分组 / 关键词 / 日期范围 / 状态 / 品类 全部下推到 SQL 过滤（不再全表捞出
+    后在 Python 层过滤），其中状态与品类存在 raw_json 里，用 json_extract 命中，
+    避免数据量增长后全表扫描。
 
     日期范围为闭区间 [enter_date_start, enter_date_end]，只给一端表示单边开区间。
     date_type 决定这个范围按哪种日期取（见 DATE_TYPES）：
@@ -577,12 +587,16 @@ def query_orders(group=None, keyword=None, status=None, enter_date_start=None,
             sql += " AND group_name = ?"
             params.append(group)
         if keyword:
-            # 单号=订单 bill_code；流水号=磅单 sno（MP…），在磅单表里查
-            sql += (" AND (bill_code LIKE ? OR car_num LIKE ? OR driver LIKE ?"
-                    " OR vendor_name LIKE ? OR EXISTS"
+            # 单号=订单 bill_code；流水号=磅单 sno（MP…），在磅单表里查。
+            # ESCAPE '\\' 配合 _escape_like 转义，让通配符只作字面匹配。
+            sql += (" AND (bill_code LIKE ? ESCAPE '\\'"
+                    " OR car_num LIKE ? ESCAPE '\\'"
+                    " OR driver LIKE ? ESCAPE '\\'"
+                    " OR vendor_name LIKE ? ESCAPE '\\'"
+                    " OR EXISTS"
                     " (SELECT 1 FROM track_pound p WHERE p.order_id = orders.id"
-                    " AND p.sno LIKE ?))")
-            kw = f"%{keyword}%"
+                    " AND p.sno LIKE ? ESCAPE '\\'))")
+            kw = f"%{_escape_like(keyword)}%"
             params += [kw] * 5
         if enter_date_start or enter_date_end:
             lo = enter_date_start or "0000-01-01"
@@ -591,14 +605,20 @@ def query_orders(group=None, keyword=None, status=None, enter_date_start=None,
                 lo, hi = hi, lo
             sql += DATE_FILTER_SQL[date_type]
             params += [lo, hi]
+        # 状态 / 品类下推到 SQL：口径与原先 Python 层过滤完全一致。
+        # 状态做字符串化比较（接口返回的 PREORDERSTATUS 可能是数字或字符串）；
+        # json_extract 对不存在/非 JSON 的 raw_json 返回 NULL，自动不命中，安全。
+        if status:
+            sql += (" AND CAST(json_extract(raw_json, '$.PREORDERSTATUS') AS TEXT)"
+                    " = ?")
+            params.append(str(status))
+        if product_type:
+            sql += " AND json_extract(raw_json, '$.PRODUCTTYPE_NAME') = ?"
+            params.append(product_type)
         sql += " ORDER BY created_time DESC, bill_date DESC"
         rows = [dict(r) for r in conn.execute(sql, params)]
         for r in rows:
             r["_raw"] = _parse_raw(r.pop("raw_json", None))
-        if status:
-            rows = [r for r in rows if str(r["_raw"].get("PREORDERSTATUS", "")) == str(status)]
-        if product_type:
-            rows = [r for r in rows if r["_raw"].get("PRODUCTTYPE_NAME") == product_type]
         pounds = _load_pounds(conn, [r["id"] for r in rows])
         for r in rows:
             r["_pound"] = pounds.get(r["id"])

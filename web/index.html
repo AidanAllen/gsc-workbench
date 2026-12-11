@@ -152,27 +152,32 @@
     .nav-item { font-size: 10px; }
   }
 
-  /* ===== 用户胶囊 + 右侧抽屉 ===== */
+  /* ===== 用户胶囊 + 右侧抽屉 =====
+   * 桌面端：胶囊作为侧边栏底部条目（流内），不再 fixed 悬浮在内容区右上角，
+   * 避免遮挡 iframe 内详情页头部栏的「供货跟踪」等操作按钮。 */
   .user-chip {
-    position: fixed; top: 12px; right: 20px; z-index: 800;
-    display: flex; align-items: center; gap: 8px;
-    height: 36px; padding: 0 12px 0 5px;
+    display: flex; align-items: center; gap: 10px;
+    margin: 0 12px 10px; padding: 8px 10px;
     background: var(--card); border: 1px solid var(--border);
-    border-radius: 20px; box-shadow: var(--shadow-md);
-    cursor: pointer; user-select: none;
-    transition: border-color .15s;
+    border-radius: 10px; cursor: pointer; user-select: none;
+    transition: border-color .15s, background .15s;
   }
-  .user-chip:hover { border-color: var(--primary); }
+  .user-chip:hover { border-color: var(--primary); background: #f7f8fa; }
   .chip-avatar, .drawer-avatar {
     display: flex; align-items: center; justify-content: center;
     background: var(--primary); color: #fff; font-weight: 600; flex-shrink: 0;
   }
-  .chip-avatar { width: 26px; height: 26px; border-radius: 50%; font-size: 13px; }
+  .chip-avatar { width: 30px; height: 30px; border-radius: 50%; font-size: 13px; }
+  .chip-info { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
   .chip-name {
-    font-size: 13px; color: var(--text); max-width: 120px;
+    font-size: 13px; font-weight: 500; color: var(--text);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .chip-caret { color: var(--text-3); font-size: 10px; }
+  .chip-role {
+    font-size: 11px; color: var(--text-3);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .chip-caret { color: var(--text-3); font-size: 10px; flex-shrink: 0; }
   .drawer-mask {
     position: fixed; inset: 0; background: rgba(16, 24, 40, .38);
     z-index: 900; opacity: 0; visibility: hidden; transition: opacity .2s;
@@ -222,8 +227,13 @@
     border-radius: 8px; background: var(--card); color: var(--red); cursor: pointer;
   }
   @media (max-width: 768px) {
-    .user-chip { top: 11px; right: 10px; height: 32px; padding: 0 3px; }
-    .chip-name, .chip-caret { display: none; }
+    /* 手机端：胶囊脱离侧边栏流，固定到顶栏右侧（原悬浮位置），只显示头像 */
+    .user-chip {
+      position: fixed; top: 11px; right: 10px; z-index: 800;
+      height: 32px; margin: 0; padding: 0 3px;
+      border-radius: 20px; box-shadow: var(--shadow-md); background: var(--card);
+    }
+    .chip-info, .chip-caret { display: none; }
   }
 </style>
 </head>
@@ -252,6 +262,15 @@
         <span class="icon" aria-hidden="true">👥</span><span>用户管理</span>
       </div>
     </div>
+    <!-- 用户胶囊：点击展开右侧个人抽屉（桌面端置于侧边栏底部，不悬浮在内容区上方） -->
+    <div class="user-chip" id="userChip" onclick="openDrawer()" title="个人信息">
+      <span class="chip-avatar" id="chipAvatar">用</span>
+      <span class="chip-info">
+        <span class="chip-name" id="chipName">用户</span>
+        <span class="chip-role" id="chipRole">普通用户</span>
+      </span>
+      <span class="chip-caret">▾</span>
+    </div>
     <div class="foot" id="org-name">GSC 工作台</div>
   </div>
 
@@ -266,12 +285,6 @@
 </div>
 
 <!-- 用户胶囊：点击展开右侧个人抽屉 -->
-<div class="user-chip" id="userChip" onclick="openDrawer()" title="个人信息">
-  <span class="chip-avatar" id="chipAvatar">用</span>
-  <span class="chip-name" id="chipName">用户</span>
-  <span class="chip-caret">▾</span>
-</div>
-
 <div class="drawer-mask" id="drawerMask" onclick="closeDrawer()"></div>
 <aside class="drawer" id="drawer">
   <div class="drawer-head">
@@ -378,6 +391,15 @@ setInterval(() => {
   }).catch(() => {});
 }, 30000);
 
+let currentTab = 'orders'; // 当前激活的面板，用于可见性广播
+
+function notifyIframeVisibility(frame, visible) {
+  // 通知子 iframe 其可见性变化（display:none 不会触发子页面的 visibilitychange，
+  // 需父窗口显式告知，子页面据此暂停/恢复轮询，避免后台空转请求）
+  if (!frame || !frame.contentWindow) return;
+  try { frame.contentWindow.postMessage({ type: 'gsc:visibility', visible }, '*'); } catch (e) {}
+}
+
 function switchTab(name) {
   // 切换导航高亮（同步无障碍状态）
   document.querySelectorAll('.nav-item').forEach(n => {
@@ -393,6 +415,23 @@ function switchTab(name) {
   const frame = document.getElementById('frame-' + name);
   if (frame && frame.dataset.src && !frame.src.endsWith(frame.dataset.src)) {
     frame.src = frame.dataset.src;
+  }
+  // 可见性广播：旧面板隐藏、新面板可见（子页面据此停/启轮询）
+  const prevFrame = document.getElementById('frame-' + currentTab);
+  if (prevFrame && prevFrame !== frame) notifyIframeVisibility(prevFrame, false);
+  if (name === currentTab) {
+    // 重复点击当前面板：无需重复广播
+  } else {
+    notifyIframeVisibility(frame, true);
+  }
+  currentTab = name;
+  // 切到「木片预约」时通知其刷新最新数据（保留筛选条件，重新拉取第一页）。
+  // 木片预约是数据实时性最强的面板，切回时应看到最新预约/磅单状态。
+  if (name === 'orders') {
+    const of = document.getElementById('frame-orders');
+    if (of && of.contentWindow) {
+      try { of.contentWindow.postMessage({ type: 'gsc:refresh' }, '*'); } catch (e) {}
+    }
   }
 }
 
@@ -420,6 +459,9 @@ function applyUser(profile) {
     const el = document.getElementById(id);
     if (el) el.textContent = nick;
   });
+  const roleLabel = currentUser.role === 'admin' ? '管理员' : '普通用户';
+  const chipRole = document.getElementById('chipRole');
+  if (chipRole) chipRole.textContent = roleLabel;
   const sub = document.getElementById('drawerSub');
   if (sub) sub.textContent = '@' + (currentUser.username || '') + ' · ' +
     (currentUser.role === 'admin' ? '管理员' : '普通用户');

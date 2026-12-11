@@ -6,9 +6,9 @@
 - **统一同步**：一个定时任务搞定「进行中订单刷新 + 已完成磅单增量抓取」，带跨进程单写锁与幂等保护。
 - **对账 / 结算单导出**：按当前筛选条件导出，严格复刻线下 Excel 模板与计重、计价口径。
 
-> **当前版本**：`v1.1.0`（2026-12-10） · [GitHub Releases](https://github.com/AidanAllen/gsc-workbench/releases)
+> **当前版本**：`v1.2.0`（2026-12-12） · [GitHub Releases](https://github.com/AidanAllen/gsc-workbench/releases)
 >
-> 本版新增登录门禁与角色权限、手机端导航与卡片布局、用户编辑弹窗、供应商图标字与供货类型配色，并把导出限定为「已完成」数据。详见文末[版本历史](#版本历史)。
+> 本版聚焦**安全加固**与**导出 Excel 增强**：登录暴力破解锁定、密码 RSA 加密传输、敏感接口限流、CORS 收紧、Cookie Secure 标记、会话凭据 AES-GCM 加密、在线会话管理与强制下线；结算单表头日期跟随筛选范围、导出磅单日期必填、空数据拦截、无明细合计公式修复。详见文末[版本历史](#版本历史)。
 
 ---
 
@@ -135,6 +135,13 @@ python web/app.py --port 9000  # 换端口
     ```
     脚本与 Web 端用同一套哈希算法，重置后该账号所有会话立即失效、须用新密码重新登录；旧格式账号自动升级、角色与昵称保留。
 - **认证数据**：账号（密码 PBKDF2-HMAC-SHA256 加盐哈希 + 角色 + 昵称）存 `logs/auth.json`，会话存 `logs/sessions.json`，均已在 `.gitignore` 排除，服务重启会话不丢。旧版纯哈希账号会自动识别为管理员、昵称回退「管理员」，无需迁移。
+- **密码加密传输**：登录页先用 `/api/auth/pubkey` 取 RSA 公钥，用 WebCrypto 的 RSA-OAEP/SHA-256 加密密码后以 `password_enc` 密文 POST，后端用私钥解密再走 PBKDF2 校验。密钥对首次启动自动生成并持久化到 `logs/auth_rsa.pem`（已 gitignore），未上 HTTPS 时抓包也只能看到密文。
+- **防暴力破解**：两级失败计数——同一「IP+账号」连续失败 5 次、或同一 IP 跨账号累计失败 20 次，锁定 15 分钟（锁定期直接拒绝、不校验密码，避免时序探测）；计数持久化到 `logs/auth_lockout.json`，重启不失效。
+- **敏感接口限流**：改密码、新增/重置用户等敏感写接口统一限流，防止已登录会话被滥用高频写入。
+- **在线会话管理**：用户管理页可查看全部会话的在线状态、来源 IP、登录/最后活跃/过期时间，管理员可「踢出」指定用户的全部会话（不能踢自己或最后一个管理员）。在线判定为 15 分钟内有请求。
+- **Cookie Secure 标记**：随 `X-Forwarded-Proto` 动态给 `gsc_token` 加 `Secure` 标记，HTTPS 反代下 Cookie 不再明文回传；`gsc_core/http_utils.py` 已收紧 CORS（移除 `Access-Control-Allow-Origin: *`）。
+- **会话凭据加密落盘**：GSC 登录 Cookie（`gsc_core/session_cookie.json`）落盘前先经跨平台 AES-256-GCM 加密（密钥存项目根 `.gsc_cookie_key`，已 gitignore），防止明文文件被单独窃取后离线还原；兼容升级前的旧明文文件，下次保存自动迁移为密文。
+- **反代头透传诊断**：新增管理员只读接口 `/api/diag/headers`，用于排查 1Panel/Nginx 是否正确透传 `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Proto`（IP 绑定与 Secure 标记都依赖它）。HTTPS 反代部署与验证清单见 [docs/DEPLOY_CHECKLIST.md](docs/DEPLOY_CHECKLIST.md)。
 
 ### 命令行抓取
 
@@ -169,6 +176,8 @@ cron 支持 `*`、数字、范围 `a-b`、步进 `*/n`、列表 `a,b`。
 
 日期范围按弹窗里选中的类别取（`dateType`，默认 `create`）：`create` = 录单日期（预约单录入时间 `orders.created_time`），`pound` = 磅单日期（磅单入厂过磅时间 `track_pound.enter_time`，未过磅的单不命中）。导出文件名在磅单口径下会带「磅单」前缀，避免两种口径的文件混淆。
 
+导出弹窗里的磅单日期用**与列表页同款的自定义日历**选择（月份导航 + 日期网格 + 区间高亮，未来日期置灰不可选），且**磅单日期必填**——不选就点导出会提示「请先选择磅单日期范围」并拦截，避免误导出全部数据。结算单表头括号里的日期会跟随所选范围：单日显示 `2026.12.09`，跨日显示 `2026.11.26 - 2026.11.30`。若筛选结果为空，接口直接提示「没有获取到数据」，不再下发空 Excel；无明细时合计写数值 0 而非空范围 SUM 公式（修复 WPS 打开时的「公式引用范围无效」告警）。
+
 | 按钮 | format | 模板 | 说明 |
 | --- | --- | --- | --- |
 | 导出 Excel | 缺省 / `duizhang` | 木片对账单 | 复刻 `工作簿1.xlsx`：标题合并、21 列表头、明细、合计、签名区；只对司磅重量 / 结算重量 / 销售含税总价三列求和，未过磅订单占行但重量留空 |
@@ -194,6 +203,7 @@ gsc-workbench/
 │   ├── crypto_protocol.py    #   加密协议（AES-128-CBC + RSA）
 │   ├── http_sso.py           #   浪潮 InspurId CAS 单点登录
 │   ├── identity.py           #   当前用户 ID（登录后自动获取，抓取/加密共用）
+│   ├── dpapi.py              #   会话凭据 AES-256-GCM 加密封装（跨 Windows/Linux）
 │   ├── track.py              #   磅单字段 + 照片抓取核心（爬取 / 定时共用）
 │   ├── deduct.py             #   质检扣点的统一映射（抓取 / 网站 / 导出共用）
 │   ├── export_excel.py       #   Excel 导出（对账单 / 结算单）
@@ -228,6 +238,7 @@ gsc-workbench/
 ├── docs/
 │   ├── PROJECT_HANDOVER.md   #   换电脑恢复 + 全部会话改动总览（交接必读）
 │   ├── EXPERIENCE.md         #   开发经验与踩坑记录（最终结论 + 可复用经验）
+│   ├── DEPLOY_CHECKLIST.md   #   HTTPS 反代部署与头透传验证清单
 │   └── _source_evidence.md   #   字段与接口取值的源码级核查记录
 ├── assets/gsc.ico            #   面板 / exe / 托盘图标（九档）
 ├── tests/                    #   独立测试脚本（见「测试」）
@@ -387,5 +398,6 @@ cp gsc_orders.db logs/db-backups/gsc_orders.db-$(date +%Y%m%d-%H%M)-<改动简�
 
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
+| [v1.2.0](https://github.com/AidanAllen/gsc-workbench/releases/tag/v1.2.0) | 2026-12-12 | 安全加固（登录暴力破解锁定、密码 RSA 加密传输、敏感接口限流、CORS 收紧、Cookie Secure、会话凭据 AES-GCM 加密、在线会话管理与踢出、反代头诊断）；导出增强（结算单表头日期跟随筛选范围、磅单日期必填、空数据拦截、无明细合计公式修复、日历组件复用）；筛选下推 SQL 与 LIKE 通配符转义；用户胶囊移入侧边栏、面板可见性广播停/启轮询、切回木片预约自动刷新。 |
 | [v1.1.0](https://github.com/AidanAllen/gsc-workbench/releases/tag/v1.1.0) | 2026-12-10 | 登录门禁与角色权限、用户编辑弹窗、手机端底部导航与卡片布局、供应商图标字与供货类型配色、导出限定「已完成」并修复弹窗与权限、管理员角色固定、日期筛选测试与管理员密码重置脚本。 |
 | [v1.0.1](https://github.com/AidanAllen/gsc-workbench/releases/tag/v1.0.1) | 2026-12-09 | 首个可视化工作台面板 Release，提供完整可运行包。 |
