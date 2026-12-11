@@ -95,7 +95,7 @@
   }
   .date-popup.show { display: block; animation: fadeIn .18s ease; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
-  /* 日期类别切换：录单 / 磅单，内嵌在日历弹窗顶部，默认录单 */
+  /* 日期类别切换：录单 / 磅单，内嵌在日历弹窗顶部，默认磅单 */
   .date-popup .dp-types {
     display: flex;
     gap: 3px;
@@ -274,6 +274,9 @@
   .st-2, .st-已取号 { color: var(--primary); background: var(--primary-soft); }
   .st-3, .st-已入场 { color: var(--green); background: var(--green-soft); }
   .st-4, .st-已完成 { color: var(--text-2); background: #f2f4f7; }
+  .st-5, .st-预约作废 { color: var(--green); }
+  .st-6, .st-过号作废 { color: var(--green); }
+  .st-7, .st-已叫号 { color: var(--primary); background: var(--primary-soft); }
   .cell-meta { flex: 1; }
   .cell-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text-2); margin-top: 5px; flex-wrap: wrap; }
   .cell-row .meta-label { color: var(--text-3); min-width: 30px; flex-shrink: 0; }
@@ -410,8 +413,8 @@
             <!-- 自定义日历弹窗（区间选择 + 日期类别） -->
             <div class="date-popup" id="datePopup">
               <div class="dp-types">
-                <span class="dp-type active" data-date-type="create" onclick="switchDateType('create')">录单</span>
-                <span class="dp-type" data-date-type="pound" onclick="switchDateType('pound')">磅单</span>
+                <span class="dp-type" data-date-type="create" onclick="switchDateType('create')">录单</span>
+                <span class="dp-type active" data-date-type="pound" onclick="switchDateType('pound')">磅单</span>
               </div>
               <div class="dp-head">
                 <button class="dp-nav" onclick="calPrevMonth()">‹</button>
@@ -528,7 +531,7 @@ let trackFromList = false; // 供货跟踪是从卡片磅单区进来的（返�
 let timer = null;
 let pendingReset = null;   // 上次请求未回来时记下待执行的刷新，避免快速输入把搜索丢掉
 
-const STATUS_MAP = { '1': '未取号', '2': '已取号', '3': '已入场', '4': '已完成' };
+const STATUS_MAP = { '1': '未取号', '2': '已取号', '3': '已入场', '4': '已完成', '5': '预约作废', '6': '过号作废', '7': '已叫号' };
 
 // 每个 tab 对应的状态筛选选项（进行中不含已完成，已完成 tab 不显示筛选）
 const STATUS_OPTIONS = {
@@ -566,7 +569,7 @@ function switchTab(group) {
   currentProduct = '';
   document.getElementById('search').value = '';
   dateStart = ''; dateEnd = ''; picking = false;
-  dateType = 'create';
+  dateType = 'pound';
   renderDateTypeUI();
   syncDateUI();
   document.getElementById('datePopup').classList.remove('show');
@@ -598,9 +601,9 @@ function renderProductFilters() {
 }
 
 // ---- 自定义日历（日期范围 + 日期类别） ----
-// 日期类别：录单日期（订单录入时间）/ 磅单日期（磅单入厂过磅时间），默认录单。
+// 日期类别：录单日期（订单录入时间）/ 磅单日期（磅单入厂过磅时间），默认磅单。
 const DATE_TYPE_LABELS = { create: '录单', pound: '磅单' };
-let dateType = 'create';
+let dateType = 'pound';
 let calYear = null;   // 当前展示的年份
 let calMonth = null;  // 当前展示的月份 (0-11)
 let dateStart = '';   // 范围开始 YYYY-MM-DD
@@ -624,7 +627,7 @@ function syncDateUI() {
   label.style.display = has ? 'inline-block' : 'none';
 }
 
-// 弹窗里的类别高亮（默认录单）
+// 弹窗里的类别高亮（默认磅单）
 function renderDateTypeUI() {
   document.querySelectorAll('#datePopup .dp-type').forEach(el => {
     el.classList.toggle('active', el.dataset.dateType === dateType);
@@ -924,7 +927,10 @@ function cardHtml(r) {
   const hasVal = v => v !== null && v !== undefined && v !== '' && v !== '0' && v !== 0;
   // 磅单区块只在「已完成」的单上显示：进行中的单即便已入场过磅，也不展示磅单/毛/净/结算价，
   // 避免看到一半的数据。分组为已完成、或状态已是已完成，都算已完成（两者取或，防口径漂移）。
-  const isDone = r.group_name === '已完成' || status === '已完成';
+  // 作废单（预约作废5 / 过号作废6）不展示磅单区块，与官网一致（官网作废单卡片只显示订单信息）。
+  const code5 = raw.PREORDERSTATUS;
+  const isVoided = code5 === '5' || code5 === 5 || code5 === '6' || code5 === 6;
+  const isDone = !isVoided && (r.group_name === '已完成' || status === '已完成');
   const hasPound = isDone &&
     !!(poundTime || gross || tare || net || moisture || settle || price || amount || deduct);
   let poundHtml = '';
