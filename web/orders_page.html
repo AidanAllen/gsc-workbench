@@ -219,6 +219,32 @@
     border-color: var(--primary);
     box-shadow: 0 0 0 3px var(--primary-soft);
   }
+  /* 必填未填：边框/图标/文字转红，配合下方 .field-err 说明，位置紧贴字段本身。
+     注意 ：radio 的 .open 高亮要让位于错误态，故 .invalid 放在 .open 之后。 */
+  .export-date-range.invalid,
+  .export-date-range.invalid.open {
+    border-color: #e5484d;
+    background: #fff8f8;
+    box-shadow: 0 0 0 3px rgba(229, 72, 77, .12);
+  }
+  .export-date-range.invalid .edr-icon { color: #e5484d; }
+  .export-date-range.invalid .edr-caret { color: #e5484d; }
+  /* 字段下方错误说明：默认不占位（display:none），出现时轻微下移淡入 */
+  .field-err {
+    display: none;
+    align-items: center; gap: 4px;
+    margin-top: 6px;
+    font-size: 12px; line-height: 1.4;
+    color: #e5484d;
+  }
+  .field-err.show { display: flex; animation: fieldErrIn .16s ease-out; }
+  @keyframes fieldErrIn {
+    from { opacity: 0; transform: translateY(-3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .field-err.show { animation: none; }
+  }
   .export-date-range .edr-icon {
     font-size: 14px; line-height: 1; flex-shrink: 0; color: var(--primary);
   }
@@ -1288,7 +1314,8 @@ function openExportDialog(format) {
   exportCalYear = null;
   exportCalMonth = null;
   document.getElementById('exportDatePopup').classList.remove('show');
-  document.querySelector('.export-date-range').classList.remove('open');
+  document.getElementById('exportDateRange').classList.remove('open');
+  clearExportDateError();
   syncExportDateUI();
   select.innerHTML = '<option value="">加载中…</option>';
   tip.textContent = '';
@@ -1331,10 +1358,9 @@ function confirmExport() {
   let ds = exportDateStart;
   let de = exportDateEnd;
   if (!ds && !de) {
-    toast('请先选择磅单日期范围', 'err');
+    showExportDateError('请先选择磅单日期范围，再确认导出');
     document.getElementById('exportDatePopup').classList.remove('show');
-    document.querySelector('.export-date-range').classList.remove('open');
-    document.querySelector('.export-date-range').focus();
+    document.getElementById('exportDateRange').classList.remove('open');
     return;
   }
   // 只填一端视为单日（另一端补成相同），避免残留列表页旧值造成错乱。
@@ -1405,11 +1431,33 @@ function syncExportDateUI() {
     if (lo && hi && lo > hi) { const t = lo; lo = hi; hi = t; }
     valEl.textContent = (lo === hi) ? fmtShort(lo) : `${fmtShort(lo)} ~ ${fmtShort(hi)}`;
     valEl.classList.remove('placeholder');
+    // 选到日期即视为通过校验，清掉错误态
+    clearExportDateError();
   } else {
     valEl.textContent = '全部磅单（不限日期）';
     valEl.classList.add('placeholder');
   }
 }
+
+// 磅单日期必填的字段级提示：红框 + 字段正下方说明，不依赖 body 里的全局 toast
+// （<dialog> 在浏览器 top layer，页面级 fixed 元素会被遮罩挡住）。
+function showExportDateError(msg) {
+  const box = document.getElementById('exportDateRange');
+  const err = document.getElementById('exportDateErr');
+  const text = document.getElementById('exportDateErrText');
+  if (box) box.classList.add('invalid');
+  if (text) text.textContent = msg;
+  if (err) err.classList.add('show');
+  if (box) box.focus();
+}
+
+function clearExportDateError() {
+  const box = document.getElementById('exportDateRange');
+  const err = document.getElementById('exportDateErr');
+  if (box) box.classList.remove('invalid');
+  if (err) err.classList.remove('show');
+}
+
 
 function toggleExportDatePicker(e) {
   if (e) e.stopPropagation();
@@ -1510,6 +1558,9 @@ function exportPickDate(dateStr) {
   exportDateEnd = '';
   exportPicking = true;
   renderExportCalendar();
+  // 点了第一个日期就立刻反映到触发框，同时清掉「未选择日期」的错误态，
+  // 让用户马上看到已选中的日期（而不是等点「确定」才更新）。
+  syncExportDateUI();
 }
 
 function applyExportDateRange() {
@@ -1536,12 +1587,16 @@ function clearExportDate(e) {
 let toastTimer = null;
 function toast(msg, type) {
   let el = document.getElementById('toast');
+  // <dialog> 走 showModal() 后位于浏览器 top layer，页面级 fixed 元素会被遮罩压住。
+  // 弹窗打开期间把提示挂进弹窗内部，确保与弹窗同层可见。
+  const dlg = document.getElementById('exportDialog');
+  const host = (dlg && dlg.open) ? dlg : document.body;
   if (!el) {
     el = document.createElement('div');
     el.id = 'toast';
     el.setAttribute('role', 'status');
-    document.body.appendChild(el);
   }
+  if (el.parentNode !== host) host.appendChild(el);
   el.textContent = msg;
   el.className = 'toast show' + (type === 'err' ? ' err' : '');
   clearTimeout(toastTimer);
@@ -1559,7 +1614,10 @@ function toast(msg, type) {
       <button type="button" onclick="clearExportDate()" style="border:0;background:none;color:var(--text-3);font-size:12px;cursor:pointer;padding:0;">清空</button>
     </label>
     <!-- 与列表页同款的日历弹窗触发框：点日期文字或图标打开日历选范围 -->
-    <div class="export-date-range" onclick="toggleExportDatePicker(event)" title="点我选择磅单日期范围">
+    <div class="export-date-range" id="exportDateRange" tabindex="0" role="button"
+         aria-describedby="exportDateErr" onclick="toggleExportDatePicker(event)"
+         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleExportDatePicker(event);}"
+         title="点我选择磅单日期范围">
       <span class="edr-icon">📅</span>
       <span class="edr-value" id="exportDateValue">全部磅单（不限日期）</span>
       <span class="edr-caret">▾</span>
@@ -1582,6 +1640,9 @@ function toast(msg, type) {
           </div>
         </div>
       </div>
+    </div>
+    <div class="field-err" id="exportDateErr" role="alert">
+      <span aria-hidden="true">⚠</span><span id="exportDateErrText"></span>
     </div>
   </div>
   <div id="settlementFields">
