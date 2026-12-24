@@ -288,7 +288,8 @@ SQLite 主要数据表：`orders`、`track_pound`、`task_state`、`task_logs`�
 | `GSC_USE_PROXY` | 代理地址（`http://` / `socks5://`，可省略协议） | 留空强制直连；容器内访问宿主机代理用 `http://host.docker.internal:7890` |
 | `GSC_SETTLE_BUYER_SHORT` / `GSC_SETTLE_MILL_SHORT` | 结算单文件名中的需方 / 纸厂简称 | 可选 |
 | `GSC_DELIVERY_BUYER` / `GSC_DELIVERY_ADDR` | 每日送货单收货单位 / 地址 | 可选 |
-| `GSC_IMAGE_DIR` | 照片目录 | 默认项目根 `images/`（与 `data/` 分开）；相对路径按项目根解析 |
+| `GSC_IMAGE_DIR` | 照片目录（应用进程读取） | 默认项目根 `images/`（与 `data/` 分开）；相对路径按项目根解析；Docker 部署留空（容器内默认 `/app/images`） |
+| `GSC_HOST_DATA_DIR` / `GSC_HOST_IMAGES_DIR` | Docker Compose 宿主机挂载路径（仅 compose 插值，应用不读） | 默认 `./data` / `./images`；容器内路径固定 `/app/data`、`/app/images` |
 | `GSC_DB_PATH` | SQLite 路径 | 默认 `data/gsc_orders.db` |
 | `GSC_LOGS_DIR` | 日志 / 工作台认证数据目录 | 默认 `data/logs/` |
 | `GSC_SESSION_COOKIE_PATH` | GSC Cookie 文件 | 默认 `data/session_cookie.json` |

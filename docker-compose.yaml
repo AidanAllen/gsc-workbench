@@ -50,9 +50,12 @@ services:
     #     并确保那台电脑的代理监听 0.0.0.0、防火墙放行对应端口。
     volumes:
       # 数据库 / 日志 / 账号 / 会话凭据（小、常备份）
-      - ./data:/app/data
-      # 质检 / 过磅照片（大、单独存放；可换成独立磁盘路径，如 /mnt/disk2/gsc-images:/app/images）
-      - ./images:/app/images
+      # 宿主机路径可用 .env 的 GSC_HOST_DATA_DIR 覆盖（默认 ./data）；容器内路径固定 /app/data
+      - ${GSC_HOST_DATA_DIR:-./data}:/app/data
+      # 质检 / 过磅照片（大、单独存放）
+      # 宿主机路径可用 .env 的 GSC_HOST_IMAGES_DIR 覆盖（默认 ./images；放独立磁盘时填绝对路径，
+      # 如 /vol2/1000/data/gsc/images）；容器内路径固定 /app/images
+      - ${GSC_HOST_IMAGES_DIR:-./images}:/app/images
     healthcheck:
       test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8788/login', timeout=3).status == 200 else 1)"]
       interval: 30s

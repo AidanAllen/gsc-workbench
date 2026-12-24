@@ -72,7 +72,7 @@ docker compose up -d --build   # 构建镜像并后台启动
 docker compose ps              # healthy 即就绪
 ```
 
-- 数据持久化：`./data:/app/data`（数据库 / 日志 / 账号 / 凭据）与 `./images:/app/images`（照片）分别挂载，目录布局与本机一致，重建 / 升级容器不丢数据；照片卷可单独换成别的磁盘路径（如 `/mnt/disk2/gsc-images:/app/images`）。
+- 数据持久化：`./data:/app/data`（数据库 / 日志 / 账号 / 凭据）与 `./images:/app/images`（照片）分别挂载，目录布局与本机一致，重建 / 升级容器不丢数据；宿主机路径可在 `.env` 用 `GSC_HOST_DATA_DIR` / `GSC_HOST_IMAGES_DIR` 覆盖（默认 `./data`、`./images`，照片可指向独立磁盘如 `/vol2/1000/data/gsc/images`），容器内路径不变。
 - 非 root 运行：应用进程为 `appuser`（1000:1001，对应 fnOS 的 `admin` 用户）；容器入口脚本 `docker-entrypoint.py` 在 root 启动时自动把挂载卷 `./data`、`./images` 属主修正为 1000:1001 再降权，NAS 上一般无需手工 `chown`（若在 compose 中强制 `user: "1000:1001"`，仍需先 `chown -R 1000:1001 data images`）。
 - 端口默认只绑定 `127.0.0.1`，供同机 Nginx / 1Panel 反代；局域网直连在 `.env` 加 `GSC_BIND_ADDR=0.0.0.0`，换端口用 `GSC_PORT`。
 - 时区固定 `Asia/Shanghai`，定时任务按北京时间触发。容器内走宿主机代理时用 `http://host.docker.internal:7890`，代理在别的电脑则直接填其 IP。
@@ -111,7 +111,8 @@ docker compose ps              # healthy 即就绪
 | --- | --- | --- |
 | `GSC_BASE_URL` | GSC 平台地址 | 必填 |
 | `GSC_USE_PROXY` | 代理地址（`http://...` / `socks5://...`） | 直连 |
-| `GSC_IMAGE_DIR` | 照片目录（绝对路径或相对项目根） | `images/`（项目根） |
+| `GSC_IMAGE_DIR` | 照片目录（本机运行用；Docker 部署留空） | `images/`（项目根） |
+| `GSC_HOST_DATA_DIR` / `GSC_HOST_IMAGES_DIR` | Docker 宿主机挂载路径（仅 compose 插值，容器内路径不变） | `./data` / `./images` |
 | `GSC_DB_PATH` / `GSC_LOGS_DIR` / `GSC_SESSION_COOKIE_PATH` / `GSC_COOKIE_KEY_PATH` | 数据库 / 日志 / 会话凭据 / 密钥路径 | 均在 `data/` |
 | `GSC_SETTLE_BUYER_SHORT` / `GSC_SETTLE_MILL_SHORT` | 结算单文件名里的需方 / 纸厂简称 | 占位 |
 | `GSC_HOST` / `GSC_PORT` / `GSC_BIND_ADDR` | 监听地址 / 端口 / Docker 绑定地址 | `127.0.0.1` / `8788` / `127.0.0.1` |
