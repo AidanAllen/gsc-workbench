@@ -11,7 +11,7 @@
 - **CAS form 无 action 属性**：需 POST 到当前页完整 URL（含 service 参数）。
 - **每次重登用全新 CAS session**：单例 session 会残留浪潮 TGC（ticket-granting cookie），第二次登录时浪潮记住已登录、跳过 CAS 表单页导致找不到 `execution`。
 - **会话失效判定**：`/api/runtime/sys/v1.0/websession` 返回 401/403 即失效；302 表示已有会话（复用），不是错误。
-- **用户 ID 自动获取**：登录后 `GET {GSC_BASE}/api/runtime/sys/v1.0/userinfos/data` 取 `userInfo.id`（= `userInfo.userId`）。`.env` 不再需要 `GSC_CREATOR_ID`（仅作未登录时回退）。**易混淆值**：`websession` 的 `sessionId`=用户编码（code），Cookie 解码 UUID 是会话 ID，都不是 CREATOR_ID。
+- **用户 ID 自动获取**：登录后 `GET {GSC_BASE}/api/runtime/sys/v1.0/userinfos/data` 取 `userInfo.id`（= `userInfo.userId`），写入本地库 `gsc_session.creator_id`；进程重启后 `identity.get_creator_id()` 从库回填。`.env` 不配置用户 ID。**易混淆值**：`websession` 的 `sessionId`=用户编码（code），Cookie 解码 UUID 是会话 ID，都不是 CREATOR_ID。
 - **会话 Cookie 落盘**：GSC 登录 Cookie 只存内存，重启即失效。`http_sso.py` 用 `_load_cookies/_save_cookies` 把 Cookie 存到 `gsc_core/session_cookie.json`（含 domain/path），重启后自动静默复用；该文件现已 AES-256-GCM 加密（见 §11）。
 - **公司名取 `user.name`**：`userinfos/data` 的 `userInfo.name` 才是公司全称，`orgName` 是角色名（如「竹木片供应商」），顶部栏与导出甲方名都勿取错。
 - **工作台登录门禁**（`web/auth_service.py`，独立于 GSC 账号）：
@@ -158,6 +158,6 @@ GSC 磅单有「率」与「值」两套扣点字段，**只有「值」（UDEC 
 ## 11. 数据安全约定
 
 - `.env`、`gsc_orders.db`、`images/`、`logs/`（含 `auth.json` / `sessions.json` / `auth_rsa.pem` / `auth_lockout.json`）、`.gsc_cookie_key`、`*.xlsx`、`gsc_core/session_cookie.json` 均已 gitignore，切勿提交。
-- 客户公司名、手机号、车牌、单号、合同号、平台域名等敏感信息不写入源码 / 测试 / docs / README；运行时真实值统一放 `.env`（`GSC_BASE_URL`、`GSC_SETTLE_BUYER_SHORT`、`GSC_SETTLE_MILL_SHORT`、`GSC_DELIVERY_BUYER`、`GSC_DELIVERY_ADDR`、`GSC_DEFAULT_CONTRACT_NO`），代码内只保留通用占位与示例数据。
+- 客户公司名、手机号、车牌、单号、合同号、平台域名等敏感信息不写入源码 / 测试 / docs / README；运行时真实值统一放 `.env`（`GSC_BASE_URL`、`GSC_SETTLE_BUYER_SHORT`、`GSC_SETTLE_MILL_SHORT`、`GSC_DELIVERY_BUYER`、`GSC_DELIVERY_ADDR`），代码内只保留通用占位与示例数据。
 - `tests/fixtures/golden_snapshot.json` 含真实磅单数据（车牌 / 单号 / 金额），已移出仓库并加入 `.gitignore`，本地用 `python tests/test_golden.py --update` 生成。
 - 改表结构/批量改数据前先备份到 `logs/db-backups/`（勿放根目录），保留 5 份。

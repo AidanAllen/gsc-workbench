@@ -28,8 +28,8 @@ ORDER_SQL_ID = "af530589-3180-be81-5d3d-d0b9a0f93252"
 POUND_SQL_ID = "6db5f9d8-7693-4efa-a79b-b2cf2da08e8b"
 
 # 当前用户（创建者）ID，同时作为 userToken。
-# 登录后由 http_sso 从 GSC userinfos/data 自动注入；未登录时用 .env 的
-# GSC_CREATOR_ID 兼容回退。统一走 identity 动态读取，避免导入时固化旧值。
+# 登录后由 http_sso 从 GSC userinfos/data 自动注入；不在 .env 配置。
+# 统一走 identity 动态读取，避免导入时固化旧值。
 
 # 质检 ID 查询配置
 INSPECTION_QUERY_CONFIG = "zmpykt_getInspectionIdByOrder"
@@ -162,9 +162,13 @@ def init_gsc_session_table(conn):
             id INTEGER PRIMARY KEY CHECK (id = 1),
             code TEXT, name TEXT, org_name TEXT,
             tenant_name TEXT, tenant_id TEXT, mobile_phone TEXT,
-            session_id TEXT, updated_at TEXT
+            session_id TEXT, creator_id TEXT, updated_at TEXT
         )
     """)
+    # 旧库自动补 creator_id 列（GSC 用户 ID，请求体 userId / userToken）
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(gsc_session)")}
+    if "creator_id" not in cols:
+        conn.execute("ALTER TABLE gsc_session ADD COLUMN creator_id TEXT")
     conn.commit()
 
 
@@ -182,17 +186,20 @@ def save_gsc_session(sso_state):
         conn.execute("""
             INSERT INTO gsc_session
                 (id, code, name, org_name, tenant_name, tenant_id, mobile_phone,
-                 session_id, updated_at)
-            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+                 session_id, creator_id, updated_at)
+            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 code=excluded.code, name=excluded.name, org_name=excluded.org_name,
                 tenant_name=excluded.tenant_name, tenant_id=excluded.tenant_id,
                 mobile_phone=excluded.mobile_phone, session_id=excluded.session_id,
+                creator_id=COALESCE(excluded.creator_id, gsc_session.creator_id),
                 updated_at=excluded.updated_at
         """, (
             user.get("code"), user.get("name"), user.get("orgName"),
             user.get("tenantName"), user.get("tenantId"), user.get("mobilePhone"),
-            sso_state.get("session_id"), datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            sso_state.get("session_id"),
+            (user.get("id") or user.get("userId") or "").strip() or None,
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         ))
         conn.commit()
         return True
@@ -213,10 +220,34 @@ def load_gsc_session():
         conn.close()
 
 
+def save_creator_id(cid):
+    """把当前用户 ID 写入 gsc_session.creator_id（无记录则新建单行）。"""
+    cid = (str(cid) if cid is not None else "").strip()
+    if not cid:
+        return False
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        init_gsc_session_table(conn)
+        cur = conn.execute("SELECT id FROM gsc_session WHERE id=1").fetchone()
+        if cur:
+            conn.execute("UPDATE gsc_session SET creator_id=? WHERE id=1", (cid,))
+        else:
+            conn.execute("INSERT INTO gsc_session (id, creator_id) VALUES (1, ?)", (cid,))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def load_creator_id():
+    """读取本地库保存的用户 ID；无记录返回空串。"""
+    return (load_gsc_session().get("creator_id") or "").strip()
+
+
 # ---- 数据库：上游供应商与供货类型配置 ----
 # 合同编号兜底占位：未选供应商 / 供应商未配置合同号时使用，
-# 实际编号按供应商配置的 contract_no，或在 .env 配 GSC_DEFAULT_CONTRACT_NO 覆盖。
-DEFAULT_CONTRACT_NO = config.env_value("GSC_DEFAULT_CONTRACT_NO", "HT-0000-00000000")
+# 实际编号按供应商配置的 contract_no。
+DEFAULT_CONTRACT_NO = "HT-0000-00000000"
 
 
 def init_supplier_tables(conn):

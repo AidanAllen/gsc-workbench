@@ -37,7 +37,7 @@
    ```
 
    **用户 ID 无需填写**：登录后自动从 GSC `userinfos/data` 接口获取。`GSC_USE_PROXY` 保持留空即直连（推荐）。
-   > 导出相关可选配置（不填则用通用占位）：`GSC_SETTLE_BUYER_SHORT` / `GSC_SETTLE_MILL_SHORT`（结算单文件名里的需方 / 纸厂简称）、`GSC_DELIVERY_BUYER` / `GSC_DELIVERY_ADDR`（每日送货单抬头）、`GSC_DEFAULT_CONTRACT_NO`（兜底合同编号）。
+   > 导出相关可选配置（不填则用通用占位）：`GSC_SETTLE_BUYER_SHORT` / `GSC_SETTLE_MILL_SHORT`（结算单文件名里的需方 / 纸厂简称）、`GSC_DELIVERY_BUYER` / `GSC_DELIVERY_ADDR`（每日送货单抬头）。
    > `.env` 含明文密码，已被 `.gitignore` 排除，**切勿提交或外发**。
 
 5. **启动**（任选其一）
@@ -141,7 +141,7 @@
 
 ### 4.10 用户 ID 自动获取（12-09）
 - 新增 `gsc_core/identity.py`，登录成功后从 `userinfos/data` 取 `userInfo.id` 注入；抓取侧与加密侧统一动态读取。
-- `.env` 不再需要 `GSC_CREATOR_ID`（仅作未登录时的兼容回退）。
+- `.env` 不配置用户 ID：登录后自动获取并写入本地库 `gsc_session.creator_id`（`gsc_core/identity.py`），进程重启后从库回填。
 - 新增 `tests/test_identity.py`。
 
 ### 4.11 登录门禁、供应商配置与移动端（12-10）

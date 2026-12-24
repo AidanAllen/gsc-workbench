@@ -75,7 +75,7 @@
 - **Windows 可视化面板**：`launcher.py`（tkinter 自绘 + ctypes 托盘，启停/重启/打开 Web/开机自启/单实例/接管已有服务）；随后 PyInstaller 打包 `GSC工作台.exe` + Q 版透明 PNG 生成 9 档图标（`3fa1b3d` → `36ab3b3`）。
 - **目录与工程整理**：移除 `启动面板.bat` 只留 exe；根目录整理（脚本入 `scripts/`、文档入 `docs/`）；清理根目录 11 个开发期 DB 备份并归档；`.gitattributes` 统一换行（`.py/.sh/.md/requirements` LF、`.bat` CRLF、二进制）；`requirements.txt` 补漏掉的 `pycryptodome`。
 - **仓库运营**：重写 README；GitHub 改 About/topics；发布 Release `v1.0.1`（完整可运行包 `GSC-Workbench-v1.0.1-full.zip`，后补入最新代码重打）；仓库改名 `gsc-login` → `gsc-workbench`（旧地址自动跳转）。
-- **用户 ID 自动获取**（`c73d9c0`）：新增 `gsc_core/identity.py`，登录后从 `userinfos/data` 取 `userInfo.id` 注入抓取/加密两侧；`.env` 不再需要 `GSC_CREATOR_ID`。
+- **用户 ID 自动获取**（`c73d9c0`）：新增 `gsc_core/identity.py`，登录后从 `userinfos/data` 取 `userInfo.id` 注入抓取/加密两侧；`.env` 不配置用户 ID。
 - **其他**：新增 `docs/PROJECT_HANDOVER.md`（交接恢复指南）；修复「待补抓横幅」虚报（`covered` 只标本轮真抓到磅单的单，`skip_summary` 增加 final/exclude_hidden/distinct 过滤，`fc6e883`）；排查 GSC 晚间偶发 502（代理 + 源站慢双因素）。
 - 测试盘点：8 个纯逻辑脚本 + 3 个 golden 相关脚本，纯逻辑合计 200+ 项断言；golden 快照滞后时「改写」多为回填/源端修正，需人工确认后才 `--update`。
 

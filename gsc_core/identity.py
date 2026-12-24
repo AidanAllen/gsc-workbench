@@ -1,8 +1,8 @@
 """GSC 当前用户身份（creatorId / userToken）。
 
-正常无需在 .env 配置 GSC_CREATOR_ID：登录后从 GSC 的
-/api/runtime/sys/v1.0/userinfos/data 自动获取 userInfo.id。
-.env 里的值仅作为尚未登录时的兼容回退。
+身份不在 .env 配置：登录后从 GSC 的
+/api/runtime/sys/v1.0/userinfos/data 自动获取 userInfo.id，并持久化到本地库
+gsc_session.creator_id；进程重启后首次读取会自动从库中回填。
 
 【单一可信来源】抓取侧与加密侧统一从这里读取，禁止在别处内联缓存一份。
 """
@@ -12,22 +12,46 @@ import threading
 from . import config
 
 _lock = threading.Lock()
-_creator_id = (config.env_value("GSC_CREATOR_ID") or "").strip()
+_creator_id = ""
 
 
 def get_creator_id():
-    """返回当前用户 ID；尚未登录且 .env 未配置时返回空串。"""
+    """返回当前用户 ID：优先内存，其次本地库 gsc_session.creator_id，都没有返回空串。"""
+    global _creator_id
+    with _lock:
+        if _creator_id:
+            return _creator_id
+    try:
+        from . import common  # 延迟导入，避免 common <-> identity 循环引用
+        stored = common.load_creator_id()
+    except Exception:
+        stored = ""
+    if stored:
+        with _lock:
+            if not _creator_id:
+                _creator_id = stored
+            return _creator_id
     with _lock:
         return _creator_id
 
 
 def set_creator_id(value):
-    """登录成功后写入真实用户 ID。空值忽略。"""
+    """登录成功后写入真实用户 ID，并同步持久化到本地库。空值忽略。"""
     global _creator_id
     if not value:
         return
+    value = str(value).strip()
+    if not value:
+        return
     with _lock:
-        _creator_id = str(value).strip()
+        changed = _creator_id != value
+        _creator_id = value
+    if changed:
+        try:
+            from . import common  # 延迟导入，避免循环引用
+            common.save_creator_id(value)
+        except Exception:
+            pass
 
 
 def ensure_from_session(session):

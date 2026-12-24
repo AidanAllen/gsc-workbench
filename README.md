@@ -60,9 +60,9 @@ INSPUR_PASSWORD=<浪潮账号密码>
 GSC_BASE_URL=<GSC 平台地址，如 http://gsc.example.com:3905>
 ```
 
-> 以下可选配置不填则使用通用占位，不影响其他功能：`GSC_SETTLE_BUYER_SHORT` / `GSC_SETTLE_MILL_SHORT`（结算单文件名里的需方 / 纸厂简称）、`GSC_DELIVERY_BUYER` / `GSC_DELIVERY_ADDR`（每日送货单收货单位 / 地址）、`GSC_DEFAULT_CONTRACT_NO`（未配置供应商合同号时的兜底编号）。平台地址与固定业务名称只放 `.env`，源码 / 测试 / 文档不写入真实值。
+> 以下可选配置不填则使用通用占位，不影响其他功能：`GSC_SETTLE_BUYER_SHORT` / `GSC_SETTLE_MILL_SHORT`（结算单文件名里的需方 / 纸厂简称）、`GSC_DELIVERY_BUYER` / `GSC_DELIVERY_ADDR`（每日送货单收货单位 / 地址）。平台地址与固定业务名称只放 `.env`，源码 / 测试 / 文档不写入真实值。
 
-> **用户 ID 无需配置**：登录后自动从 GSC `userinfos/data` 接口获取（`userInfo.id`，同时用作请求体 `userId` 和 `userToken`），通过 `gsc_core/identity.py` 动态注入抓取与加密两侧。`.env` 里的 `GSC_CREATOR_ID` 仅作为未登录时的兼容回退，正常留空即可。换账号也不用手改。
+> **用户 ID 无需配置**：登录后自动从 GSC `userinfos/data` 接口获取（`userInfo.id`，同时用作请求体 `userId` 和 `userToken`），通过 `gsc_core/identity.py` 动态注入抓取与加密两侧，并持久化到本地库 `gsc_session.creator_id`（进程重启后自动从库读取）。`.env` 无需配置用户 ID，换账号会自动更新，不用手改。
 >
 > `.env` 含明文密码，已在 `.gitignore` 中排除，**切勿提交或外发**。代码实际读取的是 `INSPUR_USERNAME / INSPUR_PASSWORD`；`.env.example` 里另有 `GSC_USERNAME / GSC_PASSWORD` 为预留登录方式，当前版本不使用。
 
