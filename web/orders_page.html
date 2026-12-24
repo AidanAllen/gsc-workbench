@@ -1395,7 +1395,8 @@ function openLightbox() {
     img.addEventListener('pointerup', lightboxPanEnd);
     img.addEventListener('pointercancel', lightboxPanEnd);
     document.body.appendChild(box);
-    document.addEventListener('keydown', lightboxKeydown);
+    // 捕获阶段监听 window，iframe 内任何焦点位置都能收到方向键 / Esc
+    window.addEventListener('keydown', lightboxKeydown, true);
   }
   document.body.classList.add('lightbox-open');
   renderLightbox();
@@ -1483,15 +1484,21 @@ function stepLightbox(delta) {
 
 function lightboxKeydown(e) {
   if (!document.getElementById('photoLightbox')) return;
-  if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
-  else if (e.key === 'ArrowLeft') { e.preventDefault(); stepLightbox(-1); }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); stepLightbox(1); }
+  const key = e.key || "";
+  const code = e.code || "";
+  if (key === 'Escape' || key === 'Esc' || code === 'Escape') {
+    e.preventDefault(); e.stopPropagation(); closeLightbox();
+  } else if (key === 'ArrowLeft' || code === 'ArrowLeft') {
+    e.preventDefault(); e.stopPropagation(); stepLightbox(-1);
+  } else if (key === 'ArrowRight' || code === 'ArrowRight') {
+    e.preventDefault(); e.stopPropagation(); stepLightbox(1);
+  }
 }
 
 function closeLightbox() {
   const box = document.getElementById('photoLightbox');
   if (box) box.remove();
-  document.removeEventListener('keydown', lightboxKeydown);
+  window.removeEventListener('keydown', lightboxKeydown, true);
   document.body.classList.remove('lightbox-open');
 }
 
