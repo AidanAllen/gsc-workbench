@@ -33,6 +33,7 @@
 - [数据库与备份约定](#数据库与备份约定)
 - [注意事项](#注意事项)
 - [版本历史](#版本历史)
+- [项目文件与内容结构](docs/PROJECT_STRUCTURE.md)（逐文件职责 / 分层依赖 / 路由权限 / 改动落点）
 - [项目交接与恢复指南](docs/PROJECT_HANDOVER.md)（换电脑 / 新环境必读）
 - [开发经验与踩坑记录](docs/EXPERIENCE.md)（字段口径 / 环境坑 / 测试约定）
 - [会话归档](docs/SESSION_ARCHIVE.md)（2026-12-06 ~ 12-19 每日会话结论与提交时间线）
@@ -70,19 +71,36 @@ GSC_BASE_URL=<GSC 平台地址，如 http://gsc.example.com:3905>
 
 Windows 日常使用直接双击项目根目录的 **`GSC工作台.exe`**，然后点面板里的「打开 Web」即可。其他方式见下方[日常使用](#日常使用)。浏览器访问 `http://127.0.0.1:8788/`。
 
+> **运行数据统一放在项目根 `data/`**：`data/gsc_orders.db`（数据库）、`data/images/`（照片）、`data/logs/`（日志 / 工作台账号会话 / 数据库备份）、`data/session_cookie.json`（GSC 登录 Cookie，密文）、`data/.gsc_cookie_key`（Cookie 加密密钥）。旧版本散落在项目根的同名数据会在首次启动时自动迁入 `data/`（幂等、不覆盖已有文件），无需手动搬；备份或换机只需带上 `data/` 与 `.env`。
+
+### 4. Docker Compose 部署（Linux / NAS / 服务器）
+
+```bash
+cp .env.example .env          # 填写 INSPUR_USERNAME / INSPUR_PASSWORD / GSC_BASE_URL 等
+docker compose up -d --build  # 构建镜像并后台启动
+docker compose logs -f        # 查看日志（含定时任务输出）
+docker compose ps             # 查看容器与健康状态（healthy 即 HTTP 服务就绪）
+```
+
+- 访问 `http://127.0.0.1:8788/`；端口默认只绑定宿主机回环，供同机 Nginx / 1Panel 反代（与 [docs/DEPLOY_CHECKLIST.md](docs/DEPLOY_CHECKLIST.md) 一致）。需要局域网直连可在 `.env` 加 `GSC_BIND_ADDR=0.0.0.0`（或临时 `GSC_BIND_ADDR=0.0.0.0 docker compose up -d`），换端口用 `GSC_PORT`。
+- **数据持久化**：数据库、照片、日志、工作台账号、GSC 登录 Cookie 统一存于 `data/`（本机为项目根 `data/`，容器内即挂载卷 `/app/data`，目录布局完全一致），重建 / 升级容器不丢数据；备份或迁移只需保留 `data/` 与 `.env`。各路径也可用环境变量 `GSC_DB_PATH` / `GSC_IMAGE_DIR` / `GSC_LOGS_DIR` / `GSC_SESSION_COOKIE_PATH` / `GSC_COOKIE_KEY_PATH` 覆盖，不设置即默认 `data/`。
+- 时区固定 `Asia/Shanghai`，定时任务按北京时间触发。若 `.env` 的 `GSC_USE_PROXY` 指向本机代理，容器内请改写为 `http://host.docker.internal:7890`（compose 已加 `host-gateway` 映射）。
+- 管理员忘记密码可在容器内重置：`docker compose exec gsc-workbench python scripts/reset_admin_password.py`。
+- `.dockerignore` 已排除 `.env`、数据库、照片、日志与密钥，`.env` 不会打进镜像（由 compose `env_file` 运行时注入）。
+
 ---
 
 ## 日常使用
 
 ### 可视化控制面板（推荐）
 
-双击 **`GSC工作台.exe`** 打开图形面板（也可 `pythonw launcher.py` 以源码方式启动）。面板自绘 UI、只依赖标准库，不需要额外安装任何东西。
+双击项目根目录的 **`GSC工作台.exe`** 打开图形面板（也可在项目根执行 `pythonw scripts\launcher.py` 以源码方式启动）。面板自绘 UI、只依赖标准库，不需要额外安装任何东西。
 
 | 功能 | 说明 |
 | --- | --- |
 | 启动 / 停止 / 重启服务 | 面板以独立子进程方式拉起 `web/app.py --port 8788`；面板退出不影响服务 |
 | 打开 Web | 浏览器直达 `http://127.0.0.1:8788/`（服务未运行时会询问是否先启动） |
-| 开机自启 | 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\GSCWorkbench`，登录后自动起服务并收进托盘 |
+| 开机自启 | 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\GSCWorkbench`，登录后自动起服务并收进托盘；启动时若发现自启项仍指向旧路径，会自动改写为当前启动方式 |
 | 托盘常驻 | 关窗即缩到托盘；右键托盘图标可直接启停 / 重启 / 打开 Web；「退出（服务继续运行）」只关面板 |
 
 几个约定：
@@ -90,8 +108,8 @@ Windows 日常使用直接双击项目根目录的 **`GSC工作台.exe`**，然�
 - **exe 只是外壳**：`GSC工作台.exe`（PyInstaller 单文件、`--windowed` 无控制台、约 12 MB，由 `scripts/build_exe.py` 打包，不入库）内嵌 Python 与 tkinter，负责 UI / 托盘；**Web 服务仍用项目目录下装了 `requests / openpyxl` 的解释器**。因此 exe 必须留在项目根目录使用，不能单独拷走。重新打包：`python scripts/build_exe.py`。
 - **解释器自动探测**：服务解释器按 `start.bat` 的顺序挑选，校验 `requests + openpyxl` 可用后使用，也可用环境变量 `GSC_PYTHON` 指定；打包版会跳过 exe 自身。
 - **接管已有服务**：若服务是 `start.bat` 起的（端口已占用），面板打开后会直接显示「运行中 + PID」，停止 / 重启照常可用。
-- **日志降级**：`start.bat` 用 `>>` 独占 `logs/web.log`，此时面板启动改用 `logs/web-<端口>.log`，日志区自动跟随切换。
-- **图标**：`assets/gsc.ico` 由 Q 版立绘抠图后生成，含 16/20/24/32/40/48/64/128/256 九档，窗口 / 托盘 / exe 共用；文件缺失时面板退回内置占位图标，不会报错。面板启动失败会写 `logs/launcher_error.log` 并弹窗。
+- **日志降级**：`start.bat` 用 `>>` 独占 `data/logs/web.log`，此时面板启动改用 `data/logs/web-<端口>.log`，日志区自动跟随切换。
+- **图标**：`assets/gsc.ico` 由 Q 版立绘抠图后生成，含 16/20/24/32/40/48/64/128/256 九档，窗口 / 托盘 / exe 共用；文件缺失时面板退回内置占位图标，不会报错。面板启动失败会写 `data/logs/launcher_error.log` 并弹窗。
 - **托盘图标找不到**：Win11 默认把新图标收进任务栏 `^` 溢出区，拖出来即可固定。
 
 命令行参数：
@@ -120,7 +138,7 @@ python web/app.py --port 9000  # 换端口
 
 普通用户登录后可使用「木片预约」与「完成对账」，其余管理面板前端不展示、后端直接拦截。手机端导航改为底部标签栏，用户列表与供应商列表改为卡片布局。
 
-也可双击 `start.bat` 启动（日志写入 `logs/web.log`，关窗口即停服务）。
+也可在项目根执行 `scripts\start.bat` 启动（日志写入 `data/logs/web.log`，关窗口即停服务）。
 
 ### 登录门禁
 
@@ -142,13 +160,13 @@ python web/app.py --port 9000  # 换端口
     python scripts/reset_admin_password.py --username 账号      # 重置指定账号（默认 admin）
     ```
     脚本与 Web 端用同一套哈希算法，重置后该账号所有会话立即失效、须用新密码重新登录；旧格式账号自动升级、角色与昵称保留。
-- **认证数据**：账号（密码 PBKDF2-HMAC-SHA256 加盐哈希 + 角色 + 昵称）存 `logs/auth.json`，会话存 `logs/sessions.json`，均已在 `.gitignore` 排除，服务重启会话不丢。旧版纯哈希账号会自动识别为管理员、昵称回退「管理员」，无需迁移。
-- **密码加密传输**：登录页先用 `/api/auth/pubkey` 取 RSA 公钥，用 WebCrypto 的 RSA-OAEP/SHA-256 加密密码后以 `password_enc` 密文 POST，后端用私钥解密再走 PBKDF2 校验。密钥对首次启动自动生成并持久化到 `logs/auth_rsa.pem`（已 gitignore），未上 HTTPS 时抓包也只能看到密文。
-- **防暴力破解**：两级失败计数——同一「IP+账号」连续失败 5 次、或同一 IP 跨账号累计失败 20 次，锁定 15 分钟（锁定期直接拒绝、不校验密码，避免时序探测）；计数持久化到 `logs/auth_lockout.json`，重启不失效。
+- **认证数据**：账号（密码 PBKDF2-HMAC-SHA256 加盐哈希 + 角色 + 昵称）存 `data/logs/auth.json`，会话存 `data/logs/sessions.json`，均已在 `.gitignore` 排除，服务重启会话不丢。旧版纯哈希账号会自动识别为管理员、昵称回退「管理员」，无需迁移。
+- **密码加密传输**：登录页先用 `/api/auth/pubkey` 取 RSA 公钥，用 WebCrypto 的 RSA-OAEP/SHA-256 加密密码后以 `password_enc` 密文 POST，后端用私钥解密再走 PBKDF2 校验。密钥对首次启动自动生成并持久化到 `data/logs/auth_rsa.pem`（已 gitignore），未上 HTTPS 时抓包也只能看到密文。
+- **防暴力破解**：两级失败计数——同一「IP+账号」连续失败 5 次、或同一 IP 跨账号累计失败 20 次，锁定 15 分钟（锁定期直接拒绝、不校验密码，避免时序探测）；计数持久化到 `data/logs/auth_lockout.json`，重启不失效。
 - **敏感接口限流**：改密码、新增/重置用户等敏感写接口统一限流，防止已登录会话被滥用高频写入。
 - **在线会话管理**：用户管理页可查看全部会话的在线状态、来源 IP、登录/最后活跃/过期时间（同一账号的 3 台设备各占一行），管理员可按单条会话「踢出」某台设备，也可整账号踢出。**同一账号在别处的登录同样可踢**（含自己的另一台设备，当前这台除外）；整账号踢出会把自己也下线，所以仅对他人开放，且不能踢最后一个管理员。在线判定为 15 分钟内有请求。被踢设备下一次请求跳登录页并提示「已被管理员强制下线」。
 - **Cookie Secure 标记**：随 `X-Forwarded-Proto` 动态给 `gsc_token` 加 `Secure` 标记，HTTPS 反代下 Cookie 不再明文回传；`gsc_core/http_utils.py` 已收紧 CORS（移除 `Access-Control-Allow-Origin: *`）。
-- **会话凭据加密落盘**：GSC 登录 Cookie（`gsc_core/session_cookie.json`）落盘前先经跨平台 AES-256-GCM 加密（密钥存项目根 `.gsc_cookie_key`，已 gitignore），防止明文文件被单独窃取后离线还原；兼容升级前的旧明文文件，下次保存自动迁移为密文。
+- **会话凭据加密落盘**：GSC 登录 Cookie（`data/session_cookie.json`）落盘前先经跨平台 AES-256-GCM 加密（密钥存 `data/.gsc_cookie_key`，已 gitignore），防止明文文件被单独窃取后离线还原；兼容升级前的旧明文文件，下次保存自动迁移为密文。
 - **反代头透传诊断**：新增管理员只读接口 `/api/diag/headers`，用于排查 1Panel/Nginx 是否正确透传 `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Proto`（IP 绑定与 Secure 标记都依赖它）。HTTPS 反代部署与验证清单见 [docs/DEPLOY_CHECKLIST.md](docs/DEPLOY_CHECKLIST.md)。
 
 ### 命令行抓取
@@ -204,13 +222,15 @@ gsc-workbench/
 ├── .env                      # 账号密码 / 平台地址 / 导出业务名称（不提交）
 ├── .env.example              # 配置模板
 ├── requirements.txt          # 依赖：requests / openpyxl / pycryptodome
-├── launcher.py               # Windows 可视化控制面板源码
-├── GSC工作台.exe             # 面板 exe（打包产物，不入库）
-├── start.bat                 # 命令行启动服务（日志 → logs/web.log）
+├── Dockerfile                # Docker 镜像（Python 3.12-slim + 时区 + 健康检查）
+├── docker-compose.yaml       # 一键部署（/app/data 挂载宿主机 ./data）
+├── .dockerignore             # 排除 .env / 数据 / 密钥 / 测试文档
+├── GSC工作台.exe             # 面板 exe（打包产物，不入库；必须放项目根目录）
 ├── README.md
 │
 ├── gsc_core/                # 核心库
 │   ├── config.py             #   项目路径 / 平台地址（.env 的 GSC_BASE_URL）/ 配置读取
+│   ├── storage.py            #   数据目录（data/）布局 + 旧路径自动迁移
 │   ├── common.py             #   公共常量 + 凭据加载 + 列表翻页 + 数据库查询
 │   ├── crypto_protocol.py    #   加密协议（AES-128-CBC + RSA）
 │   ├── http_sso.py           #   浪潮 InspurId CAS 单点登录
@@ -246,11 +266,14 @@ gsc-workbench/
 │   ├── users_page.html       #   用户管理页（仅管理员）
 │   └── common.css            #   各页面共用的设计变量与组件样式
 │
-├── scripts/                  # 开发 / 运维脚本
-│   ├── build_exe.py          #   一键打包 exe（PyInstaller，带图标与版本信息）
+├── scripts/                  # 启动 / 开发 / 运维脚本
+│   ├── start.bat             #   Windows 命令行启动服务（在项目根执行，日志 → data/logs/web.log）
 │   ├── start.sh              #   Git Bash / Linux 下启动服务
+│   ├── launcher.py           #   Windows 可视化控制面板源码（tkinter + 托盘）
+│   ├── build_exe.py          #   一键打包 exe（PyInstaller，带图标与版本信息）
 │   └── reset_admin_password.py  # 忘记管理员密码时，本机重置（见「登录门禁」）
 ├── docs/
+│   ├── PROJECT_STRUCTURE.md  #   项目文件与内容结构（逐文件职责 / 分层依赖 / 改动落点）
 │   ├── PROJECT_HANDOVER.md   #   换电脑恢复 + 全部会话改动总览（交接必读）
 │   ├── EXPERIENCE.md         #   开发经验与踩坑记录（最终结论 + 可复用经验）
 │   ├── SESSION_ARCHIVE.md    #   会话归档（按日期与时间线的结论 / 改动 / 提交）
@@ -260,13 +283,20 @@ gsc-workbench/
 ├── assets/gsc.ico            #   面板 / exe / 托盘图标（九档）
 ├── tests/                    #   独立测试脚本（见「测试」）
 │
-├── gsc_orders.db             # SQLite 数据库（不提交）
-├── images/                   # 照片，每订单一文件夹（不提交）
-│   └── <订单号>/             #   质检照片 + 过磅照片
-└── logs/                     # 日志、数据库备份归档（不提交）
+├── data/                     # 运行数据（不提交）：数据库 / 照片 / 日志 / 凭据
+│   ├── gsc_orders.db         #   SQLite 数据库
+│   ├── images/               #   照片，每订单一文件夹（质检照片 + 过磅照片）
+│   ├── logs/                 #   运行日志、工作台账号会话、数据库备份归档
+│   ├── session_cookie.json   #   GSC 登录 Cookie（密文）
+│   ├── .gsc_cookie_key       #   Cookie 加密密钥
+│   └── gsc_meta.json         #   表单字段元数据快照（开发核查用）
 ```
 
 > **分层约定**：`web/app.py` 只解析请求、调用 service、返回响应，不写业务逻辑；各 `*_service.py` 是纯逻辑模块，不依赖 HTTP 对象，可直接 import 测试。
+>
+> **数据目录**：本机与 Docker 目录布局一致（宿主机 `./data` 挂载到容器 `/app/data`）；旧版本放在项目根的 `gsc_orders.db` / `images/` / `logs/` / `.gsc_cookie_key` / `gsc_core/session_cookie.json` 由 `gsc_core/storage.py` 在首次启动时自动迁入 `data/`。
+>
+> **逐文件职责、模块依赖图、路由权限表、数据持久化清单与常见改动落点**见 [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md)。
 
 ---
 
@@ -275,7 +305,7 @@ gsc-workbench/
 平台地址、导出业务名称等运行时配置统一放在 `.env`（见「快速开始」），不写进源码；`gsc_core/config.py` 集中了可调参数：`BASE_URL`（读 `.env` 的 `GSC_BASE_URL`）、请求超时 30 秒、数据库与照片目录路径。改配置无需触碰业务逻辑。
 
 - 状态码映射：`PREORDERSTATUS` 1=未取号、2=已取号、3=已入场、4=已完成；进行中 = `[1,2,3,7]`，已完成 = `[4,5,6]`。
-- 照片目录：`.env` 里 `GSC_IMAGE_DIR` 可重新指定附件 / 照片存放目录，支持绝对路径（如 `D:\gsc-images`）或相对项目根的路径（如 `data/images`）；留空默认项目根下 `images/`。相对路径始终按项目根解析，与启动时的工作目录无关。
+- 照片目录：`.env` 里 `GSC_IMAGE_DIR` 可重新指定附件 / 照片存放目录，支持绝对路径（如 `D:\gsc-images`）或相对项目根的路径（如 `data/images`）；留空默认 `data/images/`。相对路径始终按项目根解析，与启动时的工作目录无关。
 - 代理：`.env` 里 `GSC_USE_PROXY` 直接填写代理地址即可让 GSC 请求走代理，如 `http://127.0.0.1:7890`、`socks5://127.0.0.1:7890`（socks5 需装 `PySocks`）；留空 / `0` 为强制直连（默认，推荐）。旧写法 `1` 仍兼容，表示跟随系统 / 环境变量代理。从带 `HTTP_PROXY` 的终端启动时若误走本机代理，单张照片可能拖几分钟甚至 502，一轮刷新会像卡死——遇到这种情况显式直连即可。
 
 ---
@@ -303,7 +333,7 @@ gsc-workbench/
 
 ### 页面字段对齐官方
 
-- 供货跟踪页（磅单 `styleId=6db5f9d8`）与预约单详情页（`styleId=af530589`）的字段 label、展示顺序、取值均以 GSC 表单设计元数据 `MobileForm/getAll` 的 `ControlConfig.label` 与 `LayoutConfig.childs` 为唯一权威来源，抓取结果见 `gsc_meta.json`。
+- 供货跟踪页（磅单 `styleId=6db5f9d8`）与预约单详情页（`styleId=af530589`）的字段 label、展示顺序、取值均以 GSC 表单设计元数据 `MobileForm/getAll` 的 `ControlConfig.label` 与 `LayoutConfig.childs` 为唯一权威来源，抓取结果见 `data/gsc_meta.json`。
 - 关键 label：磅单 `SOURCEID_CUSTOMERID_NAME`=供应商、`PAPERTYPE_NAME`=结算品类、`UDEC20`=非合约木片扣点、`QUALIFIEDPROPORTION`=合格比例%、`SOURCEID_NETWEIGHT`=净重（结算）；预约单 `VENDOR_NAME`=往来单位、`ORGANIZATION_NAME`=厂名、`BILLDATE`=到货日期、`BILLTYPE_NAME`=预约类型、`PRODUCTTYPE_NAME`=预约产品、`CARNUM`=车辆牌照、`REMARK`=货主、`UTEXT1`=是否含票（0 否 / 1 是）。
 - 预约单「包数 / 排数 / 包型装车方式」仅「废纸预约」类型显示（官方 `hide` 条件），`CREATOR`（创建人）不在官方展示列表内。
 - 供货跟踪页逐字段 `hide` 条件（官方 `ControlConfig.express.hide` 1:1 复现，见 `web/orders_service.py` 的 `_field_visible` / `_deduct_section`）：
@@ -379,6 +409,7 @@ python tests/test_voided_hidden.py        # 作废单隐藏
 python tests/test_unsettled_voided.py     # 未结算队列中排除作废单
 python tests/test_idempotent.py           # 幂等写入
 python tests/test_unified_sync.py         # 统一同步来源分流 / 早停
+python tests/test_data_dir.py             # 数据目录 data/ 布局 / 旧路径自动迁移 / 路径环境变量覆盖
 ```
 
 **Golden 基准比对**（比对当前库内容与基准快照）：
@@ -395,16 +426,16 @@ python tests/test_golden_sensitivity.py   # 基准敏感度测试
 
 ## 数据库与备份约定
 
-主库 `gsc_orders.db` 主要表：`orders`（预约单）、`track_pound`（磅单 + photo_count）、`task_state`（任务状态）、`sync_lease` / `sync_receipt` / `sync_skip_log`（同步锁与留痕）、`order_status_event`（状态审计）、`reconcile_export_log` / `reconcile_mark_day`（完成对账的导出日志与逐日已对账标记，首次访问「完成对账」或发生导出时自动建表；旧版分方向 `(day, direction)` 标记表会自动合并迁移为按日单表，旧按日表会自动补 `reconciled_on` 对账日期列并回填）。
+主库 `data/gsc_orders.db` 主要表：`orders`（预约单）、`track_pound`（磅单 + photo_count）、`task_state`（任务状态）、`sync_lease` / `sync_receipt` / `sync_skip_log`（同步锁与留痕）、`order_status_event`（状态审计）、`reconcile_export_log` / `reconcile_mark_day`（完成对账的导出日志与逐日已对账标记，首次访问「完成对账」或发生导出时自动建表；旧版分方向 `(day, direction)` 标记表会自动合并迁移为按日单表，旧按日表会自动补 `reconciled_on` 对账日期列并回填）。
 
-改表结构或批量改数据前**先备份到 `logs/db-backups/`**（不要放项目根目录）：
+改表结构或批量改数据前**先备份到 `data/logs/db-backups/`**（不要放项目根目录）：
 
 ```bash
-mkdir -p logs/db-backups
-cp gsc_orders.db logs/db-backups/gsc_orders.db-$(date +%Y%m%d-%H%M)-<改动简述>
+mkdir -p data/logs/db-backups
+cp data/gsc_orders.db data/logs/db-backups/gsc_orders.db-$(date +%Y%m%d-%H%M)-<改动简述>
 ```
 
-保留最近 5 份即可；`logs/` 已在 `.gitignore` 中。根目录若出现 `gsc_orders.db-before-<功能>-<时间>` 形文件，属开发期回滚点，程序不读取，确认主库 `pragma integrity_check` 为 `ok` 且订单数 ≥ 各备份后可直接删除。
+保留最近 5 份即可；`data/` 已在 `.gitignore` 中。根目录若出现 `gsc_orders.db-before-<功能>-<时间>` 形文件，属开发期回滚点，程序不读取，确认主库 `pragma integrity_check` 为 `ok` 且订单数 ≥ 各备份后可直接删除。
 
 ---
 
@@ -412,9 +443,9 @@ cp gsc_orders.db logs/db-backups/gsc_orders.db-$(date +%Y%m%d-%H%M)-<改动简�
 
 - 对 GSC 平台**全程只读**；本地数据库与照片是唯一写入目标。
 - `GSC工作台.exe` 不能脱离项目目录单独运行——服务依赖目录内的 `web/app.py` 与带 `requests / openpyxl` 的 Python 解释器。
-- `.env`、`gsc_orders.db`、`images/`、`logs/`、`*.exe`、导出文件、`tests/fixtures/golden_snapshot.json` 均已 gitignore，不会被误提交。
+- `.env`、`data/`（数据库 `gsc_orders.db`、`images/`、`logs/`、会话凭据与密钥）、`*.exe`、导出文件、`tests/fixtures/golden_snapshot.json` 均已 gitignore，不会被误提交。
 - 源码、测试与文档不含真实公司名、平台域名、合同号、车牌与单号；真实运行时配置只放本地 `.env`。
-- 日志：面板写 `logs/web-<端口>.log` 或 `logs/web.log`，面板自身错误写 `logs/launcher_error.log`。
+- 日志：面板写 `data/logs/web-<端口>.log` 或 `data/logs/web.log`，面板自身错误写 `data/logs/launcher_error.log`。
 
 ---
 

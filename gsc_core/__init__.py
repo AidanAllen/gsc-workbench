@@ -1,6 +1,7 @@
 """GSC 平台数据抓取核心库（纯接口，零浏览器）。
 
 - config.py          平台配置
+- storage.py         数据目录（data/）布局与旧路径自动迁移
 - common.py          公共常量 + 凭据加载 + 数据库访问 + 线上预约单列表查询
 - crypto_protocol.py 加密协议（AES + RSA）
 - http_sso.py        浪潮 InspurId CAS SSO 登录

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """GSC 工作台控制面板（Windows 可视化启动器）
 
-双击「GSC工作台.exe」即可打开（源码方式用 pythonw launcher.py）；关闭窗口后留在系统托盘常驻。
+双击项目根目录的「GSC工作台.exe」即可打开（源码方式在项目根执行 pythonw scripts/launcher.py）；
+关闭窗口后留在系统托盘常驻。
 
 功能：
 - 运行 / 停止 / 重启 Web 服务（web/app.py，默认 8788 端口）
@@ -40,11 +41,12 @@ except Exception:                                            # pragma: no cover
     raise
 
 FROZEN = bool(getattr(sys, "frozen", False))     # 是否由 PyInstaller 打包成 exe 运行
-# 打包后 __file__ 指向临时解包目录，程序根目录要按 exe 所在位置算
+# 打包后 __file__ 指向临时解包目录，程序根目录要按 exe 所在位置算（exe 放项目根目录）；
+# 源码方式本文件位于 scripts/ 下，项目根目录是其上一级。
 ROOT = (Path(sys.executable).resolve().parent if FROZEN
-        else Path(__file__).resolve().parent)
+        else Path(__file__).resolve().parent.parent)
 LAUNCHER_PATH = Path(sys.executable).resolve() if FROZEN else Path(__file__).resolve()
-LOGS_DIR = ROOT / "logs"
+LOGS_DIR = ROOT / "data" / "logs"
 LOG_FILE = LOGS_DIR / "web.log"
 SETTINGS_FILE = LOGS_DIR / "launcher_settings.json"
 ICON_FILE = ROOT / "assets" / "gsc.ico"
@@ -266,6 +268,22 @@ def set_autostart(enable):
         return True, ""
     except Exception as e:
         return False, str(e)
+
+
+def repair_autostart():
+    """自启项已开启但记录的是旧位置路径（如脚本移入 scripts/ 之前开启）时，改写为当前命令。"""
+    if not IS_WIN or not autostart_enabled():
+        return
+    try:
+        import winreg
+        want = autostart_command()
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_RUN_KEY, 0,
+                            winreg.KEY_READ | winreg.KEY_SET_VALUE) as k:
+            cur, _ = winreg.QueryValueEx(k, AUTOSTART_NAME)
+            if cur != want:
+                winreg.SetValueEx(k, AUTOSTART_NAME, 0, winreg.REG_SZ, want)
+    except Exception:
+        pass
 
 
 # ============================ 图标生成（纯标准库） ============================
@@ -1351,7 +1369,7 @@ def _report_crash(exc_text):
         pass
     try:
         ctypes.windll.user32.MessageBoxW(
-            None, f"面板启动失败：\n\n{exc_text[-600:]}\n\n详见 logs\\launcher_error.log",
+            None, f"面板启动失败：\n\n{exc_text[-600:]}\n\n详见 data\\logs\\launcher_error.log",
             APP_TITLE, 0x10)
     except Exception:
         pass
@@ -1372,6 +1390,7 @@ def main():
         return 0
 
     ensure_dirs()
+    repair_autostart()
     if args.port:
         save_settings(port=args.port)
 

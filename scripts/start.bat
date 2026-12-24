@@ -1,14 +1,15 @@
 @echo off
 REM Start GSC workbench. Default port 8788; pass a port as the first argument to override.
-cd /d "%~dp0"
-if not exist logs mkdir logs
+REM This script lives in scripts\; switch to its parent (project root) so web\ and data\ resolve.
+cd /d "%~dp0.."
+if not exist data\logs mkdir data\logs
 
 set PORT=%1
 if "%PORT%"=="" set PORT=8788
 
 echo Starting GSC workbench...
 echo   URL: http://127.0.0.1:%PORT%/
-echo   Log: logs\web.log
+echo   Log: data\logs\web.log
 echo Close this window to stop the server.
 echo.
 
@@ -29,11 +30,11 @@ if not defined PYTHON_EXE (
 )
 
 echo   Python: %PYTHON_EXE%
-"%PYTHON_EXE%" -u web\app.py --port %PORT% >> logs\web.log 2>&1
+"%PYTHON_EXE%" -u web\app.py --port %PORT% >> data\logs\web.log 2>&1
 if errorlevel 1 (
   echo.
   echo [START FAILED] Last log lines:
-  powershell -NoProfile -Command "Get-Content logs\web.log -Tail 15 -Encoding UTF8"
+  powershell -NoProfile -Command "Get-Content data\logs\web.log -Tail 15 -Encoding UTF8"
   pause
 )
 exit /b 0

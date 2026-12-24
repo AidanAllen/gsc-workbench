@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
-"""把 launcher.py 打包成单文件 GSC工作台.exe（需先 pip install pyinstaller）。
+"""把 scripts/launcher.py 打包成单文件 GSC工作台.exe（需先 pip install pyinstaller）。
 
 用法：
-    python build_exe.py            # 默认用当前解释器
+    python scripts/build_exe.py    # 默认用当前解释器
 产物：
     GSC工作台.exe（项目根目录，图标取自 assets/gsc.ico）
 
 说明：
 - exe 只是「壳」：界面与托盘由它自己跑，Web 服务仍用项目目录下的 Python 解释器
   （requests/openpyxl 已装好的那个），所以 exe 必须放在项目根目录使用。
-- --windowed 无控制台；崩溃会写 logs/launcher_error.log 并弹窗。
+- --windowed 无控制台；崩溃会写 data/logs/launcher_error.log 并弹窗。
 """
 
 import shutil
@@ -67,7 +67,7 @@ def main():
         "--distpath", str(ROOT / "dist"),
         "--workpath", str(work),
         "--specpath", str(work),
-        str(ROOT / "launcher.py"),
+        str(ROOT / "scripts" / "launcher.py"),
     ]
     print("打包中……", " ".join(cmd[:6]), "…")
     r = subprocess.run(cmd, cwd=str(ROOT))

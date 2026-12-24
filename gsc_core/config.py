@@ -1,9 +1,15 @@
 """GSC 平台配置。
 
 所有可调参数集中在这里，改动无需触碰核心逻辑。
+
+运行数据统一放在项目根 data/ 下（SQLite / 照片 / 日志 / 凭据），首次导入时会把旧版本
+散落在项目根的同类数据自动迁入（见 gsc_core/storage.py）。路径优先级：
+    显式环境变量（进程环境 / .env） > data/ 新位置 > 旧位置（仅新位置缺失时兼容回退）。
 """
 
 import os
+
+from . import storage
 
 # 项目根目录（gsc-workbench/，即本文件的上一级目录）
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -31,19 +37,52 @@ BASE_URL = env_value("GSC_BASE_URL", "http://gsc.example.com:3905").rstrip("/")
 # 请求超时（秒）
 REQUEST_TIMEOUT = 30
 
-# 数据库与照片目录（相对项目根）
-DB_PATH = os.path.join(BASE_DIR, "gsc_orders.db")
+# 数据根目录：数据库 / 照片 / 日志 / 凭据统一收拢在此（Docker 挂载卷同构）
+DATA_DIR = os.path.join(BASE_DIR, "data")
 
-# 照片目录：可在 .env 配置 GSC_IMAGE_DIR，支持绝对路径（如 D:\gsc-images）
-# 或相对项目根的路径（如 data/images）；留空默认 images/。
-# 注意：相对路径始终相对项目根解析，不随启动时工作目录变化。
-_IMAGE_DIR = env_value("GSC_IMAGE_DIR", "").strip().strip('"').strip("'")
-if not _IMAGE_DIR:
-    _IMAGE_DIR = "images"
+# 把旧版本散落在项目根的数据搬进 data/（幂等；搬不动时下面回退旧路径）
+_MIGRATED = storage.migrate_legacy(BASE_DIR)
+if _MIGRATED:
+    print("[数据目录] 已将旧位置数据迁入 data/：" + "、".join(_MIGRATED))
+
+
+def _pick_path(env_key, new_path, legacy_path):
+    """路径优先级：显式环境变量 > data/ 新位置 > 旧位置（仅新位置缺失时回退）。"""
+    explicit = env_value(env_key, "").strip() if env_key else ""
+    if explicit:
+        return explicit
+    if not os.path.exists(new_path) and os.path.exists(legacy_path):
+        return legacy_path
+    return new_path
+
+
+# 数据库路径：默认 data/gsc_orders.db（GSC_DB_PATH 可覆盖）
+DB_PATH = _pick_path("GSC_DB_PATH", os.path.join(DATA_DIR, "gsc_orders.db"),
+                     os.path.join(BASE_DIR, "gsc_orders.db"))
+
+# 照片目录：GSC_IMAGE_DIR 可覆盖（绝对路径或相对项目根）；默认 data/images
+_IMAGE_ENV = env_value("GSC_IMAGE_DIR", "").strip().strip('"').strip("'")
+if _IMAGE_ENV:
+    _IMAGE_DIR = _IMAGE_ENV
+else:
+    _IMAGE_DIR = _pick_path(None, os.path.join(DATA_DIR, "images"),
+                            os.path.join(BASE_DIR, "images"))
+# 相对路径始终相对项目根解析，不随启动时工作目录变化
 if not os.path.isabs(_IMAGE_DIR):
     _IMAGE_DIR = os.path.join(BASE_DIR, _IMAGE_DIR)
 IMAGE_DIR = os.path.abspath(_IMAGE_DIR)
 
+# 日志 / 工作台认证数据目录：默认 data/logs（GSC_LOGS_DIR 可覆盖）
+LOGS_DIR = _pick_path("GSC_LOGS_DIR", os.path.join(DATA_DIR, "logs"),
+                      os.path.join(BASE_DIR, "logs"))
+
 # GSC 登录会话 Cookie 的落盘路径：进程重启后回灌复用，避免每次都重走 CAS 登录。
-# Cookie 属敏感凭据，此文件已加入 .gitignore，不入库。
-SESSION_COOKIE_PATH = os.path.join(BASE_DIR, "gsc_core", "session_cookie.json")
+# Cookie 属敏感凭据（密文落盘），默认 data/session_cookie.json（GSC_SESSION_COOKIE_PATH 可覆盖）。
+SESSION_COOKIE_PATH = _pick_path(
+    "GSC_SESSION_COOKIE_PATH", os.path.join(DATA_DIR, "session_cookie.json"),
+    os.path.join(BASE_DIR, "gsc_core", "session_cookie.json"))
+
+# Cookie 加密密钥：默认 data/.gsc_cookie_key（GSC_COOKIE_KEY_PATH 可覆盖）
+COOKIE_KEY_PATH = _pick_path(
+    "GSC_COOKIE_KEY_PATH", os.path.join(DATA_DIR, ".gsc_cookie_key"),
+    os.path.join(BASE_DIR, ".gsc_cookie_key"))

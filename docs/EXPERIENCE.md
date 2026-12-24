@@ -12,10 +12,10 @@
 - **每次重登用全新 CAS session**：单例 session 会残留浪潮 TGC（ticket-granting cookie），第二次登录时浪潮记住已登录、跳过 CAS 表单页导致找不到 `execution`。
 - **会话失效判定**：`/api/runtime/sys/v1.0/websession` 返回 401/403 即失效；302 表示已有会话（复用），不是错误。
 - **用户 ID 自动获取**：登录后 `GET {GSC_BASE}/api/runtime/sys/v1.0/userinfos/data` 取 `userInfo.id`（= `userInfo.userId`），写入本地库 `gsc_session.creator_id`；进程重启后 `identity.get_creator_id()` 从库回填。`.env` 不配置用户 ID。**易混淆值**：`websession` 的 `sessionId`=用户编码（code），Cookie 解码 UUID 是会话 ID，都不是 CREATOR_ID。
-- **会话 Cookie 落盘**：GSC 登录 Cookie 只存内存，重启即失效。`http_sso.py` 用 `_load_cookies/_save_cookies` 把 Cookie 存到 `gsc_core/session_cookie.json`（含 domain/path），重启后自动静默复用；该文件现已 AES-256-GCM 加密（见 §11）。
+- **会话 Cookie 落盘**：GSC 登录 Cookie 只存内存，重启即失效。`http_sso.py` 用 `_load_cookies/_save_cookies` 把 Cookie 存到 `data/session_cookie.json`（含 domain/path），重启后自动静默复用；该文件现已 AES-256-GCM 加密（见 §11）。
 - **公司名取 `user.name`**：`userinfos/data` 的 `userInfo.name` 才是公司全称，`orgName` 是角色名（如「竹木片供应商」），顶部栏与导出甲方名都勿取错。
 - **工作台登录门禁**（`web/auth_service.py`，独立于 GSC 账号）：
-  - 账号存 `logs/auth.json`（PBKDF2-HMAC-SHA256 加盐哈希 + `role` + `nickname`），会话存 `logs/sessions.json`；改密码/角色同锁内完成，管理员角色固定不可降级。
+  - 账号存 `data/logs/auth.json`（PBKDF2-HMAC-SHA256 加盐哈希 + `role` + `nickname`），会话存 `data/logs/sessions.json`；改密码/角色同锁内完成，管理员角色固定不可降级。
   - 同账号最多 3 台并发（`MAX_SESSIONS_PER_USER`），第 4 台登录挤掉 `created` 最早的一台并向其返回 `reason=evicted`；过期/IP 变化/被踢的会话要**删除**而非保留，否则白占并发名额。
   - 对外用会话标识 `sid`（token sha256 前 10 位）区分同一账号的多台设备；踢出按 `sid` 判断「当前会话」，不要按用户名判断（否则同账号其他设备永远踢不掉）。
   - `_check_permission` 必须先放行公开路径（`/login`、`/common.css`、`/api/auth/*` 等），否则未登录访问登录页会被 302 回 `/orders` 形成死循环。冒烟测试必须校验 `/login` 返回 200 与页面标题，不能只 grep 某元素计数。
@@ -150,14 +150,14 @@ GSC 磅单有「率」与「值」两套扣点字段，**只有「值」（UDEC 
 ## 10. 测试体系
 
 - `tests/` 是独立脚本（非 pytest/unittest），`python tests/xxx.py` 单跑，靠 `check()` + 退出码判定。
-- 15 个纯逻辑测试 + 3 个 golden 基准测试。
+- 16 个纯逻辑测试 + golden 基准脚本（`test_golden` / `test_golden_sensitivity` / `golden_utils`）。
 - **golden 基准语义**：只增不减、不被改写——记录丢失/字段清空=失败；字段被改写=警告；空值回填/新增=放行。
 - 基准会随生产库业务数据漂移（结算回填、源端修正），跑出「改写」警告先逐条甄别，确认正确才 `--update`，不要盲目刷新。
 - **无 CI**，改动后需手动执行测试。
 
 ## 11. 数据安全约定
 
-- `.env`、`gsc_orders.db`、`images/`、`logs/`（含 `auth.json` / `sessions.json` / `auth_rsa.pem` / `auth_lockout.json`）、`.gsc_cookie_key`、`*.xlsx`、`gsc_core/session_cookie.json` 均已 gitignore，切勿提交。
+- 运行数据统一存 `data/`（已整目录 gitignore，切勿提交）：`data/gsc_orders.db`、`data/images/`、`data/logs/`（含 `auth.json` / `sessions.json` / `auth_rsa.pem` / `auth_lockout.json`）、`data/session_cookie.json`、`data/.gsc_cookie_key`、`data/gsc_meta.json`；`.env`、`*.xlsx` 亦已 gitignore。旧版本位于项目根的同类数据由 `gsc_core/storage.py` 首次启动自动迁入 `data/`（新位置已有则不覆盖；搬不动回退旧路径）。
 - 客户公司名、手机号、车牌、单号、合同号、平台域名等敏感信息不写入源码 / 测试 / docs / README；运行时真实值统一放 `.env`（`GSC_BASE_URL`、`GSC_SETTLE_BUYER_SHORT`、`GSC_SETTLE_MILL_SHORT`、`GSC_DELIVERY_BUYER`、`GSC_DELIVERY_ADDR`），代码内只保留通用占位与示例数据。
 - `tests/fixtures/golden_snapshot.json` 含真实磅单数据（车牌 / 单号 / 金额），已移出仓库并加入 `.gitignore`，本地用 `python tests/test_golden.py --update` 生成。
-- 改表结构/批量改数据前先备份到 `logs/db-backups/`（勿放根目录），保留 5 份。
+- 改表结构/批量改数据前先备份到 `data/logs/db-backups/`（勿放根目录），保留 5 份。

@@ -25,6 +25,9 @@ gsc_orders.db-*
 *.db-shm
 images/
 
+# 运行数据统一目录（数据库 / 照片 / 日志 / 账号 / 凭据；旧版本根目录路径条目保留兼容）
+data/
+
 # Golden 基准快照含真实业务数据（磅单号 / 车牌 / 金额），不入库；本地用 test_golden.py --update 生成
 tests/fixtures/golden_snapshot.json
 

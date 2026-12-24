@@ -19,6 +19,11 @@ requirements.txt   text eol=lf
 # Markdown 文档统一 LF，避免 Windows autocrlf 警告
 *.md    text eol=lf
 
+# 容器相关文件固定 LF，避免 Windows 检出成 CRLF 影响 Docker 解析
+Dockerfile           text eol=lf
+docker-compose.yaml  text eol=lf
+.dockerignore        text eol=lf
+
 # 批处理必须 CRLF
 *.bat   text eol=crlf
 

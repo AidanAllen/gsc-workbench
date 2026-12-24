@@ -3,7 +3,7 @@
 使用场景：
 - 普通用户忘记密码：管理员在网页「用户管理」面板重置即可，不需要本脚本。
 - 管理员忘记密码：管理员已是最高权限、无人可代为重置，需在本机运行本脚本
-  直接改写 logs/auth.json 重置 admin 密码。
+  直接改写 data/logs/auth.json 重置 admin 密码。
 
 用法：
     python scripts/reset_admin_password.py                    # 交互式输入新密码（推荐，密码不回显）
@@ -48,7 +48,7 @@ def main():
     ap.add_argument("--username", default="admin", help="要重置的账号，默认 admin")
     ap.add_argument("--password", default="", help="新密码；不传则交互式输入（推荐）")
     ap.add_argument("--auth-file", default=auth_service.AUTH_FILE,
-                    help="认证文件路径（默认 logs/auth.json，一般不用改）")
+                    help="认证文件路径（默认 data/logs/auth.json，一般不用改）")
     ap.add_argument("--no-revoke", action="store_true",
                     help="重置后不清理该账号会话（默认清理，强制重新登录）")
     args = ap.parse_args()

@@ -18,6 +18,7 @@
 用法：
     python web/app.py              # 默认 127.0.0.1:8788
     python web/app.py --port 9000
+    python web/app.py --host 0.0.0.0   # 容器 / 反代同网段时开放监听（默认仍只监听本机）
 """
 
 import argparse
@@ -795,17 +796,19 @@ class Server(ThreadingHTTPServer):
 
 def main():
     parser = argparse.ArgumentParser(description="统一 Web 服务（预约单 + 定时任务 + 接口测试）")
+    parser.add_argument("--host", default=os.environ.get("GSC_HOST", "127.0.0.1"),
+                        help="监听地址（默认 127.0.0.1；容器内用 0.0.0.0）")
     parser.add_argument("--port", type=int, default=8788)
     parser.add_argument("--no-restore-tasks", action="store_true",
                         help="启动时不自动恢复上次在运行的定时任务")
     args = parser.parse_args()
     # 多线程：每个请求一个线程，单个慢请求（导出、探测 GSC）不会卡住页面轮询
     try:
-        server = Server(("127.0.0.1", args.port), Handler)   # 先绑端口，失败就不恢复任务
+        server = Server((args.host, args.port), Handler)   # 先绑端口，失败就不恢复任务
     except OSError as e:
-        print(f"[启动失败] 端口 {args.port} 已被占用（服务可能已在运行），本次不启动：{e}")
+        print(f"[启动失败] 无法监听 {args.host}:{args.port}（服务可能已在运行），本次不启动：{e}")
         raise SystemExit(1)
-    print(f"统一服务已启动：http://127.0.0.1:{args.port}")
+    print(f"统一服务已启动：http://{args.host}:{args.port}")
     print("包含：木片预约 / 定时任务 / 接口测试 三个面板，左侧 tab 切换。")
     if not args.no_restore_tasks:
         restore_tasks()

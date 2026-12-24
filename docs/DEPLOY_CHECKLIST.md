@@ -76,7 +76,7 @@ add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style
 
 ### 方式 1：浏览器直看（推荐）
 
-1. 重启后端服务（`start.bat` 或 `python web/app.py`）。
+1. 重启后端服务（`scripts\start.bat` 或 `python web/app.py`）。
 2. 用**管理员账号**登录后，浏览器访问：
 
    ```

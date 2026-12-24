@@ -1,0 +1,47 @@
+# 不进入构建上下文的文件（函数：减镜像体积 + 防止把密钥/数据打进镜像）
+.git
+.gitignore
+.workbuddy
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+
+# 敏感配置与运行期凭据（.env 由 compose 在运行时通过 env_file 注入）
+.env
+.env.*
+!.env.example
+.gsc_cookie_key
+.gsc_cookie_key.tmp
+gsc_core/session_cookie.json
+
+# 本地数据与运行产物
+data
+gsc_orders.db
+gsc_orders.db-*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+images
+logs
+*.log
+*.xlsx
+*.xls
+*.zip
+*.7z
+*.tar
+*.gz
+
+# 测试、文档、打包产物、缓存
+tests
+docs
+build
+dist
+*.spec
+*.exe
+__pycache__
+*.pyc
+*.pyo
+.venv
+venv

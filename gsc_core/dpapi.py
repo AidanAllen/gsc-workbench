@@ -29,8 +29,9 @@ from Crypto.Random import get_random_bytes
 
 from . import config
 
-# 密钥文件：项目根 .gsc_cookie_key，随 .gitignore 排除
-_KEY_FILE = os.path.join(config.BASE_DIR, ".gsc_cookie_key")
+# 密钥文件：默认 data/.gsc_cookie_key（随 data/ 被 .gitignore 排除）；
+# 容器部署可用 GSC_COOKIE_KEY_PATH 指向挂载卷，避免重建容器后旧密文无法解密。
+_KEY_FILE = config.COOKIE_KEY_PATH
 
 # PBKDF2 参数（密钥从随机盐派生，抗彩虹表；迭代次数取兼顾性能与强度的折中）
 _KDF_ITER = 120_000

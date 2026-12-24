@@ -18,7 +18,7 @@
 
    > 仓库名是 `gsc-workbench`，克隆下来的本地文件夹可自行改名，不影响运行。
 
-2. **准备 Python**：需要 Python 3.8+。服务侧必须有 `requests` / `openpyxl` / `pycryptodome` 三个包；若要用源码方式启动面板（`launcher.py`），该解释器还需带 `tkinter`。用 exe 启动面板则不需要本地 `tkinter`。
+2. **准备 Python**：需要 Python 3.8+。服务侧必须有 `requests` / `openpyxl` / `pycryptodome` 三个包；若要用源码方式启动面板（在项目根执行 `pythonw scripts\launcher.py`），该解释器还需带 `tkinter`。用 exe 启动面板则不需要本地 `tkinter`。
 
 3. **装依赖**
 
@@ -55,14 +55,15 @@
 
 ## 2. 哪些东西不在仓库里（换电脑必须重新生成）
 
-仓库只存源码、文档与工具脚本。以下均为本地产物或敏感数据，`.gitignore` 已排除：
+仓库只存源码、文档与工具脚本。以下均为本地产物或敏感数据，`.gitignore` 已排除（运行数据统一在 `data/` 下，本机与 Docker 挂载卷布局一致；旧版本散落在项目根的同类数据由 `gsc_core/storage.py` 首次启动自动迁入）：
 
 | 项目 | 说明 | 换电脑后 |
 |---|---|---|
 | `.env` | 浪潮账号密码、平台地址与导出业务名称 | 按第 1 节第 4 步新建 |
-| `gsc_orders.db` | 业务数据库 | 空库，跑统一同步抓取 |
-| `images/` | 磅单 / 质检 / 驾驶证照片（数千张，约 1.7GB） | 随同步逐步下载 |
-| `logs/` | 服务日志、数据库备份归档 | 自动创建 |
+| `data/gsc_orders.db` | 业务数据库 | 空库，跑统一同步抓取 |
+| `data/images/` | 磅单 / 质检 / 驾驶证照片（数千张，约 2.6GB） | 随同步逐步下载 |
+| `data/logs/` | 运行日志、工作台账号 / 会话 / RSA 密钥、数据库备份归档 | 自动创建 |
+| `data/session_cookie.json`、`data/.gsc_cookie_key` | GSC 登录 Cookie（密文）与加密密钥 | 重新登录自动生成 |
 | `*.xlsx` | 导出示例与对账单 | 页面按需导出 |
 
 `tests/fixtures/golden_snapshot.json`（数据基准快照，含真实磅单数据）**不入库**（已加入 `.gitignore`）；本机有数据库后执行 `python tests/test_golden.py --update` 生成。
@@ -94,7 +95,7 @@
 ### 4.2 数据抓取与入库（12-06）
 - 预约单列表、电子磅单、质检 / 过磅 / 驾驶证照片全量抓取；状态映射 `PREORDERSTATUS` 1=未取号 2=已取号 3=已入场 4=已完成。
 - 的照片列表接口 `task/getFiles`（`billID` 传质检 ID 取磅单照片、传订单 ID 取驾驶证照片）；下载用返回的 `ID` 而非 `FilePath`。
-- 数据库 `gsc_orders.db`：`orders` + `track_pound`，照片按 `images/{订单号}/` 存放。
+- 数据库 `data/gsc_orders.db`：`orders` + `track_pound`，照片按 `data/images/{订单号}/` 存放。
 
 ### 4.3 Web 工作台与前端（12-06 ~ 12-08）
 - 统一后端 `web/app.py`（端口 8788），多面板：木片预约 / 完成对账 / 定时任务 / 接口测试 / 供应商配置 / 用户管理，iframe 切换。
@@ -145,7 +146,7 @@
 - 新增 `tests/test_identity.py`。
 
 ### 4.11 登录门禁、供应商配置与移动端（12-10）
-- 工作台独立账号体系：`web/auth_service.py`（PBKDF2 加盐哈希 + `logs/auth.json`）、Cookie 会话（`logs/sessions.json`）+ IP 绑定 + 记住我 30 天。
+- 工作台独立账号体系：`web/auth_service.py`（PBKDF2 加盐哈希 + `data/logs/auth.json`）、Cookie 会话（`data/logs/sessions.json`）+ IP 绑定 + 记住我 30 天。
 - 角色权限（admin/user）：普通用户只能访问木片预约页；管理员可访问用户管理/供应商配置。
 - 上游供应商配置（`gsc_core/common.py` suppliers/supply_type_config 表）：公司名、简称（导出文件名引用）、供货类型（先货后款/先款后货）、单价减价（可自定义金额）、购销合同编号、图标字。
 - 导出弹窗选供应商决定结算单乙方名与减价；结算单「第 X 期」文案 + 合同编号可配置。
@@ -161,7 +162,7 @@
 - 日期筛选用 `date_type="pound"`（磅单日期）对齐官方对账单。
 
 ### 4.13 安全加固与导出增强（12-12，v1.2.0）
-- 登录安全：密码 RSA-OAEP/SHA-256 密文传输（`/api/auth/pubkey`）、两级防暴力破解锁定（`logs/auth_lockout.json`）、敏感写接口限流、CORS 收紧、Cookie `Secure` 随 `X-Forwarded-Proto` 动态开启、会话凭据 AES-256-GCM 加密（`gsc_core/dpapi.py`）、`/api/diag/headers` 头透传诊断 + `docs/DEPLOY_CHECKLIST.md`。
+- 登录安全：密码 RSA-OAEP/SHA-256 密文传输（`/api/auth/pubkey`）、两级防暴力破解锁定（`data/logs/auth_lockout.json`）、敏感写接口限流、CORS 收紧、Cookie `Secure` 随 `X-Forwarded-Proto` 动态开启、会话凭据 AES-256-GCM 加密（`gsc_core/dpapi.py`）、`/api/diag/headers` 头透传诊断 + `docs/DEPLOY_CHECKLIST.md`。
 - 会话管理：在线/有效登录会话合并列表、按会话踢出；同一账号最多 3 台并发（超出挤掉最早登录，`reason=evicted`）。
 - 导出增强：结算单表头日期跟随筛选范围、磅单日期必填 + 字段级内联错误、无数据提示不下发空 Excel、空明细写 0 修复 WPS 公式告警、弹窗复用自定义区间日历（未来日期禁用）。
 - 其他：`query_orders` 筛选下推 SQL + LIKE 通配符转义；切回木片预约自动刷新并防闪烁；iframe 不可见时停轮询；作废单/删除单口径在 12-09 隐藏基础上调整为**作废单计入展示**（`query_orders` / `db_stats` 只过滤 `deleted=0`，对齐线上「已完成」Total）。
@@ -245,9 +246,9 @@ python tests/test_golden_sensitivity.py   # 基准灵敏度双向验证
 
 ## 7. 数据库与备份约定
 
-- 改表结构或批量改数据**前先备份**：`cp gsc_orders.db logs/db-backups/gsc_orders.db-before-<功能>-<日期>`。
-- 备份放 `logs/db-backups/`，**不要放根目录**；保留最近 5 份即可。
-- 历史散落在根目录的 11 份备份已归档到 `logs/db-backups-archive-20261209.zip` 并清理。
+- 改表结构或批量改数据**前先备份**：`cp data/gsc_orders.db data/logs/db-backups/gsc_orders.db-before-<功能>-<日期>`。
+- 备份放 `data/logs/db-backups/`，**不要放根目录**；保留最近 5 份即可。
+- 历史散落在根目录的 11 份备份已归档到 `data/logs/db-backups-archive-20261209.zip` 并清理。
 - golden 基准快照（`tests/fixtures/golden_snapshot.json`，已 gitignore 不入库）最近一次本地刷新在 12-10 00:42（`2318ed2`，185 磅单 / 200 订单），之后业务数据继续增长，跑 `test_golden.py` 可能报「字段被改写」，多为结算回填与源端修正；逐条确认数据正确后再 `--update`，不要盲目刷新。
 
 ---
@@ -267,6 +268,7 @@ python tests/test_golden_sensitivity.py   # 基准灵敏度双向验证
 | 文档 | 内容 |
 |---|---|
 | `README.md` | 使用说明：快速开始、日常使用、配置、核心机制、测试 |
+| `docs/PROJECT_STRUCTURE.md` | 项目文件与内容结构：逐文件职责、分层依赖、路由权限、持久化清单、改动落点 |
 | `docs/EXPERIENCE.md` | 开发经验与踩坑记录（最终正确结论 + 可复用经验） |
 | `docs/SESSION_ARCHIVE.md` | 会话归档：按日期与时间线保留 7 份每日日志的结论、改动与提交 |
 | `docs/DOWNSTREAM_STATEMENT_CHANGES.md` | 下游对账单导出改动的详细说明（版式 / 公式 / 验证 / 已知差异） |

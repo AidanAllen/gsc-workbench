@@ -30,9 +30,11 @@ from Crypto.Cipher import PKCS1_OAEP
 from Crypto.Hash import SHA256
 from Crypto.PublicKey import RSA
 
-WEB_DIR = os.path.dirname(os.path.abspath(__file__))
-# 认证数据放项目根 logs/ 下（与其它运行数据一致，且已 gitignore）
-_LOGS_DIR = os.path.join(os.path.dirname(WEB_DIR), "logs")
+# 认证数据放 data/logs/ 下（与数据库 / 照片统一收拢在 data/，已 gitignore）；
+# 导入 config 时会先完成旧 logs/ 的自动迁移，并支持 GSC_LOGS_DIR 覆盖（Docker 挂载卷）。
+from gsc_core import config as _config
+
+_LOGS_DIR = _config.LOGS_DIR
 AUTH_FILE = os.path.join(_LOGS_DIR, "auth.json")
 SESSIONS_FILE = os.path.join(_LOGS_DIR, "sessions.json")
 

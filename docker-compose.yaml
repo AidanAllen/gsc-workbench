@@ -1,0 +1,52 @@
+# GSC 工作台 · Docker Compose 部署
+#
+# 使用步骤：
+#   1. cp .env.example .env 并填写 GSC 账号、平台地址等配置
+#   2. docker compose up -d --build
+#   3. 浏览器访问 http://127.0.0.1:8788/ （首次访问按提示初始化管理员并立即改密）
+#
+# 说明：
+# - 所有运行数据（SQLite 数据库、照片、日志、工作台账号、GSC 会话凭据）统一落在宿主机 ./data，
+#   备份/迁移只需保留该目录与 .env。
+# - 端口默认只绑定宿主机 127.0.0.1，供同机 Nginx / 1Panel 反向代理；需要局域网直连时
+#   在 .env 加 GSC_BIND_ADDR=0.0.0.0（或在命令前加 GSC_BIND_ADDR=0.0.0.0）。
+# - 容器内若 .env 配了 GSC_USE_PROXY 指向 127.0.0.1:7890，请改为可访问的宿主机地址
+#   （已提供 host.docker.internal 映射）。
+
+services:
+  gsc-workbench:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gsc-workbench:latest
+    container_name: gsc-workbench
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      TZ: Asia/Shanghai
+      GSC_HOST: 0.0.0.0
+      # 持久化路径统一指向 /app/data（覆盖 .env 中可能存在的本机路径）
+      GSC_DB_PATH: /app/data/gsc_orders.db
+      GSC_IMAGE_DIR: /app/data/images
+      GSC_LOGS_DIR: /app/data/logs
+      GSC_SESSION_COOKIE_PATH: /app/data/session_cookie.json
+      GSC_COOKIE_KEY_PATH: /app/data/.gsc_cookie_key
+    ports:
+      - "${GSC_BIND_ADDR:-127.0.0.1}:${GSC_PORT:-8788}:8788"
+    extra_hosts:
+      # 容器内访问宿主机代理（GSC_USE_PROXY=http://host.docker.internal:7890）
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8788/login', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
