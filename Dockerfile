@@ -55,14 +55,28 @@ COPY gsc_core/ ./gsc_core/
 COPY web/ ./web/
 COPY crawler/ ./crawler/
 COPY assets/ ./assets/
+COPY docker-entrypoint.py ./
 
 # 数据目录挂载点：compose 用宿主机 ./data、./images 分别覆盖，这里只预建空目录兜底
 RUN mkdir -p /app/data/logs /app/images
 
-# 以非 root 用户运行，缩小攻击面；挂载卷 ./data 与 ./images 属主需与之一致（root 时 uid 0）
+# 以非 root 用户运行应用，缩小攻击面：
+# - 代码目录一并 chown + 放开读权限：docker COPY 会保留构建上下文里的源权限，
+#   NAS 上检出的文件可能只给 root（如 600 / 700），不处理时 appuser 启动会报
+#   "python: can't open file '/app/web/app.py': [Errno 13] Permission denied"；
+# - /app/data、/app/images 是构建期兜底属主；运行期 compose 挂载的宿主机 ./data、
+#   ./images 由 docker-entrypoint.py 在 root 启动时自动修正为 appuser 属主再降权。
 RUN useradd --create-home --uid 1000 appuser \
-    && chown -R appuser:appuser /app/data /app/images
-USER appuser
+    && chown -R appuser:appuser \
+        /app/gsc_core /app/web /app/crawler /app/assets /app/docker-entrypoint.py \
+        /app/data /app/images \
+    && chmod -R a+rX /app/gsc_core /app/web /app/crawler /app/assets
+
+# 容器本身以 root 启动只为让入口脚本能修正挂载卷属主（NAS 上 ./data、./images
+# 常属于 root），入口脚本随即降权到 appuser（uid 1000）再启动应用；
+# 应用进程本身始终以非 root 运行。若外部强制 user: 1000:1000 启动，入口脚本
+# 检测到非 root 会跳过 chown 直接运行（此时挂载卷需自行 chown 为 1000）。
+USER root
 
 EXPOSE 8788
 
@@ -70,4 +84,6 @@ EXPOSE 8788
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD python -c "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8788/login', timeout=3).status == 200 else 1)"
 
+# 入口脚本：root 启动时先把挂载卷属主修正为 appuser 再降权，然后 exec 下面的 CMD
+ENTRYPOINT ["python", "/app/docker-entrypoint.py"]
 CMD ["python", "-u", "web/app.py", "--host", "0.0.0.0", "--port", "8788"]

@@ -73,6 +73,7 @@ docker compose ps              # healthy 即就绪
 ```
 
 - 数据持久化：`./data:/app/data`（数据库 / 日志 / 账号 / 凭据）与 `./images:/app/images`（照片）分别挂载，目录布局与本机一致，重建 / 升级容器不丢数据；照片卷可单独换成别的磁盘路径（如 `/mnt/disk2/gsc-images:/app/images`）。
+- 非 root 运行：应用进程为 `appuser`（uid 1000）；容器入口脚本 `docker-entrypoint.py` 在 root 启动时自动把挂载卷 `./data`、`./images` 属主修正为 1000 再降权，NAS 上一般无需手工 `chown`（若在 compose 中强制 `user: "1000:1000"`，仍需先 `chown -R 1000:1000 data images`）。
 - 端口默认只绑定 `127.0.0.1`，供同机 Nginx / 1Panel 反代；局域网直连在 `.env` 加 `GSC_BIND_ADDR=0.0.0.0`，换端口用 `GSC_PORT`。
 - 时区固定 `Asia/Shanghai`，定时任务按北京时间触发。容器内走宿主机代理时用 `http://host.docker.internal:7890`，代理在别的电脑则直接填其 IP。
 - 基础镜像与构建依赖默认走国内源（基础镜像 `docker.m.daocloud.io`，apt / pip 用 `mirrors.aliyun.com`）；某个源不可用时可临时覆盖，如 `docker compose build --build-arg PYTHON_IMAGE=python:3.12-slim`。
@@ -171,6 +172,7 @@ gsc-workbench/
 ├── requirements.txt           # 依赖：requests / openpyxl / pycryptodome
 ├── Dockerfile                 # 镜像（Python 3.12-slim + 时区 + 健康检查）
 ├── docker-compose.yaml        # 一键部署
+├── docker-entrypoint.py       # 容器入口：修正挂载卷属主后降权为 appuser 运行
 ├── .dockerignore              # 排除 .env / 数据 / 密钥 / 测试文档
 ├── GSC工作台.exe              # 面板 exe（打包产物，不入库；须在项目根目录）
 │

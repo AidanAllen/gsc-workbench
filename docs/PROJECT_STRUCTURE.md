@@ -12,8 +12,9 @@
 ```
 gsc-workbench/
 ├── 部署与配置
-│   ├── Dockerfile                 容器镜像（python:3.12-slim + tzdata + 健康检查）
-│   ├── docker-compose.yaml        一键部署（env_file: .env，./data:/app/data）
+│   ├── Dockerfile                 容器镜像（python:3.12-slim + tzdata + 健康检查 + 非 root 运行）
+│   ├── docker-compose.yaml        一键部署（env_file: .env，./data:/app/data 与 ./images:/app/images）
+│   ├── docker-entrypoint.py       容器入口：root 启动时修正挂载卷属主后降权为 appuser 运行
 │   ├── .dockerignore              构建排除（.env / 数据 / 密钥 / 测试文档）
 │   ├── requirements.txt           运行时依赖（requests / openpyxl / pycryptodome / PySocks）
 │   ├── .env.example               配置模板（入库）；.env 为本地真实配置（不入库）
@@ -196,7 +197,8 @@ SQLite 主要数据表：`orders`、`track_pound`、`task_state`、`task_logs`�
 | `scripts/launcher.py` | Windows | 图形控制面板：启停 / 重启服务、打开 Web、开机自启（`HKCU\...\Run`，启动时自动把指向旧位置的自启项改写为当前启动方式）、托盘常驻；设置存 `data/logs/launcher_settings.json`；零第三方依赖；源码方式在项目根执行 `pythonw scripts\launcher.py` |
 | `scripts/build_exe.py` | Windows | 用 PyInstaller 把 `scripts/launcher.py` 打包为单文件 `GSC工作台.exe` 并复制到项目根目录（需 `pip install pyinstaller`） |
 | `scripts/reset_admin_password.py` | 跨平台 / 容器 | 管理员忘记密码时直接改写 `data/logs/auth.json`（通过 `web.auth_service` 同一哈希算法），并撤销该账号会话 |
-| `Dockerfile` | 容器 | 默认走国内源：`docker.m.daocloud.io/library/python:3.12-slim`（`PYTHON_IMAGE` 可覆盖）+ `tzdata`、apt/pip 用 `mirrors.aliyun.com`（`APT_MIRROR` / `PIP_INDEX_URL` 可覆盖），`TZ=Asia/Shanghai`，非 root（uid 1000），暴露 8788，健康检查探测 `/login`，启动 `web/app.py --host 0.0.0.0 --port 8788` |
+| `Dockerfile` | 容器 | 默认走国内源：`docker.m.daocloud.io/library/python:3.12-slim`（`PYTHON_IMAGE` 可覆盖）+ `tzdata`、apt/pip 用 `mirrors.aliyun.com`（`APT_MIRROR` / `PIP_INDEX_URL` 可覆盖），`TZ=Asia/Shanghai`，应用以非 root（`appuser`，uid 1000）运行（代码目录构建期 chown + `a+rX`，避免 NAS 检出的 600/700 权限导致 `Errno 13`），暴露 8788，健康检查探测 `/login`，入口 `docker-entrypoint.py` 再 exec `web/app.py --host 0.0.0.0 --port 8788` |
+| `docker-entrypoint.py` | 容器 | 以 root 启动时把 `/app/data`、`/app/images` 下非 `appuser` 属主的条目改为 1000:1000（已正确则跳过，重复启动无副作用）后降权为 `appuser` 并 exec CMD；非 root 启动直接 exec。兼容 fnOS / 群晖等 root 执行 compose 导致挂载卷属主为 root 的场景 |
 | `docker-compose.yaml` | 容器 | `env_file: .env` 注入凭据；端口默认 `127.0.0.1:8788`（可用 `GSC_BIND_ADDR` / `GSC_PORT` 覆盖）；`./data:/app/data`（数据库 / 日志 / 账号 / 凭据）与 `./images:/app/images`（照片）分开挂载；`host.docker.internal` 映射；json-file 日志轮转 |
 | `.dockerignore` | 容器 | 构建时排除 `.env`、数据、密钥、测试、文档、打包产物 |
 

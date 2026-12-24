@@ -138,6 +138,7 @@ GSC 磅单有「率」与「值」两套扣点字段，**只有「值」（UDEC 
 - **8788 端口占用**：外部自动化会不定期拉起服务，重启前先查端口，避免双进程导致定时任务跑两遍。
 - **WorkBuddy 内置 Python 会被重置**：`~/.workbuddy/binaries/python/versions/3.13.12` 更新时会清空 `site-packages`（requests/certifi/openpyxl 全没）。旧进程仍在跑时 HTTPS 会报 `Could not find a suitable TLS CA certificate bundle, invalid path: ...certifi\cacert.pem`。依赖装在系统 Python（如 `C:\Python\Python314`），`start.bat` / `launcher.py` 均用 `import requests, openpyxl` 校验挑解释器，缺依赖的会被跳过。
 - **dialog 居中**：全局 `* { margin:0 }` 会破坏原生 `<dialog>` 的 `margin:auto` 居中，任何 dialog 需显式 `margin:auto`。
+- **Docker / NAS（fnOS）非 root 权限坑**：`COPY` 会保留构建上下文里的源文件权限，NAS 上以 root 检出 / 复制的仓库可能是 600 / 700，镜像里 `appuser`（uid 1000）读 `web/app.py` 直接 `[Errno 13] Permission denied`——构建期已对代码目录 `chown` + `chmod -R a+rX` 兜底；同时宿主机 `./data`、`./images` 由 root 执行 compose 时属主为 root，容器内 appuser 写不了库，改由入口脚本 `docker-entrypoint.py` 在 root 启动时自动 `chown` 成 1000 再降权 exec（非 root 启动则跳过）。
 
 ## 9. 前端交互经验
 
