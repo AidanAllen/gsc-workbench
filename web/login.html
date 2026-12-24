@@ -197,6 +197,15 @@ async function encryptPassword(pem, plaintext) {
   return btoa(String.fromCharCode(...new Uint8Array(enc)));
 }
 
+// WebCrypto（crypto.subtle）只在安全上下文可用：HTTPS 或 localhost。
+// 局域网以 http://<IP>:8788 访问时 crypto.subtle 为 undefined，直接调用会抛错并
+// 被外层 catch 当成「网络异常」。此处降级为明文提交（后端兼容 password 明文分支），
+// 保证局域网 HTTP 也能登录；能拿到 crypto.subtle 时仍走 RSA 加密。
+function hasSubtleCrypto() {
+  return typeof crypto !== 'undefined' && crypto.subtle &&
+    typeof crypto.subtle.importKey === 'function';
+}
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   clearErr();
@@ -212,13 +221,20 @@ form.addEventListener('submit', async (e) => {
   btn.disabled = true;
   btn.textContent = '登录中…';
   try {
-    // 传输层加密：密码用 RSA 公钥加密后再发送，抓包只能看到密文
-    const pem = await ensurePubKey();
-    const enc = await encryptPassword(pem, password);
+    // 传输层加密：优先 RSA 公钥加密；非安全上下文（局域网 http://IP 访问）降级为明文，
+    // 避免 crypto.subtle 不可用导致误报「网络异常」（后端对两种方式均兼容）。
+    let body;
+    if (hasSubtleCrypto()) {
+      const pem = await ensurePubKey();
+      const enc = await encryptPassword(pem, password);
+      body = JSON.stringify({ username, password_enc: enc, remember });
+    } else {
+      body = JSON.stringify({ username, password, remember });
+    }
     const r = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password_enc: enc, remember }),
+      body,
     });
     const d = await r.json();
     if (r.ok && d.ok) {
