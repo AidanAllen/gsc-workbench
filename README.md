@@ -64,7 +64,7 @@ GSC_BASE_URL=<GSC 平台地址，如 http://gsc.example.com:3905>
 
 > **用户 ID 无需配置**：登录后自动从 GSC `userinfos/data` 接口获取（`userInfo.id`，同时用作请求体 `userId` 和 `userToken`），通过 `gsc_core/identity.py` 动态注入抓取与加密两侧，并持久化到本地库 `gsc_session.creator_id`（进程重启后自动从库读取）。`.env` 无需配置用户 ID，换账号会自动更新，不用手改。
 >
-> `.env` 含明文密码，已在 `.gitignore` 中排除，**切勿提交或外发**。代码实际读取的是 `INSPUR_USERNAME / INSPUR_PASSWORD`；`.env.example` 里另有 `GSC_USERNAME / GSC_PASSWORD` 为预留登录方式，当前版本不使用。
+> `.env` 含明文密码，已在 `.gitignore` 中排除，**切勿提交或外发**。代码只读取 `INSPUR_USERNAME / INSPUR_PASSWORD`（浪潮 InspurId 单点登录），不再保留 `GSC_USERNAME / GSC_PASSWORD`。
 
 ### 3. 启动
 
