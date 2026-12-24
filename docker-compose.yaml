@@ -15,7 +15,7 @@
 #   代码默认路径即 data/ 与 images/，无需再写死各 GSC_* 路径。
 # - 端口默认只绑定宿主机 127.0.0.1，供同机 Nginx / 1Panel 反向代理；需要局域网/公网直连时
 #   在 .env 设 GSC_BIND_ADDR=0.0.0.0。下面 ports 同时映射 IPv4 与 IPv6（用 GSC_BIND_ADDR6
-#   控制 IPv6 绑定地址，默认 :: 即 IPv6 全网卡监听），从而同时兼容 IPv4 与 IPv6 访问。
+#   控制 IPv6 绑定地址，默认 ::1 仅本机；公网 IPv6 直连设 ::），从而同时兼容 IPv4 与 IPv6。
 # - 代理 GSC_USE_PROXY 填法（留空则强制直连，默认推荐）：
 #     · 代理与本服务在同一台宿主机 → 填 http://host.docker.internal:7890（依赖下方 extra_hosts）
 #     · 代理在另一台电脑（局域网内）→ 直接填那台电脑的 IP，如 http://192.168.1.100:7890，
@@ -44,8 +44,8 @@ services:
     ports:
       # IPv4 映射：绑定地址由 GSC_BIND_ADDR 控制（默认 127.0.0.1 仅本机；局域网/公网 IPv4 设 0.0.0.0）
       - "${GSC_BIND_ADDR:-127.0.0.1}:${GSC_PORT:-8788}:8788"
-      # IPv6 映射：绑定地址由 GSC_BIND_ADDR6 控制（默认 :: 即 IPv6 全网卡监听，公网 IPv6 可直连）
-      - "${GSC_BIND_ADDR6:-::}:${GSC_PORT:-8788}:8788"
+      # IPv6 映射：绑定地址由 GSC_BIND_ADDR6 控制（默认 ::1 仅本机；公网/局域网 IPv6 设 ::）
+      - "${GSC_BIND_ADDR6:-::1}:${GSC_PORT:-8788}:8788"
     # —— 代理在「宿主机」时启用下面这段：让容器内 host.docker.internal 解析到宿主机 ——
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
