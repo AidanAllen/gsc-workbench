@@ -1,15 +1,15 @@
-"""数据目录（data/）布局与旧路径自动迁移。
+"""数据目录布局与旧路径自动迁移。
 
-运行数据统一放在项目根 data/ 下（与 Docker 挂载卷同构）：
+运行数据分两处存放（本机与 Docker 挂载卷同构）：
     data/gsc_orders.db          SQLite 主库
-    data/images/                质检 / 过磅照片
     data/logs/                  工作台账号 / 会话 / RSA 密钥 / 运行日志 / 数据库备份
     data/session_cookie.json    GSC 登录 Cookie（AES-256-GCM 密文）
     data/.gsc_cookie_key        Cookie 加密密钥
+    images/                     质检 / 过磅照片（体积大，与 data/ 分开，便于独立挂载与备份）
 
-旧版本这些数据散落在项目根（gsc_orders.db、images/、logs/、.gsc_cookie_key、
-gsc_core/session_cookie.json）。首次以新版本启动时 migrate_legacy() 会把旧位置
-数据搬进 data/：
+旧版本这些数据散落在项目根（gsc_orders.db、logs/、.gsc_cookie_key、
+gsc_core/session_cookie.json），首次以新版本启动时 migrate_legacy() 会把旧位置
+数据搬进 data/。曾放在 data/images/ 的照片则搬回项目根 images/（与 data/ 分离）：
 - 幂等：新位置已存在的文件不覆盖，重复调用无副作用；
 - 安全：SQLite 主库与 -journal / -wal / -shm 伴生文件一起迁移，搬不动则整体回滚；
 - 失败不阻断：文件被占用等原因搬不走时返回已迁移项，由 config 按路径是否存在
@@ -20,6 +20,7 @@ import os
 import shutil
 
 DATA_DIR_NAME = "data"
+IMAGES_DIR_NAME = "images"
 DB_NAME = "gsc_orders.db"
 DB_SIDECARS = ("-journal", "-wal", "-shm")
 
@@ -29,7 +30,6 @@ LEGACY_FILES = (
     (os.path.join("gsc_core", "session_cookie.json"), "session_cookie.json"),
 )
 LEGACY_DIRS = (
-    ("images", "images"),
     ("logs", "logs"),
 )
 
@@ -110,8 +110,24 @@ def _migrate_db(base_dir, data_dir, moved):
         moved.append(f"{DB_NAME}{suffix} -> data/{DB_NAME}{suffix}")
 
 
+def _migrate_images(base_dir, data_dir, moved):
+    """照片目录从 data/images 搬回项目根 images（与 data/ 分离）；同名不覆盖。"""
+    src = os.path.join(data_dir, IMAGES_DIR_NAME)
+    dst = os.path.join(base_dir, IMAGES_DIR_NAME)
+    if not os.path.isdir(src) or os.path.islink(src):
+        return
+    try:
+        if not os.listdir(src):          # 空目录直接清理，不算迁移
+            os.rmdir(src)
+            return
+    except OSError:
+        pass
+    if _move_dir(src, dst):
+        moved.append(f"data/{IMAGES_DIR_NAME}/ -> {IMAGES_DIR_NAME}/")
+
+
 def migrate_legacy(base_dir):
-    """把项目根旧位置的数据搬进 data/，返回被迁移项的说明列表。
+    """归位旧数据：项目根旧文件 → data/，data/images → 项目根 images/，返回迁移说明列表。
 
     始终确保 data/ 目录存在（新库 / 首次启动依赖它）；不抛异常。
     """
@@ -122,6 +138,7 @@ def migrate_legacy(base_dir):
     except OSError:
         return moved
     _migrate_db(base_dir, data_dir, moved)
+    _migrate_images(base_dir, data_dir, moved)
     for legacy_rel, new_rel in LEGACY_FILES:
         if _move_file(os.path.join(base_dir, legacy_rel), os.path.join(data_dir, new_rel)):
             moved.append(f"{legacy_rel} -> data/{new_rel}")

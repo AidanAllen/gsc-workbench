@@ -157,7 +157,7 @@ GSC 磅单有「率」与「值」两套扣点字段，**只有「值」（UDEC 
 
 ## 11. 数据安全约定
 
-- 运行数据统一存 `data/`（已整目录 gitignore，切勿提交）：`data/gsc_orders.db`、`data/images/`、`data/logs/`（含 `auth.json` / `sessions.json` / `auth_rsa.pem` / `auth_lockout.json`）、`data/session_cookie.json`、`data/.gsc_cookie_key`、`data/gsc_meta.json`；`.env`、`*.xlsx` 亦已 gitignore。旧版本位于项目根的同类数据由 `gsc_core/storage.py` 首次启动自动迁入 `data/`（新位置已有则不覆盖；搬不动回退旧路径）。
+- 运行数据分两处存放（均已 gitignore，切勿提交）：`data/` 放 `data/gsc_orders.db`、`data/logs/`（含 `auth.json` / `sessions.json` / `auth_rsa.pem` / `auth_lockout.json`）、`data/session_cookie.json`、`data/.gsc_cookie_key`、`data/gsc_meta.json`；项目根 `images/` 放质检 / 过磅照片（体积大，Docker 单独挂载）；`.env`、`*.xlsx` 亦已 gitignore。旧版本位于项目根的同类数据由 `gsc_core/storage.py` 首次启动自动迁入 `data/`，曾放在 `data/images/` 的照片搬回 `images/`（新位置已有则不覆盖；搬不动回退旧路径）。
 - 客户公司名、手机号、车牌、单号、合同号、平台域名等敏感信息不写入源码 / 测试 / docs / README；运行时真实值统一放 `.env`（`GSC_BASE_URL`、`GSC_SETTLE_BUYER_SHORT`、`GSC_SETTLE_MILL_SHORT`、`GSC_DELIVERY_BUYER`、`GSC_DELIVERY_ADDR`），代码内只保留通用占位与示例数据。
 - `tests/fixtures/golden_snapshot.json` 含真实磅单数据（车牌 / 单号 / 金额），已移出仓库并加入 `.gitignore`，本地用 `python tests/test_golden.py --update` 生成。
 - 改表结构/批量改数据前先备份到 `data/logs/db-backups/`（勿放根目录），保留 5 份。

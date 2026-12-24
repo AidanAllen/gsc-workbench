@@ -62,7 +62,7 @@ python web/app.py              # 默认 127.0.0.1:8788
 python web/app.py --port 9000  # 换端口
 ```
 
-> **运行数据统一放在项目根 `data/`**：数据库、照片、日志、工作台账号、GSC 会话凭据全部收口于此，备份或换机只需带上 `data/` 与 `.env`。旧版本散落在项目根的同名数据会在首次启动时自动迁入（幂等、不覆盖已有文件）。
+> **运行数据分两处存放**：`data/` 放数据库、日志、工作台账号与 GSC 会话凭据（体积小、适合频繁备份）；项目根 `images/` 放质检 / 过磅照片（体积大，可独立放到别的磁盘或单独备份）。备份或换机带上 `data/`、`images/` 与 `.env` 即可。旧版本散落在项目根的同类数据、以及曾放在 `data/images/` 的照片都会在首次启动时自动归位（幂等、不覆盖已有文件）。
 
 ### 4. Docker Compose 部署（Linux / NAS / 服务器）
 
@@ -72,9 +72,10 @@ docker compose up -d --build   # 构建镜像并后台启动
 docker compose ps              # healthy 即就绪
 ```
 
-- 数据持久化：宿主机 `./data` 挂载到容器 `/app/data`，目录布局与本机一致，重建 / 升级容器不丢数据。
+- 数据持久化：`./data:/app/data`（数据库 / 日志 / 账号 / 凭据）与 `./images:/app/images`（照片）分别挂载，目录布局与本机一致，重建 / 升级容器不丢数据；照片卷可单独换成别的磁盘路径（如 `/mnt/disk2/gsc-images:/app/images`）。
 - 端口默认只绑定 `127.0.0.1`，供同机 Nginx / 1Panel 反代；局域网直连在 `.env` 加 `GSC_BIND_ADDR=0.0.0.0`，换端口用 `GSC_PORT`。
 - 时区固定 `Asia/Shanghai`，定时任务按北京时间触发。容器内走宿主机代理时用 `http://host.docker.internal:7890`，代理在别的电脑则直接填其 IP。
+- 基础镜像与构建依赖默认走国内源（基础镜像 `docker.m.daocloud.io`，apt / pip 用 `mirrors.aliyun.com`）；某个源不可用时可临时覆盖，如 `docker compose build --build-arg PYTHON_IMAGE=python:3.12-slim`。
 
 部署细节、HTTPS 反代与头透传验证见 [docs/DEPLOY_CHECKLIST.md](docs/DEPLOY_CHECKLIST.md)。
 
@@ -109,7 +110,7 @@ docker compose ps              # healthy 即就绪
 | --- | --- | --- |
 | `GSC_BASE_URL` | GSC 平台地址 | 必填 |
 | `GSC_USE_PROXY` | 代理地址（`http://...` / `socks5://...`） | 直连 |
-| `GSC_IMAGE_DIR` | 照片目录（绝对路径或相对项目根） | `data/images/` |
+| `GSC_IMAGE_DIR` | 照片目录（绝对路径或相对项目根） | `images/`（项目根） |
 | `GSC_DB_PATH` / `GSC_LOGS_DIR` / `GSC_SESSION_COOKIE_PATH` / `GSC_COOKIE_KEY_PATH` | 数据库 / 日志 / 会话凭据 / 密钥路径 | 均在 `data/` |
 | `GSC_SETTLE_BUYER_SHORT` / `GSC_SETTLE_MILL_SHORT` | 结算单文件名里的需方 / 纸厂简称 | 占位 |
 | `GSC_HOST` / `GSC_PORT` / `GSC_BIND_ADDR` | 监听地址 / 端口 / Docker 绑定地址 | `127.0.0.1` / `8788` / `127.0.0.1` |
@@ -181,7 +182,8 @@ gsc-workbench/
 ├── assets/gsc.ico             # 面板 / exe / 托盘图标
 ├── tests/                     # 独立测试脚本
 │
-└── data/                      # 运行数据（不入库）：数据库 / 照片 / 日志 / 会话凭据
+├── data/                      # 运行数据（不入库）：数据库 / 日志 / 会话凭据
+└── images/                    # 照片（不入库）：质检 / 过磅照片，按订单号分文件夹（与 data/ 分开）
 ```
 
 > 逐文件职责、模块依赖图、路由权限表、数据持久化清单与常见改动落点，见 [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md)。

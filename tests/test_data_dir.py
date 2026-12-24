@@ -1,11 +1,14 @@
-"""数据目录（data/）布局与旧路径自动迁移测试。
+"""数据目录布局与旧路径自动迁移测试。
+
+布局约定：data/ 放数据库 / 日志 / 凭据；项目根 images/ 放照片（与 data/ 分开）。
 
 覆盖：
-1. 旧位置数据库（含 -wal/-shm 伴生文件）、密钥、Cookie 与 images/ logs/ 目录整体迁入 data/，
-   内容不变、旧路径清空
-2. 目标已存在时不覆盖；目录合并只搬目标不存在的文件
-3. 重复调用幂等
-4. config 默认路径全部位于 data/ 下；显式环境变量优先
+1. 旧位置数据库（含 -wal/-shm 伴生文件）、密钥、Cookie 与 logs/ 目录整体迁入 data/；
+   曾放在 data/images/ 的照片搬回项目根 images/，内容不变、旧路径清空
+2. 项目根 images/ 保持原位（不再搬进 data/）
+3. 目标已存在时不覆盖；目录合并只搬目标不存在的文件；空 data/images 自动清理
+4. 重复调用幂等
+5. config 默认路径：data/ 四类路径在 data/ 下、IMAGE_DIR 在项目根 images/；显式环境变量优先
 
 用法：python tests/test_data_dir.py
 """
@@ -49,9 +52,12 @@ def test_migrate_all():
         _write(os.path.join(base, "gsc_orders.db-shm"), b"SHM")
         _write(os.path.join(base, ".gsc_cookie_key"), b"KEY")
         _write(os.path.join(base, "gsc_core", "session_cookie.json"), b"COOKIE")
-        _write(os.path.join(base, "images", "ORDER1", "a.jpg"), b"IMG")
-        _write(os.path.join(base, "images", "ORDER1", "license", "b.jpg"), b"LIC")
         _write(os.path.join(base, "logs", "auth.json"), b"AUTH")
+        # 曾放在 data/images 的照片（需搬回项目根 images/）
+        _write(os.path.join(base, "data", "images", "ORDER1", "a.jpg"), b"IMG")
+        _write(os.path.join(base, "data", "images", "ORDER1", "license", "b.jpg"), b"LIC")
+        # 项目根 images 已在位（应保持原位）
+        _write(os.path.join(base, "images", "ORDER0", "keep.jpg"), b"KEEP")
 
         moved = storage.migrate_legacy(base)
         data = os.path.join(base, "data")
@@ -62,14 +68,17 @@ def test_migrate_all():
         check("Cookie 密钥迁移", _read(os.path.join(data, ".gsc_cookie_key")) == b"KEY")
         check("会话 Cookie 迁移",
               _read(os.path.join(data, "session_cookie.json")) == b"COOKIE")
-        check("照片目录迁移（含子目录）",
-              _read(os.path.join(data, "images", "ORDER1", "license", "b.jpg")) == b"LIC")
         check("logs 目录迁移", _read(os.path.join(data, "logs", "auth.json")) == b"AUTH")
+        check("data/images 照片搬回 images/（含子目录）",
+              _read(os.path.join(base, "images", "ORDER1", "license", "b.jpg")) == b"LIC")
+        check("原项目根 images 保持原位",
+              _read(os.path.join(base, "images", "ORDER0", "keep.jpg")) == b"KEEP")
+        check("data/images 已搬空移除", not os.path.exists(os.path.join(data, "images")))
         check("旧位置已清空",
               not any(os.path.exists(os.path.join(base, name)) for name in (
                   "gsc_orders.db", "gsc_orders.db-wal", "gsc_orders.db-shm",
                   ".gsc_cookie_key", os.path.join("gsc_core", "session_cookie.json"),
-                  "images", "logs")))
+                  "logs")))
         check("返回迁移清单", len(moved) == 7, repr(moved))
         check("重复调用幂等", storage.migrate_legacy(base) == [])
     finally:
@@ -85,9 +94,10 @@ def test_no_overwrite_and_merge():
         _write(os.path.join(base, "logs", "existing.json"), b"LEGACY")
         _write(os.path.join(data, "logs", "existing.json"), b"KEEP")
         _write(os.path.join(base, "logs", "new.json"), b"NEW")
-        _write(os.path.join(base, "images", "ORDER1", "a.jpg"), b"OLD_IMG")
-        _write(os.path.join(data, "images", "ORDER1", "a.jpg"), b"NEW_IMG")
-        _write(os.path.join(base, "images", "ORDER2", "b.jpg"), b"B")
+        # data/images 合并进项目根 images：同名不覆盖，新的补齐
+        _write(os.path.join(data, "images", "ORDER1", "a.jpg"), b"OLD_IMG")
+        _write(os.path.join(base, "images", "ORDER1", "a.jpg"), b"NEW_IMG")
+        _write(os.path.join(data, "images", "ORDER2", "b.jpg"), b"B")
 
         storage.migrate_legacy(base)
 
@@ -97,9 +107,23 @@ def test_no_overwrite_and_merge():
               _read(os.path.join(data, "logs", "existing.json")) == b"KEEP")
         check("logs 新文件合并迁入", _read(os.path.join(data, "logs", "new.json")) == b"NEW")
         check("images 同名文件不覆盖",
-              _read(os.path.join(data, "images", "ORDER1", "a.jpg")) == b"NEW_IMG")
+              _read(os.path.join(base, "images", "ORDER1", "a.jpg")) == b"NEW_IMG")
         check("images 新目录合并迁入",
-              _read(os.path.join(data, "images", "ORDER2", "b.jpg")) == b"B")
+              _read(os.path.join(base, "images", "ORDER2", "b.jpg")) == b"B")
+        check("被跳过的同名旧文件留在原处（不丢数据）",
+              _read(os.path.join(data, "images", "ORDER1", "a.jpg")) == b"OLD_IMG")
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_empty_data_images_cleaned():
+    """空的 data/images 目录直接清理，不算迁移。"""
+    base = tempfile.mkdtemp(prefix="gsc_datadir_")
+    try:
+        os.makedirs(os.path.join(base, "data", "images"))
+        moved = storage.migrate_legacy(base)
+        check("空 data/images 被清理", not os.path.exists(os.path.join(base, "data", "images")))
+        check("空目录不计入迁移清单", moved == [], repr(moved))
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
@@ -143,7 +167,6 @@ def test_config_defaults():
 
     cases = (
         ("DB_PATH", "GSC_DB_PATH", "gsc_orders.db"),
-        ("IMAGE_DIR", "GSC_IMAGE_DIR", "images"),
         ("LOGS_DIR", "GSC_LOGS_DIR", "logs"),
         ("SESSION_COOKIE_PATH", "GSC_SESSION_COOKIE_PATH", "session_cookie.json"),
         ("COOKIE_KEY_PATH", "GSC_COOKIE_KEY_PATH", ".gsc_cookie_key"),
@@ -154,6 +177,11 @@ def test_config_defaults():
         actual = os.path.abspath(getattr(config, attr))
         expect = os.path.join(data_dir, *rel.split("/"))
         check("%s 默认指向 data/%s" % (attr, rel), actual == expect, actual)
+
+    if not config.env_value("GSC_IMAGE_DIR", "").strip():
+        actual = os.path.abspath(config.IMAGE_DIR)
+        expect = os.path.join(ROOT, "images")
+        check("IMAGE_DIR 默认指向项目根 images/", actual == expect, actual)
 
 
 def test_env_override():
@@ -178,7 +206,7 @@ def test_env_override():
         actual = [os.path.abspath(p) for p in out.split("|")]
         expect = [os.path.abspath(os.path.join(tmp, n)) for n in (
             "db.sqlite", "pics", "login_logs", "cookie.json", "cookie.key")]
-        check("显式环境变量覆盖优先于 data/ 默认", actual == expect, repr(actual))
+        check("显式环境变量覆盖优先于默认路径", actual == expect, repr(actual))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -186,6 +214,7 @@ def test_env_override():
 def main():
     test_migrate_all()
     test_no_overwrite_and_merge()
+    test_empty_data_images_cleaned()
     test_db_sidecar_rollback()
     test_config_defaults()
     test_env_override()

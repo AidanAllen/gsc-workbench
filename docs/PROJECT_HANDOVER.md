@@ -55,13 +55,13 @@
 
 ## 2. 哪些东西不在仓库里（换电脑必须重新生成）
 
-仓库只存源码、文档与工具脚本。以下均为本地产物或敏感数据，`.gitignore` 已排除（运行数据统一在 `data/` 下，本机与 Docker 挂载卷布局一致；旧版本散落在项目根的同类数据由 `gsc_core/storage.py` 首次启动自动迁入）：
+仓库只存源码、文档与工具脚本。以下均为本地产物或敏感数据，`.gitignore` 已排除（`data/` 放数据库 / 日志 / 凭据，项目根 `images/` 放照片，本机与 Docker 挂载卷布局一致；旧版本散落在项目根的同类数据由 `gsc_core/storage.py` 首次启动自动归位，`data/images/` 也会搬回 `images/`）：
 
 | 项目 | 说明 | 换电脑后 |
 |---|---|---|
 | `.env` | 浪潮账号密码、平台地址与导出业务名称 | 按第 1 节第 4 步新建 |
 | `data/gsc_orders.db` | 业务数据库 | 空库，跑统一同步抓取 |
-| `data/images/` | 磅单 / 质检 / 驾驶证照片（数千张，约 2.6GB） | 随同步逐步下载 |
+| `images/` | 磅单 / 质检 / 驾驶证照片（数千张，约 2.6GB） | 随同步逐步下载 |
 | `data/logs/` | 运行日志、工作台账号 / 会话 / RSA 密钥、数据库备份归档 | 自动创建 |
 | `data/session_cookie.json`、`data/.gsc_cookie_key` | GSC 登录 Cookie（密文）与加密密钥 | 重新登录自动生成 |
 | `*.xlsx` | 导出示例与对账单 | 页面按需导出 |
@@ -95,7 +95,7 @@
 ### 4.2 数据抓取与入库（12-06）
 - 预约单列表、电子磅单、质检 / 过磅 / 驾驶证照片全量抓取；状态映射 `PREORDERSTATUS` 1=未取号 2=已取号 3=已入场 4=已完成。
 - 的照片列表接口 `task/getFiles`（`billID` 传质检 ID 取磅单照片、传订单 ID 取驾驶证照片）；下载用返回的 `ID` 而非 `FilePath`。
-- 数据库 `data/gsc_orders.db`：`orders` + `track_pound`，照片按 `data/images/{订单号}/` 存放。
+- 数据库 `data/gsc_orders.db`：`orders` + `track_pound`，照片按 `images/{订单号}/` 存放（项目根 `images/`，与 `data/` 分开）。
 
 ### 4.3 Web 工作台与前端（12-06 ~ 12-08）
 - 统一后端 `web/app.py`（端口 8788），多面板：木片预约 / 完成对账 / 定时任务 / 接口测试 / 供应商配置 / 用户管理，iframe 切换。

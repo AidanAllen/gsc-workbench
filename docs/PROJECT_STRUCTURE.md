@@ -31,19 +31,19 @@ gsc-workbench/
 ├── 文档    docs/                  本目录文档地图（见 §8）
 ├── 资源    assets/gsc.ico          面板 / exe / 托盘图标
 └── 运行期产物（均不入库）
-    ├── data/                      运行数据根目录（本机与 Docker 挂载卷同构）
+    ├── data/                      运行数据目录（本机与 Docker 挂载卷同构）
     │   ├── gsc_orders.db          SQLite 主库
-    │   ├── images/<订单号>/       质检 / 过磅照片
     │   ├── logs/                  运行日志、账号会话、RSA 密钥、数据库备份
     │   ├── session_cookie.json    GSC 登录会话（密文）
     │   ├── .gsc_cookie_key        GSC Cookie 加密密钥
     │   └── gsc_meta.json          表单字段元数据快照（开发核查用）
+    ├── images/<订单号>/           质检 / 过磅照片（与 data/ 分开存放，独立挂载）
     └── build/ dist/ __pycache__/  构建与缓存产物
 ```
 
-**入库与忽略边界**：仓库只跟踪源码、模板、测试与文档。`.env`、`data/`（数据库、`images/`、`logs/`、会话凭据与密钥）、`*.exe`、`build/`、`dist/`、`tests/fixtures/golden_snapshot.json`、`*.xlsx` 均在 `.gitignore` 内；`.gitignore` 同时保留旧版本根目录路径条目以兼容未迁移的工作区。
+**入库与忽略边界**：仓库只跟踪源码、模板、测试与文档。`.env`、`data/`（数据库、`logs/`、会话凭据与密钥）、`images/`（照片）、`*.exe`、`build/`、`dist/`、`tests/fixtures/golden_snapshot.json`、`*.xlsx` 均在 `.gitignore` 内。
 
-> **旧数据自动迁移**：旧版本散落在项目根的 `gsc_orders.db`、`images/`、`logs/`、`.gsc_cookie_key`、`gsc_core/session_cookie.json`，由 `gsc_core/storage.py` 在首次导入 `config`（启动 Web / 抓取 / 测试）时自动迁入 `data/`；新位置已存在的不覆盖，搬不动（被占用）则回退使用旧路径，服务仍可启动。迁移成功后旧路径清空。
+> **旧数据自动迁移**：旧版本散落在项目根的 `gsc_orders.db`、`logs/`、`.gsc_cookie_key`、`gsc_core/session_cookie.json`，由 `gsc_core/storage.py` 在首次导入 `config`（启动 Web / 抓取 / 测试）时自动迁入 `data/`；曾放在 `data/images/` 的照片则搬回项目根 `images/`（与 `data/` 分离）。新位置已存在的不覆盖，搬不动（被占用）则回退使用旧路径，服务仍可启动。迁移成功后旧路径清空。
 
 ---
 
@@ -69,7 +69,7 @@ gsc-workbench/
 │ migrate_sync · http_utils                                                │
 └───────────────┬──────────────────────────────────────────────────────────┘
                 ▼
-   外部与存储：GSC HTTP 接口（只读） · data/gsc_orders.db · data/images/ · data/logs/ · .env
+   外部与存储：GSC HTTP 接口（只读） · data/gsc_orders.db · data/logs/ · images/ · .env
 ```
 
 依赖规则：
@@ -112,14 +112,14 @@ gsc-workbench/
 | 文件 | 职责 | 关键点 / 使用方 |
 | --- | --- | --- |
 | `__init__.py` | 包声明 | — |
-| `config.py` | 集中配置：`BASE_DIR`、`.env` 读取（进程环境变量优先）、`BASE_URL`、超时、`DATA_DIR`、`DB_PATH`、`IMAGE_DIR`、`LOGS_DIR`、`SESSION_COOKIE_PATH`、`COOKIE_KEY_PATH` | 路径优先级：环境变量 > `data/` 默认 > 旧位置回退；导入时触发旧数据迁移 |
-| `storage.py` | 数据目录 `data/` 布局与旧路径自动迁移：数据库（含 `-journal/-wal/-shm`，失败整体回滚）、密钥、Cookie、`images/`、`logs/` | 幂等、不覆盖已有文件；`tests/test_data_dir.py` |
+| `config.py` | 集中配置：`BASE_DIR`、`.env` 读取（进程环境变量优先）、`BASE_URL`、超时、`DATA_DIR`、`DB_PATH`、`IMAGE_DIR`、`LOGS_DIR`、`SESSION_COOKIE_PATH`、`COOKIE_KEY_PATH` | 路径优先级：环境变量 > 新默认位置 > 旧位置回退；导入时触发旧数据归位 |
+| `storage.py` | 数据目录布局与旧路径自动迁移：数据库（含 `-journal/-wal/-shm`，失败整体回滚）、密钥、Cookie、`logs/` 归入 `data/`；`data/images/` 照片搬回项目根 `images/` | 幂等、不覆盖已有文件；`tests/test_data_dir.py` |
 | `common.py` | 平台常量、凭据加载、SQLite 访问与建表、预约单列表翻页与查询、供应商 / 供货类型 / 任务状态与日志 / 同步留痕、`gsc_session`（含 `creator_id`）读写 | 全项目数据访问底座，几乎所有模块都依赖 |
 | `crypto_protocol.py` | GSC 加密协议（AES-128-CBC + RSA） | 磅单等加密接口的请求 / 响应加解密 |
 | `http_sso.py` | 浪潮 InspurId CAS 单点登录、`requests.Session` 构造与代理解析（`GSC_USE_PROXY`，默认直连 `trust_env=False`）、Cookie 加密落盘与回灌 | 抓取与 Web 会话探测共用 |
 | `identity.py` | 当前用户身份（`creatorId` / `userToken`）：内存缓存 + 库内回填 | `set_creator_id` 同时写 `gsc_session` |
 | `dpapi.py` | 跨平台会话凭据加密封装（AES-256-GCM + PBKDF2），加密 `data/session_cookie.json` | 密钥默认 `data/.gsc_cookie_key`（`GSC_COOKIE_KEY_PATH` 可覆盖），来源 `config.COOKIE_KEY_PATH` |
-| `track.py` | 磅单字段 + 质检 / 过磅照片抓取核心（统一同步、命令行抓取共用） | 照片落 `data/images/<订单号>/[license/]`；写库走幂等 upsert 与写边界 |
+| `track.py` | 磅单字段 + 质检 / 过磅照片抓取核心（统一同步、命令行抓取共用） | 照片落 `images/<订单号>/[license/]`（项目根 `images/`，与 `data/` 分开）；写库走幂等 upsert 与写边界 |
 | `deduct.py` | 质检扣点映射：结算口径 `statement_deduct_values()`、页面口径 `quality_deduct_values()` / `bamboo_deduct_values()` | 抓取 / 网站 / 导出共用唯一口径 |
 | `export_excel.py` | Excel 导出：下游对账单（品类表 + 每日送货单 + A2 动态数组公式）与上游结算单 | 文件名规则、`.env` 业务名称、`openpyxl` |
 | `reconcile.py` | 完成对账持久化：导出日志 `reconcile_export_log`、已对账日期 `reconcile_mark_day`，标记 / 取消 / 区间合并 / 查询 | 自动建表，旧表自动迁移 |
@@ -196,8 +196,8 @@ SQLite 主要数据表：`orders`、`track_pound`、`task_state`、`task_logs`�
 | `scripts/launcher.py` | Windows | 图形控制面板：启停 / 重启服务、打开 Web、开机自启（`HKCU\...\Run`，启动时自动把指向旧位置的自启项改写为当前启动方式）、托盘常驻；设置存 `data/logs/launcher_settings.json`；零第三方依赖；源码方式在项目根执行 `pythonw scripts\launcher.py` |
 | `scripts/build_exe.py` | Windows | 用 PyInstaller 把 `scripts/launcher.py` 打包为单文件 `GSC工作台.exe` 并复制到项目根目录（需 `pip install pyinstaller`） |
 | `scripts/reset_admin_password.py` | 跨平台 / 容器 | 管理员忘记密码时直接改写 `data/logs/auth.json`（通过 `web.auth_service` 同一哈希算法），并撤销该账号会话 |
-| `Dockerfile` | 容器 | `python:3.12-slim` + `tzdata`，`TZ=Asia/Shanghai`，暴露 8788，健康检查探测 `/login`，启动 `web/app.py --host 0.0.0.0 --port 8788` |
-| `docker-compose.yaml` | 容器 | `env_file: .env` 注入凭据；端口默认 `127.0.0.1:8788`（可用 `GSC_BIND_ADDR` / `GSC_PORT` 覆盖）；`./data:/app/data` 统一持久化；`host.docker.internal` 映射；json-file 日志轮转 |
+| `Dockerfile` | 容器 | 默认走国内源：`docker.m.daocloud.io/library/python:3.12-slim`（`PYTHON_IMAGE` 可覆盖）+ `tzdata`、apt/pip 用 `mirrors.aliyun.com`（`APT_MIRROR` / `PIP_INDEX_URL` 可覆盖），`TZ=Asia/Shanghai`，非 root（uid 1000），暴露 8788，健康检查探测 `/login`，启动 `web/app.py --host 0.0.0.0 --port 8788` |
+| `docker-compose.yaml` | 容器 | `env_file: .env` 注入凭据；端口默认 `127.0.0.1:8788`（可用 `GSC_BIND_ADDR` / `GSC_PORT` 覆盖）；`./data:/app/data`（数据库 / 日志 / 账号 / 凭据）与 `./images:/app/images`（照片）分开挂载；`host.docker.internal` 映射；json-file 日志轮转 |
 | `.dockerignore` | 容器 | 构建时排除 `.env`、数据、密钥、测试、文档、打包产物 |
 
 > 打包后的 `GSC工作台.exe` 只是面板外壳，运行时仍依赖项目目录里的 `web/app.py` 和带依赖的 Python 解释器，不能单独拷走使用。
@@ -227,7 +227,7 @@ SQLite 主要数据表：`orders`、`track_pound`、`task_state`、`task_logs`�
 | | `test_statement_sheets.py` | 下游对账单：品类表 / 每日送货单 / A2 动态数组公式 / 多品类 |
 | 对账与认证 | `test_reconcile.py` | 导出日志 CRUD / 筛选、已对账标记、旧表迁移、service 封装 |
 | | `test_auth_sessions.py` | 多端会话上限、按会话踢出、失效原因 |
-| 数据目录 | `test_data_dir.py` | 旧路径到 `data/` 自动迁移（含 DB 伴生文件与回滚）、不覆盖已有文件、幂等、默认路径全部位于 `data/`、显式环境变量优先 |
+| 数据目录 | `test_data_dir.py` | 旧路径到 `data/` 自动迁移（含 DB 伴生文件与回滚）、`data/images/` 搬回 `images/`、不覆盖已有文件、幂等、默认路径（`data/` 与 `images/`）、显式环境变量优先 |
 
 ### 7.2 Golden 基准比对
 
@@ -257,23 +257,23 @@ SQLite 主要数据表：`orders`、`track_pound`、`task_state`、`task_logs`�
 
 ## 9. 数据持久化与运行时文件
 
-所有运行数据统一在项目根 `data/` 下（本机与容器布局同构，容器内即 `/app/data`）；路径优先级：**显式环境变量 > `data/` 默认位置 > 旧位置兼容回退**（仅当 `data/` 内尚无该文件且旧位置存在时使用，用于迁移失败场景）。
+运行数据分两处（本机与容器布局同构）：`data/` 放数据库 / 日志 / 账号 / 凭据（容器内 `/app/data`），项目根 `images/` 放照片（容器内 `/app/images`）。路径优先级：**显式环境变量 > 新默认位置 > 旧位置兼容回退**（仅当新位置尚无该文件且旧位置存在时使用，用于迁移失败场景）。
 
-| 内容 | 默认路径（项目根） | 覆盖用环境变量 | 容器卷内路径（`./data` 挂载） | 入库 |
+| 内容 | 默认路径（项目根） | 覆盖用环境变量 | 容器卷内路径 | 入库 |
 | --- | --- | --- | --- | --- |
-| SQLite 主库 | `data/gsc_orders.db` | `GSC_DB_PATH` | `/app/data/gsc_orders.db` | 否 |
-| 质检 / 过磅照片 | `data/images/` | `GSC_IMAGE_DIR` | `/app/data/images` | 否 |
+| SQLite 主库 | `data/gsc_orders.db` | `GSC_DB_PATH` | `/app/data/gsc_orders.db`（`./data` 挂载） | 否 |
+| 质检 / 过磅照片 | `images/` | `GSC_IMAGE_DIR` | `/app/images`（`./images` 挂载，独立卷） | 否 |
 | 工作台账号 / 会话 / 锁定 / RSA 密钥 | `data/logs/auth.json`、`sessions.json`、`auth_lockout.json`、`auth_rsa.pem` | `GSC_LOGS_DIR` | `/app/data/logs` | 否 |
 | GSC 登录 Cookie（密文） | `data/session_cookie.json` | `GSC_SESSION_COOKIE_PATH` | `/app/data/session_cookie.json` | 否 |
 | Cookie 加密密钥 | `data/.gsc_cookie_key` | `GSC_COOKIE_KEY_PATH` | `/app/data/.gsc_cookie_key` | 否 |
 | 运行日志 / 备份 / 面板设置 | `data/logs/`（`web.log`、`web-<端口>.log`、`launcher_*.log`、`launcher_settings.json`、`db-backups/`） | Docker 下进程日志走 stdout（`docker compose logs`） | — | 否 |
 | 业务配置 | `.env` | 进程环境变量优先于 `.env` | compose `env_file: .env` 运行时注入 | 否 |
 | 表单元数据快照 | `data/gsc_meta.json` | — | — | 否 |
-| Docker 持久化目录 | `data/`（首次导入 `config` 时自动创建） | Docker 首次启动自动创建并挂载 | 宿主机 `./data` → 容器 `/app/data` | 否 |
+| Docker 持久化目录 | `data/` 与 `images/`（首次导入 `config` 时自动创建 `data/`，`images/` 在首次下载照片时创建） | Docker 首次启动自动创建并挂载 | 宿主机 `./data` → `/app/data`、`./images` → `/app/images` | 否 |
 
-**旧路径迁移**：旧版本的 `gsc_orders.db`、`images/`、`logs/`、`.gsc_cookie_key`、`gsc_core/session_cookie.json` 会在首次启动时被 `gsc_core/storage.py` 自动搬入 `data/`（幂等、不覆盖已存在的目标文件；数据库伴生文件一起迁移，任一侧车搬不动则回滚主库；搬迁失败不会阻断启动，自动回退使用旧路径）。
+**旧路径迁移**：旧版本的 `gsc_orders.db`、`logs/`、`.gsc_cookie_key`、`gsc_core/session_cookie.json` 会在首次启动时被 `gsc_core/storage.py` 自动搬入 `data/`；曾放在 `data/images/` 的照片搬回项目根 `images/`（幂等、不覆盖已存在的目标文件；数据库伴生文件一起迁移，任一侧车搬不动则回滚主库；搬迁失败不会阻断启动，自动回退使用旧路径）。
 
-备份约定：本机改库前备份到 `data/logs/db-backups/`（保留最近 5 份）；Docker 部署或换机备份 `data/` 与 `.env` 即可（`data/` 内已包含数据库、照片、账号、会话与 Cookie）。
+备份约定：本机改库前备份到 `data/logs/db-backups/`（保留最近 5 份）；Docker 部署或换机备份 `data/`、`images/` 与 `.env` 即可（`data/` 含数据库、日志、账号、会话与 Cookie，`images/` 为照片，可分别备份 / 放到独立磁盘）。
 
 ---
 
@@ -286,7 +286,7 @@ SQLite 主要数据表：`orders`、`track_pound`、`task_state`、`task_logs`�
 | `GSC_USE_PROXY` | 代理地址（`http://` / `socks5://`，可省略协议） | 留空强制直连；容器内访问宿主机代理用 `http://host.docker.internal:7890` |
 | `GSC_SETTLE_BUYER_SHORT` / `GSC_SETTLE_MILL_SHORT` | 结算单文件名中的需方 / 纸厂简称 | 可选 |
 | `GSC_DELIVERY_BUYER` / `GSC_DELIVERY_ADDR` | 每日送货单收货单位 / 地址 | 可选 |
-| `GSC_IMAGE_DIR` | 照片目录 | 默认 `data/images/`；相对路径按项目根解析 |
+| `GSC_IMAGE_DIR` | 照片目录 | 默认项目根 `images/`（与 `data/` 分开）；相对路径按项目根解析 |
 | `GSC_DB_PATH` | SQLite 路径 | 默认 `data/gsc_orders.db` |
 | `GSC_LOGS_DIR` | 日志 / 工作台认证数据目录 | 默认 `data/logs/` |
 | `GSC_SESSION_COOKIE_PATH` | GSC Cookie 文件 | 默认 `data/session_cookie.json` |
@@ -318,5 +318,5 @@ SQLite 主要数据表：`orders`、`track_pound`、`task_state`、`task_logs`�
 
 1. **文件增删或移动**时，同步更新本文 §1 / §3–§8 与 `README.md` 的目录结构。
 2. **新增环境变量**只写 `.env.example` 占位，不提交真实值；容器专属路径在 `docker-compose.yaml` 的 `environment` 中显式声明。
-3. **新增运行时数据文件**一律放 `data/` 下（已整体 gitignore）；确需放别处时提供环境变量覆盖并在本文 §9 登记，同时评估是否加入 `gsc_core/storage.py` 的旧路径迁移清单并补 `tests/test_data_dir.py`。
+3. **新增运行时数据文件**一律放 `data/` 下（已整体 gitignore），照片类大文件放项目根 `images/`（同样 gitignore，Docker 下独立挂载）；确需放别处时提供环境变量覆盖并在本文 §9 登记，同时评估是否加入 `gsc_core/storage.py` 的旧路径迁移清单并补 `tests/test_data_dir.py`。
 4. **测试与文档同步**：新增逻辑测试后同步 `README.md` 测试清单与 `docs/PROJECT_HANDOVER.md`。

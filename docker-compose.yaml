@@ -9,9 +9,10 @@
 #   3. 浏览器访问 http://127.0.0.1:8788/ （首次访问按提示初始化管理员并立即改密）
 #
 # 说明：
-# - 所有运行数据（SQLite 数据库、照片、日志、工作台账号、GSC 会话凭据）统一落在宿主机 ./data，
-#   容器内即 /app/data（代码默认路径已是 data/，无需再写死各 GSC_* 路径）。
-#   备份/迁移只需保留 ./data 与 .env。
+# - 运行数据分两处挂载，各管各的、可分别备份：
+#     ./data   → /app/data     SQLite 数据库、日志、工作台账号、GSC 会话凭据（体积小）
+#     ./images → /app/images   质检 / 过磅照片（体积大，可单独指定磁盘 / 独立备份 / 单独迁移）
+#   代码默认路径即 data/ 与 images/，无需再写死各 GSC_* 路径。
 # - 端口默认只绑定宿主机 127.0.0.1，供同机 Nginx / 1Panel 反向代理；需要局域网直连时
 #   在 .env 加 GSC_BIND_ADDR=0.0.0.0（或在命令前加 GSC_BIND_ADDR=0.0.0.0）。
 # - 代理 GSC_USE_PROXY 填法（留空则强制直连，默认推荐）：
@@ -32,8 +33,9 @@ services:
     environment:
       TZ: Asia/Shanghai
       GSC_HOST: 0.0.0.0
-      # 与 Dockerfile 的非 root 用户（uid 1000）对应：挂载卷 ./data 属主需为 1000，
-      # 否则容器内无写权限（新 ./data 首次自动建目录时默认属主为 root）。
+      # 与 Dockerfile 的非 root 用户（uid 1000）对应：挂载卷 ./data 与 ./images 属主都需为 1000，
+      # 否则容器内无写权限（新目录首次自动创建时默认属主为 root，
+      # 可执行：chown -R 1000:1000 data images）。
       PUID: "1000"
       PGID: "1000"
     ports:
@@ -45,7 +47,10 @@ services:
     #     GSC_USE_PROXY=http://192.168.1.100:7890
     #     并确保那台电脑的代理监听 0.0.0.0、防火墙放行对应端口。
     volumes:
+      # 数据库 / 日志 / 账号 / 会话凭据（小、常备份）
       - ./data:/app/data
+      # 质检 / 过磅照片（大、单独存放；可换成独立磁盘路径，如 /mnt/disk2/gsc-images:/app/images）
+      - ./images:/app/images
     healthcheck:
       test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8788/login', timeout=3).status == 200 else 1)"]
       interval: 30s
