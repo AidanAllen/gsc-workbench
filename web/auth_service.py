@@ -4,6 +4,9 @@
 - 账号密码：独立于 GSC/浪潮，存 logs/auth.json，密码 PBKDF2-HMAC-SHA256 加盐哈希。
 - 会话：登录签发随机 token（secrets.token_urlsafe），HttpOnly Cookie 下发；
   服务端内存缓存 + 落盘 logs/sessions.json（服务重启会话不丢）。
+- 多端登录：同一账号最多 MAX_SESSIONS_PER_USER（3）台设备同时在线，每次登录签发
+  一个独立 token；超限时按登录时间淘汰最早的那台（第 4 台挤掉第 1 台），
+  被挤下线的会话下一次请求收到 reason=evicted。
 - 记住密码 30 天：勾选「记住我」token 有效期 30 天；不勾选则为会话级（关浏览器失效）。
 - IP 绑定：登录时固化客户端公网 IP，之后每次校验，IP 变化则判定掉线、要求重登。
   公网 IP 优先取 X-Forwarded-For 首个（经反向代理/映射），否则取直连地址；
@@ -36,6 +39,10 @@ SESSIONS_FILE = os.path.join(_LOGS_DIR, "sessions.json")
 COOKIE_NAME = "gsc_token"
 REMEMBER_TTL = 30 * 24 * 3600      # 记住我：30 天
 SESSION_TTL = 8 * 3600             # 不记住：8 小时（会话级兜底）
+
+# 同一账号允许的最大并发登录数（按设备计，每次登录签发一个独立 token）。
+# 达到上限后再登录，按「登录时间最早」淘汰最旧会话，实现「第 4 台挤掉第 1 台」。
+MAX_SESSIONS_PER_USER = 3
 
 # 在线状态判定：距最后活跃时间不超过该秒数视为「在线」
 ONLINE_IDLE = 15 * 60              # 15 分钟无请求即视为离线
@@ -393,13 +400,29 @@ def list_users():
             for name, acc in sorted(accounts.items())]
 
 
+def _session_sid(token):
+    """会话短标识：token 的 SHA-256 前 10 位。可对外展示，不可反推 token。"""
+    return hashlib.sha256((token or "").encode("utf-8")).hexdigest()[:10]
+
+
+def session_sid(token):
+    """当前请求所用会话的短标识（与 list_active_sessions 的 sid 同源）。
+
+    前端据此区分「当前这台设备」与「同一账号的其他设备」——只有当前会话
+    不可踢，其余（含自己账号在别处的登录）都允许下线。
+    """
+    return _session_sid(token)
+
+
 def list_active_sessions():
     """返回当前所有「有效登录会话」列表（会话未过期的账号），含在线状态。
 
-    每个会话返回：username、role、ip、created（登录时间）、last_active（最后活跃）、
-    expires（过期时间）、online（是否在线，= now - last_active <= ONLINE_IDLE）。
+    每个会话返回：sid（可对外展示的短标识）、username、nickname、role、ip、created（登录时间）、
+    last_active（最后活跃）、expires（过期时间）、online（是否在线，= now - last_active
+    <= ONLINE_IDLE）。nickname 用于前端头像取首字，与用户列表保持一致的展示口径。
 
-    只返回尚未过期的会话（有效登录）；过期会话在此一并惰性清理，避免文件膨胀。
+    同一账号可能有多条会话（最多 MAX_SESSIONS_PER_USER 条，对应多台设备），
+    各自独立展示与踢出。过期会话在此一并惰性清理，避免文件膨胀。
     """
     now = time.time()
     with _lock:
@@ -411,13 +434,15 @@ def list_active_sessions():
     result = []
     for token, v in valid.items():
         # 账号可能已被删除：会话失效，跳过（不展示孤儿会话）
-        role = get_role(v.get("username"))
-        if role is None:
+        prof = get_profile(v.get("username"))
+        if prof is None:
             continue
         last = v.get("last_active") or v.get("created") or now
         result.append({
+            "sid": _session_sid(token),
             "username": v.get("username"),
-            "role": role,
+            "nickname": prof.get("nickname") or v.get("username"),
+            "role": prof.get("role", "user"),
             "ip": v.get("ip") or "-",
             "created": v.get("created"),
             "last_active": last,
@@ -589,6 +614,35 @@ def update_user(username, password=None, role=None, current_user=None):
 
 
 # ============================ 会话管理 ============================
+# 会话下线原因：token -> (reason, 记录时间)。仅用于给前端提示「为什么被踢」，
+# 与鉴权结果无关（鉴权只看 sessions 里有没有这个 token），所以内存态即可，
+# 服务重启后丢失只会退化为通用提示，不影响安全。
+# reason 取值：evicted（超出并发上限被挤下线）/ kicked（管理员强制下线）/
+#             expired（过期）/ ip_changed（IP 变化）/ account_removed（账号被删）。
+_END_REASONS = {}
+_END_REASON_TTL = 3600
+
+
+def _note_end(token, reason):
+    """记录某个 token 的失效原因，供下一次请求提示用户。"""
+    if not token:
+        return
+    now = time.time()
+    with _lock:
+        if len(_END_REASONS) > 500:
+            stale = [k for k, v in _END_REASONS.items() if now - v[1] > _END_REASON_TTL]
+            for k in stale:
+                _END_REASONS.pop(k, None)
+        _END_REASONS[token] = (reason, now)
+
+
+def end_reason(token):
+    """读取 token 的失效原因；无记录或已过期返回空串。"""
+    rec = _END_REASONS.get(token or "")
+    if not rec or time.time() - rec[1] > _END_REASON_TTL:
+        return ""
+    return rec[0]
+
 
 def _load_sessions():
     return _load_json(SESSIONS_FILE, {}).get("sessions", {})
@@ -614,14 +668,30 @@ def _client_ip(client_addr, headers):
 
 
 def create_session(username: str, client_ip: str, remember: bool) -> str:
-    """签发会话，返回 token。"""
+    """签发会话并落盘，返回 token。
+
+    同一账号最多同时保留 MAX_SESSIONS_PER_USER 个有效会话（按设备计：每次登录
+    签发独立 token）。超出上限时按登录时间从早到晚淘汰，最早登录的那台立即失效，
+    实现「第 4 台挤掉第 1 台」。被淘汰 token 记一条 evicted 原因，其下一次请求
+    即可得到「账号已在其他设备登录」的提示，而非笼统的未登录。
+    """
     token = secrets.token_urlsafe(32)
     now = time.time()
     ttl = REMEMBER_TTL if remember else SESSION_TTL
     with _lock:
         sessions = _load_sessions()
-        # 同一账号旧会话清理：换新 token，旧 token 失效（不允许多端并存）
-        sessions = {k: v for k, v in sessions.items() if v.get("username") != username}
+        # 过期会话先清掉，避免死会话白占并发名额
+        sessions = {k: v for k, v in sessions.items() if v.get("expires", 0) > now}
+
+        mine = [(k, v) for k, v in sessions.items() if v.get("username") == username]
+        overflow = len(mine) - (MAX_SESSIONS_PER_USER - 1)
+        if overflow > 0:
+            # 按 created 升序：最早登录的先被挤下线
+            mine.sort(key=lambda kv: kv[1].get("created") or 0)
+            for old_token, _ in mine[:overflow]:
+                sessions.pop(old_token, None)
+                _note_end(old_token, "evicted")
+
         sessions[token] = {
             "username": username,
             "role": get_role(username) or "user",
@@ -629,6 +699,7 @@ def create_session(username: str, client_ip: str, remember: bool) -> str:
             "created": now,
             "expires": now + ttl,
             "remember": bool(remember),
+            "last_active": now,
         }
         _save_sessions(sessions)
     return token
@@ -648,14 +719,24 @@ def validate_session(token: str, client_ip: str, headers) -> dict:
         if not sess:
             return None
         if sess.get("expires", 0) < now:
+            del sessions[token]
+            _save_sessions(sessions)
+            _note_end(token, "expired")
             return None
         ip = _client_ip(client_ip, headers)
         if sess.get("ip") and ip != sess.get("ip"):
-            # IP 变化：判定掉线，强制重登
+            # IP 变化：判定掉线，强制重登。顺手删掉该会话，否则这个已失效的
+            # 会话会一直占着并发名额，导致真正重登时平白挤掉另一台设备。
+            del sessions[token]
+            _save_sessions(sessions)
+            _note_end(token, "ip_changed")
             return None
         # 角色动态生效：用户被删除 -> 会话失效；管理员改角色 -> 立即按新角色鉴权
         role = get_role(sess.get("username"))
         if role is None:
+            del sessions[token]
+            _save_sessions(sessions)
+            _note_end(token, "account_removed")
             return None
         sess["role"] = role
         # 滑动续期：记住我场景，剩不到一半 TTL 时顺延
@@ -687,20 +768,26 @@ def revoke_session(token: str):
             _save_sessions(sessions)
 
 
-def kick_user_sessions(username: str) -> int:
-    """强制下线某用户的全部会话（踢出所有设备）。返回踢出的会话数。
+def kick_user_sessions(username: str, sid: str = None) -> int:
+    """强制下线某用户的会话。返回踢出的会话数。
 
-    删除该用户名下的所有 token，使其后续请求因找不到会话而 401。角色校验
-    （仅管理员可踢人、不能踢自己/最后一个管理员）由 app.py 层负责。
+    - sid 为空：踢出该用户名下全部会话（所有设备）。
+    - sid 指定：只踢这一条会话（单台设备），sid 不匹配账号则不动任何会话。
+    被踢 token 记一条 kicked 原因，其下一次请求提示「已被管理员强制下线」。
+    角色校验（仅管理员可踢人、不能踢自己/最后一个管理员）由 app.py 层负责。
     """
     name = (username or "").strip()
     if not name:
         return 0
+    sid = (sid or "").strip()
     with _lock:
         sessions = _load_sessions()
-        removed = [k for k, v in sessions.items() if v.get("username") == name]
+        removed = [k for k, v in sessions.items()
+                   if v.get("username") == name
+                   and (not sid or _session_sid(k) == sid)]
         for k in removed:
             del sessions[k]
+            _note_end(k, "kicked")
         if removed:
             _save_sessions(sessions)
     return len(removed)

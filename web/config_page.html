@@ -126,6 +126,8 @@
   .co-name { font-weight: 600; font-size: 13px; line-height: 1.4; word-break: break-all; }
   .meta-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .meta-label { font-size: 11px; color: var(--text-3); display: none; }
+  .c-short { white-space: nowrap; }
+  .short-name { font-weight: 600; }
   .c-adj { white-space: nowrap; }
   .c-acts { white-space: nowrap; }
   .c-acts .act { display: inline-block; }
@@ -136,7 +138,7 @@
     background: #fafbfc; border: 1px dashed var(--border-strong); border-radius: 11px;
   }
   .form-grid {
-    display: grid; grid-template-columns: 1.6fr .7fr 1fr 1.6fr auto;
+    display: grid; grid-template-columns: 1.5fr .6fr .55fr 1fr 1.4fr auto;
     gap: 12px; align-items: end;
   }
   .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -179,6 +181,7 @@
       grid-template-columns: 1fr auto;
       grid-template-areas:
         "co co"
+        "short short"
         "contract adj"
         "acts acts";
       gap: 11px 10px;
@@ -189,6 +192,7 @@
     tbody tr.sup-row:hover { background: var(--card); }
     .c-co { grid-area: co; }
     .meta-label { display: block; }
+    .c-short { grid-area: short; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .c-contract { grid-area: contract; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .c-contract .contract-no, .c-contract .contract-empty { font-size: 12px; word-break: break-all; }
     .c-adj { grid-area: adj; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; white-space: normal; }
@@ -228,13 +232,13 @@
       <span class="ch-ico violet">供</span>
       <div>
         <h2>供应商列表</h2>
-        <div class="desc">导出结算单时从这些供应商中选择；乙方名称、购销合同编号与单价减价均取自所选供应商。</div>
+        <div class="desc">导出结算单时从这些供应商中选择；乙方名称、简称（用于导出文件名）、购销合同编号与单价减价均取自所选供应商。</div>
       </div>
     </div>
     <div class="tbl-wrap">
       <table>
         <thead><tr>
-          <th>公司名称 / 供货类型</th><th>购销合同编号</th><th>单价减价</th><th style="text-align:right">操作</th>
+          <th>公司名称 / 供货类型</th><th>简称</th><th>购销合同编号</th><th>单价减价</th><th style="text-align:right">操作</th>
         </tr></thead>
         <tbody id="supplierRows"></tbody>
       </table>
@@ -245,6 +249,10 @@
         <div class="field">
           <label for="newName">供应商公司全称</label>
           <input id="newName" placeholder="如 XX 木业有限公司" maxlength="80">
+        </div>
+        <div class="field">
+          <label for="newShort">简称</label>
+          <input id="newShort" placeholder="如 XX" maxlength="10">
         </div>
         <div class="field">
           <label for="newIcon">图标字</label>
@@ -385,7 +393,7 @@ function setAdjust(type, value) {
 function renderSuppliers(list) {
   const tb = document.getElementById('supplierRows');
   if (!list.length) {
-    tb.innerHTML = '<tr class="empty-row"><td colspan="4">暂无供应商，请在下方表单添加</td></tr>';
+    tb.innerHTML = '<tr class="empty-row"><td colspan="5">暂无供应商，请在下方表单添加</td></tr>';
     return;
   }
   tb.innerHTML = list.map(s => {
@@ -393,6 +401,7 @@ function renderSuppliers(list) {
     const name = escapeHtml(s.company_name);
     const type = escapeHtml(s.supply_type);
     const contract = escapeHtml(s.contract_no || '');
+    const short = escapeHtml(s.short_name || '');
     // 图标字：用户填写优先；旧数据未填时回退到公司名首字
     const initial = escapeHtml((s.icon_char || '').trim().charAt(0) || name.trim().charAt(0) || '供');
     return `
@@ -408,6 +417,12 @@ function renderSuppliers(list) {
           </span>
         </div>
       </td>
+      <td class="c-short">
+        <span class="meta-label">简称</span>
+        ${short
+          ? `<span class="short-name">${short}</span>`
+          : '<span class="contract-empty">未填写</span>'}
+      </td>
       <td class="c-contract">
         <span class="meta-label">购销合同编号</span>
         ${s.contract_no
@@ -419,18 +434,19 @@ function renderSuppliers(list) {
         <span class="adj-val">减 ${Number(s.price_adjust).toFixed(0)} 元</span>
       </td>
       <td class="c-acts">
-        <span class="act" onclick="editSupplier(${s.id}, '${name}', '${type}', '${contract}', '${escapeHtml((s.icon_char || '').trim())}')">编辑</span>
+        <span class="act" onclick="editSupplier(${s.id}, '${name}', '${type}', '${contract}', '${escapeHtml((s.icon_char || '').trim())}', '${short}')">编辑</span>
         <span class="act del" onclick="delSupplier(${s.id})">删除</span>
       </td>
     </tr>`;
   }).join('');
 }
 
-function editSupplier(id, name, type, contract, icon) {
+function editSupplier(id, name, type, contract, icon, short) {
   document.getElementById('newName').value = name;
   document.getElementById('newType').value = type;
   document.getElementById('newContract').value = contract || '';
   document.getElementById('newIcon').value = icon || '';
+  document.getElementById('newShort').value = short || '';
   editingId = id;
   document.getElementById('submitBtn').textContent = '保存';
   document.getElementById('cancelBtn').style.display = '';
@@ -441,6 +457,7 @@ function resetForm() {
   editingId = null;
   document.getElementById('newName').value = '';
   document.getElementById('newIcon').value = '';
+  document.getElementById('newShort').value = '';
   document.getElementById('newContract').value = '';
   document.getElementById('newType').value = '先货后款';
   document.getElementById('submitBtn').textContent = '添加';
@@ -453,8 +470,9 @@ function addSupplier() {
   const type = document.getElementById('newType').value;
   const contract = document.getElementById('newContract').value.trim();
   const icon = document.getElementById('newIcon').value.trim().charAt(0) || '';
+  const short = document.getElementById('newShort').value.trim();
   if (!name) { showMsg('supplierMsg', '请填写公司名称', false); return; }
-  const payload = {company_name: name, supply_type: type, contract_no: contract, icon_char: icon};
+  const payload = {company_name: name, supply_type: type, contract_no: contract, icon_char: icon, short_name: short};
   if (editingId) payload.id = editingId;
   fetch('/api/suppliers', {
     method: 'POST', headers: {'Content-Type':'application/json'},

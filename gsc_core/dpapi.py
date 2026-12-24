@@ -21,7 +21,6 @@
 """
 
 import base64
-import json
 import os
 
 from Crypto.Cipher import AES
@@ -46,10 +45,6 @@ _MAGIC = "v1"
 
 class DpapiError(Exception):
     """加解密失败（密钥缺失/不匹配、密文损坏、跨机迁移未带密钥等）。"""
-
-
-def _key_path() -> str:
-    return _KEY_FILE
 
 
 def _load_or_create_key() -> bytes:

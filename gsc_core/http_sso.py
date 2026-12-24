@@ -19,12 +19,14 @@
 import json
 import os
 import re
+from urllib.parse import urlparse
 
 import requests
 
 from . import config, dpapi, identity
 
 GSC_BASE = config.BASE_URL
+GSC_HOST = urlparse(GSC_BASE).hostname or ""
 INSPUR_HOST = "https://id.inspuronline.com"
 ROUTER_REDIRECT = "/api/runtime/sys/v1.0/routerRedirect"
 # 单点登录各步请求的超时（秒）。不设超时的话，网络一卡线程会永远挂起
@@ -229,17 +231,17 @@ class InspurSsoSession:
     def _follow_to_gsc(self, location) -> bool:
         """跟随 CAS 302 链，把最终回调带到 GSC 会话，建立 GSC Cookie。
 
-        跳转链跨两个域（id.inspuronline.com <-> gsc.jianhuipaper.com），
-        需要根据 URL 的 hostname 选择对应的 session 来携带正确的 Cookie。
+        跳转链跨两个域（浪潮 CAS <-> GSC 平台），需要根据 URL 的 hostname
+        选择对应的 session 来携带正确的 Cookie。
         注意：不能用子串匹配（query 参数里可能含另一域名），必须用 hostname。
         """
-        from urllib.parse import urlparse
         loc = location
         hops = 0
         while loc and hops < 15:
             url = loc if loc.startswith("http") else INSPUR_HOST + loc
             host = urlparse(url).hostname or ""
-            s = self.gsc if "jianhuipaper.com" in host else self.cas
+            is_gsc = bool(GSC_HOST) and (host == GSC_HOST or host.endswith("." + GSC_HOST))
+            s = self.gsc if is_gsc else self.cas
             r = s.get(url, allow_redirects=False, timeout=SSO_TIMEOUT)
             hops += 1
             if r.status_code in (301, 302, 303):

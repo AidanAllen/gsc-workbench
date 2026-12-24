@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>建晖 GSC 平台 · 木片预约</title>
+<title>GSC 平台 · 木片预约</title>
 <link rel="stylesheet" href="/common.css">
 <script>if(window.self!==window.top){document.documentElement.classList.add('embedded');}</script>
 <style>
@@ -432,6 +432,8 @@
   .form { padding: 18px 24px 50px; max-width: 760px; margin: 0 auto; }
   .form > .form-section:first-child { margin-top: 0; }
 
+  /* 导出按钮沿用 /common.css 的 .export-btn（与定时任务页「刷新状态」的 .btn 同款），不另加覆盖 */
+
   /* ===== 响应式 ===== */
   @media (max-width: 768px) {
     .page-head { align-items: flex-start; }
@@ -470,7 +472,7 @@
   <!-- 顶部通栏 -->
   <div class="topbar">
     <div class="left">
-      <span class="brand">建晖 GSC 平台 <span class="hl">· 木片预约</span></span>
+      <span class="brand">GSC 平台 <span class="hl">· 木片预约</span></span>
     </div>
     <div class="right">
       <span class="user" id="top-org">GSC 工作台</span>
@@ -487,8 +489,8 @@
           <div class="crumbs">我的发货预约端</div>
         </div>
         <div class="export-group">
-          <a class="export-btn" id="exportBtn" href="#" onclick="openExportDialog();return false;">⬇ 导出 Excel</a>
-          <a class="export-btn ghost" id="settleBtn" href="#" onclick="openExportDialog('settlement');return false;">⬇ 导出对账单</a>
+          <a class="export-btn" id="exportBtn" href="#" onclick="openExportDialog();return false;" title="导出下游对账单（木片对账单）">导出下游对账单</a>
+          <a class="export-btn" id="settleBtn" href="#" onclick="openExportDialog('settlement');return false;" title="导出上游对账单（木片结算单）">导出上游对账单</a>
         </div>
       </div>
 
@@ -570,12 +572,17 @@
   </div>
 
 <script>
-// 登录失效拦截：任意接口返回 401（会话过期 / IP 变化）时通知父窗口跳登录页
+// 登录失效拦截：任意接口返回 401（被挤下线 / 被踢 / IP 变化 / 过期）时通知父窗口跳登录页
+// 透传失效原因，登录页据此提示具体原因（如「账号已在其他设备登录」）
 const _origFetch = window.fetch;
 window.fetch = function(...args) {
   return _origFetch.apply(this, args).then(res => {
     if (res.status === 401) {
-      try { window.parent.postMessage({ type: 'gsc:unauthorized' }, '*'); } catch (e) {}
+      const notify = (reason) => {
+        try { window.parent.postMessage({ type: 'gsc:unauthorized', reason: reason || '' }, '*'); } catch (e) {}
+      };
+      try { res.clone().json().then(d => notify(d && d.reason)).catch(() => notify('')); }
+      catch (e) { notify(''); }
     }
     return res;
   });
@@ -612,6 +619,7 @@ const API = ''; // 相对路径，跟随统一端口
 const PAGE_SIZE = 21;
 let currentGroup = '进行中';
 let currentStatus = '';
+let currentReconcile = '';   // 已完成 tab 的对账状态筛选：'' 全部 / 'yes' 已对账 / 'no' 未对账
 let currentProduct = '';
 let currentPage = 1;
 let hasMore = false;
@@ -623,25 +631,23 @@ let pendingReset = null;   // 上次请求未回来时记下待执行的刷新�
 
 const STATUS_MAP = { '1': '未取号', '2': '已取号', '3': '已入场', '4': '已完成', '5': '预约作废', '6': '过号作废', '7': '已叫号' };
 
-// 每个 tab 对应的状态筛选选项（进行中不含已完成，已完成 tab 不显示筛选）
+// 每个 tab 对应的状态筛选选项（进行中按预约单状态筛）
 const STATUS_OPTIONS = {
   '进行中': [['', '全部'], ['3', '已入场'], ['1', '未取号'], ['2', '已取号']],
-  '已完成': [],
 };
+// 已完成 tab：按磅单日期是否在「完成对账」已对账日期里筛选
+const RECONCILE_OPTIONS = [['', '全部'], ['yes', '已对账'], ['no', '未对账']];
 
 function renderStatusFilters() {
   const container = document.getElementById('statusFilters');
-  const options = STATUS_OPTIONS[currentGroup] || STATUS_OPTIONS['进行中'];
-  if (!options.length) {
-    // 无筛选选项时隐藏整个筛选栏
-    container.innerHTML = '';
-    container.style.display = 'none';
-    return;
-  }
+  const isDone = currentGroup === '已完成';
+  const options = isDone ? RECONCILE_OPTIONS : (STATUS_OPTIONS[currentGroup] || STATUS_OPTIONS['进行中']);
   container.style.display = '';
-  container.innerHTML = options.map(([code, label]) =>
-    `<span class="f${currentStatus === code ? ' active' : ''}" data-status="${code}" onclick="filterStatus('${code}')">${label}</span>`
-  ).join('');
+  container.innerHTML = options.map(([code, label]) => {
+    const active = isDone ? currentReconcile === code : currentStatus === code;
+    const handler = isDone ? `filterReconcile('${code}')` : `filterStatus('${code}')`;
+    return `<span class="f${active ? ' active' : ''}" data-status="${code}" onclick="${handler}">${label}</span>`;
+  }).join('');
 }
 
 // 导出按钮只对「已完成」数据开放：进行中 tab 不显示导出入口
@@ -656,6 +662,7 @@ function switchTab(group) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.group === group));
   // 切换 tab 后清除所有筛选（状态、品类、搜索关键词、日期范围与类别）
   currentStatus = '';
+  currentReconcile = '';
   currentProduct = '';
   document.getElementById('search').value = '';
   dateStart = ''; dateEnd = ''; picking = false;
@@ -672,6 +679,14 @@ function filterStatus(status) {
   currentStatus = status;
   document.querySelectorAll('#statusFilters .f').forEach(f => {
     f.classList.toggle('active', f.dataset.status === status);
+  });
+  load(true);
+}
+
+function filterReconcile(code) {
+  currentReconcile = code;
+  document.querySelectorAll('#statusFilters .f').forEach(f => {
+    f.classList.toggle('active', f.dataset.status === code);
   });
   load(true);
 }
@@ -911,6 +926,7 @@ async function load(reset = false, silent = false) {
     pagesize: PAGE_SIZE,
   });
   if (currentStatus) params.set('status', currentStatus);
+  if (currentGroup === '已完成' && currentReconcile) params.set('reconciled', currentReconcile);
   if (dateStart) params.set('enterDateStart', dateStart);
   if (dateEnd) params.set('enterDateEnd', dateEnd);
   if (dateStart || dateEnd) params.set('dateType', dateType);
@@ -1301,10 +1317,10 @@ function openExportDialog(format) {
   const tip = document.getElementById('exportTip');
   const isSettlement = format === 'settlement';
   // 标题/说明按导出类型区分，避免两种导出共用同一套结算单文案
-  document.getElementById('exportTitle').textContent = isSettlement ? '导出对账单' : '导出 Excel';
+  document.getElementById('exportTitle').textContent = isSettlement ? '导出上游对账单' : '导出下游对账单';
   document.getElementById('exportDesc').textContent = isSettlement
-    ? '选择磅单时间范围，并选择上游供应商确定结算单乙方名称、合同编号与单价减价。'
-    : '选择磅单时间范围，导出该范围内的对账单明细。';
+    ? '选择磅单时间范围，并选择上游供应商，确定结算单乙方名称、合同编号与单价减价。'
+    : '选择磅单时间范围，导出下游客户对账单明细（木片对账单）。';
   // 期数/合同说明只对结算单有意义；普通对账单隐藏供应商选择
   document.getElementById('settlementFields').style.display = isSettlement ? '' : 'none';
   // 磅单日期范围每次打开清空，避免残留上一次的筛选
@@ -1315,6 +1331,19 @@ function openExportDialog(format) {
   exportCalMonth = null;
   document.getElementById('exportDatePopup').classList.remove('show');
   document.getElementById('exportDateRange').classList.remove('open');
+  // 导出弹窗（对账单 / 结算单）：列表已按「磅单日期」筛选时，自动带入同一范围（仍可在弹窗内改）。
+  // 录单日期与导出用的磅单日期口径不同，不自动带；未筛选则保持空、由用户必选。
+  if (dateType === 'pound' && (dateStart || dateEnd)) {
+    let lo = dateStart || dateEnd;
+    let hi = dateEnd || dateStart;
+    if (lo > hi) { const t = lo; lo = hi; hi = t; }
+    exportDateStart = lo;
+    exportDateEnd = hi;
+    // 弹窗日历直接定位到带入范围所在月份
+    const [y, m] = lo.split('-');
+    exportCalYear = parseInt(y);
+    exportCalMonth = parseInt(m) - 1;
+  }
   clearExportDateError();
   syncExportDateUI();
   select.innerHTML = '<option value="">加载中…</option>';
@@ -1422,14 +1451,17 @@ function exportTodayMax() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-// 触发框文字：有范围显示「12/08 ~ 12/12」，单日「12/08」，否则占位提示
+// 导出弹窗用「月.日」短格式：2026-12-17 -> 12.17（与送货单「松 12.17」命名一致）
+function fmtDot(d) { return d.slice(5).replace('-', '.'); }
+
+// 触发框文字：有范围显示「12.08 ~ 12.12」，单日「12.08」，否则占位提示
 function syncExportDateUI() {
   const valEl = document.getElementById('exportDateValue');
   if (exportDateStart || exportDateEnd) {
     let lo = exportDateStart || exportDateEnd;
     let hi = exportDateEnd || exportDateStart;
     if (lo && hi && lo > hi) { const t = lo; lo = hi; hi = t; }
-    valEl.textContent = (lo === hi) ? fmtShort(lo) : `${fmtShort(lo)} ~ ${fmtShort(hi)}`;
+    valEl.textContent = (lo === hi) ? fmtDot(lo) : `${fmtDot(lo)} ~ ${fmtDot(hi)}`;
     valEl.classList.remove('placeholder');
     // 选到日期即视为通过校验，清掉错误态
     clearExportDateError();
@@ -1517,10 +1549,10 @@ function renderExportCalendar() {
   const selEl = document.getElementById('exportDpSelected');
   const hintEl = document.getElementById('exportDpHint');
   if (exportDateStart && exportDateEnd && exportDateStart !== exportDateEnd) {
-    selEl.innerHTML = `已选 <b>${fmtShort(exportDateStart)} ~ ${fmtShort(exportDateEnd)}</b>`;
+    selEl.innerHTML = `已选 <b>${fmtDot(exportDateStart)} ~ ${fmtDot(exportDateEnd)}</b>`;
     hintEl.textContent = '磅单：点击日期可重新选择范围';
   } else if (exportDateStart || exportDateEnd) {
-    selEl.innerHTML = `已选 <b>${fmtShort(exportDateStart || exportDateEnd)}</b>`;
+    selEl.innerHTML = `已选 <b>${fmtDot(exportDateStart || exportDateEnd)}</b>`;
     hintEl.textContent = '磅单：再点一个日期可选范围；只选一天则按当天筛选';
   } else {
     selEl.textContent = '未选择';

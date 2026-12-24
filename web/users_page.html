@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#f4f6fb">
-<title>建晖 GSC 平台 · 用户管理</title>
+<title>GSC 平台 · 用户管理</title>
 <link rel="stylesheet" href="/common.css">
 <script>if(window.self!==window.top){document.documentElement.classList.add('embedded');}</script>
 <style>
@@ -60,10 +60,12 @@
   }
   .avatar.admin { background: var(--text-2); }
   .person-text { display: flex; flex-direction: column; min-width: 0; }
-  .person-name { font-size: 13px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 6px; }
+  .person-name { font-size: 13px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 6px; min-width: 0; }
+  /* 用户名可长可短：单行省略，避免把角色徽章挤开（桌面与手机共用） */
+  .person-name .uname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .person-nick { font-size: 11px; color: var(--text-3); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .self {
-    font-size: 10px; font-weight: 500; color: var(--primary);
+    font-size: 10px; font-weight: 500; color: var(--primary); flex-shrink: 0;
     background: var(--primary-soft); border-radius: 4px; padding: 0 5px; line-height: 16px;
   }
 
@@ -116,25 +118,72 @@
       display: grid;
       grid-template-columns: 1fr auto;
       grid-template-areas:
-        "user user"
-        "role time"
+        "user role"
+        "time time"
         "acts acts";
-      gap: 10px 8px;
+      gap: 6px 10px;
+      align-items: start;
       border: 1px solid var(--border); border-radius: 12px;
       padding: 14px; margin-bottom: 12px; background: var(--card);
       box-shadow: var(--shadow-sm);
     }
+    /* 卡片里不需要表格的单元格描边，否则每行下方会多出一条横线 */
+    tbody tr.user-row td { border-bottom: none; padding: 0; min-width: 0; }
     .c-user { grid-area: user; display: flex; align-items: center; gap: 8px; }
-    .c-user .person { flex: 1; }
-    .c-role { grid-area: role; display: flex; align-items: center; gap: 6px; }
-    .c-time { grid-area: time; text-align: right; align-self: center; }
-    .c-acts { grid-area: acts; border-top: 1px dashed var(--border); padding-top: 10px; }
+    .c-user .person { flex: 1; min-width: 0; }
+    .c-role { grid-area: role; display: flex; justify-content: flex-end; padding-top: 2px; }
+    .c-time { grid-area: time; text-align: left; align-self: auto; }
+    .user-row .c-time {
+      font-size: 11px; color: var(--text-2); margin-top: 2px;
+    }
+    .user-row .c-time::before { content: '创建于 '; color: var(--text-3); }
+    .user-row .c-time.is-empty { display: none; }
+    .c-acts { grid-area: acts; border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 4px; }
     .acts { width: 100%; }
     .act {
       flex: 1; text-align: center; margin-right: 0; padding: 9px 10px;
       border: 1px solid var(--border-strong); background: var(--card);
     }
     .act.del { border-color: #f3c7c9; }
+    /* ===== 手机端：登录会话行重排为卡片（7 列无法挤出，改为 身份 + 状态 + 键值行） ===== */
+    tbody tr.sess-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: start;
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 14px; margin-bottom: 10px; background: var(--card);
+      box-shadow: var(--shadow-sm);
+    }
+    tbody tr.sess-row td {
+      padding: 0; border: none; min-width: 0;
+    }
+    .c-sess-user { padding-bottom: 10px; }
+    .sess-row .c-sess-status {
+      display: flex; justify-content: flex-end; align-items: center;
+      padding-bottom: 10px;
+    }
+    .sess-row .c-sess-meta {
+      grid-column: 1 / -1;
+      display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
+      padding: 7px 0; border-top: 1px dashed var(--border);
+    }
+    .c-sess-meta::before {
+      content: attr(data-label);
+      color: var(--text-3); font-size: 11px; flex-shrink: 0;
+    }
+    .c-sess-meta .sess-v {
+      text-align: right; color: var(--text-2); font-size: 12px;
+      white-space: normal; overflow-wrap: anywhere;
+    }
+    .c-sess-meta .sess-v.sess-ip { color: var(--text-3); font-size: 11px; }
+    .sess-row .c-sess-act {
+      grid-column: 1 / -1;
+      border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 2px;
+      display: flex; align-items: center;
+    }
+    .c-sess-act .act { flex: 1; }
+    .c-sess-act .c-time { margin-left: auto; }
+
     /* 空态 */
     tbody tr.empty-row { display: block; }
     tbody tr.empty-row td { text-align: center; color: var(--text-2); padding: 20px 0; display: block; }
@@ -169,7 +218,7 @@
 
   <div class="card">
     <h2>登录会话</h2>
-    <div class="desc">合并展示「当前在线」与「有效登录」用户。在线 = 15 分钟内有操作；离线但会话未过期仍视为有效登录。会话未过期前，用户关闭浏览器后重新打开仍在登录态。</div>
+    <div class="desc">每个账号最多同时登录 3 台设备，撤销按组计算；第 4 台登录会把最早登录的那台挤下线。在线 = 15 分钟内有操作；离线但会话未过期仍视为有效登录。除当前这台设备外，其余会话（含同一账号在别处的登录）都可单独踢出。</div>
     <div class="table-box">
       <table>
         <thead><tr><th>用户</th><th>状态</th><th>来源 IP</th><th>登录时间</th><th>最后活跃</th><th>过期时间</th><th>操作</th></tr></thead>
@@ -202,7 +251,11 @@ const _fetch = window.fetch.bind(window);
 window.fetch = function (...args) {
   return _fetch(...args).then(r => {
     if (r.status === 401) {
-      try { parent.postMessage({ type: 'gsc:unauthorized' }, '*'); } catch (e) {}
+      const notify = (reason) => {
+        try { parent.postMessage({ type: 'gsc:unauthorized', reason: reason || '' }, '*'); } catch (e) {}
+      };
+      try { r.clone().json().then(d => notify(d && d.reason)).catch(() => notify('')); }
+      catch (e) { notify(''); }
     }
     return r;
   });
@@ -238,37 +291,47 @@ function renderSessions(list) {
     const online = !!s.online;
     const isAdmin = s.role === 'admin';
     const isSelf = s.username === currentUsername;
-    const initial = (s.username || '用').trim().charAt(0).toUpperCase() || '用';
+    // 只有当前这台设备对应的会话不可踢；同账号在别处的登录（含自己的其他设备）都可下线
+    const isCurrent = !!s.sid && s.sid === currentSid;
+    // 头像取「别名（昵称）」首字，与用户列表口径一致；缺昵称时退回用户名
+    const dispName = (s.nickname || nickMap[s.username] || s.username || '用').trim();
+    const initial = dispName.charAt(0).toUpperCase() || '用';
     const statusBadge = online
       ? '<span class="badge online"><span class="dot online"></span>在线</span>'
       : '<span class="badge offline"><span class="dot offline"></span>离线</span>';
-    const kickCell = isSelf
-      ? '<span class="c-time" style="color:var(--text-3)">当前账号</span>'
-      : '<button type="button" class="act del" onclick="kickUser(\'' + escapeHtml(s.username) + '\')">踢出</button>';
-    return '<tr>' +
-      '<td><div class="person">' +
+    const kickCell = isCurrent
+      ? '<span class="c-time" style="color:var(--text-3)">当前会话</span>'
+      : '<button type="button" class="act del" onclick="kickSession(\'' + escapeHtml(s.username) + '\',\'' + escapeHtml(s.sid || '') + '\',' + (isSelf ? 'true' : 'false') + ')">踢出</button>';
+    return '<tr class="sess-row">' +
+      '<td class="c-sess-user"><div class="person">' +
         '<span class="avatar' + (isAdmin ? ' admin' : '') + '" aria-hidden="true">' + escapeHtml(initial) + '</span>' +
         '<span class="person-text">' +
-          '<span class="person-name">' + escapeHtml(s.username) + (isSelf ? ' <span class="self">我</span>' : '') + '</span>' +
+          '<span class="person-name"><span class="uname" title="' + escapeHtml(s.username) + '">' + escapeHtml(s.username) + '</span>' +
+            (isCurrent ? '<span class="self">我</span>'
+                       : (isSelf ? '<span class="self">我·另一台</span>' : '')) + '</span>' +
           '<span class="person-nick">' + (isAdmin ? '管理员' : '普通用户') + '</span>' +
         '</span>' +
       '</div></td>' +
-      '<td>' + statusBadge + '</td>' +
-      '<td class="sess-ip">' + escapeHtml(s.ip) + '</td>' +
-      '<td class="c-time">' + escapeHtml(fmtTime(s.created)) + '</td>' +
-      '<td class="c-time">' + escapeHtml(fmtTime(s.last_active)) + '</td>' +
-      '<td class="c-time">' + escapeHtml(fmtTime(s.expires)) + '</td>' +
-      '<td>' + kickCell + '</td>' +
+      '<td class="c-sess-status">' + statusBadge + '</td>' +
+      '<td class="c-sess-meta" data-label="来源 IP"><span class="sess-v sess-ip">' + escapeHtml(s.ip) + '</span></td>' +
+      '<td class="c-sess-meta" data-label="登录时间"><span class="sess-v">' + escapeHtml(fmtTime(s.created)) + '</span></td>' +
+      '<td class="c-sess-meta" data-label="最后活跃"><span class="sess-v">' + escapeHtml(fmtTime(s.last_active)) + '</span></td>' +
+      '<td class="c-sess-meta" data-label="过期时间"><span class="sess-v">' + escapeHtml(fmtTime(s.expires)) + '</span></td>' +
+      '<td class="c-sess-act">' + kickCell + '</td>' +
     '</tr>';
   }).join('');
 }
 
-function kickUser(username) {
-  if (!window.confirm('确定强制下线「' + username + '」？其所有设备将立即退出登录。')) return;
+function kickSession(username, sid, isSelf) {
+  // 按会话踢出：同账号可同时登录多台设备（上限 3），只让指定那台下线
+  const tip = isSelf
+    ? '这是你自己在另一台设备的登录，下线后该设备需重新登录，当前设备不受影响。确定继续？'
+    : '确定强制下线「' + username + '」的这条登录会话？该设备将立即退出登录。';
+  if (!window.confirm(tip)) return;
   fetch('/api/users/kick', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username })
+    body: JSON.stringify({ username, sid })
   }).then(r => r.json()).then(d => {
     showMsg('sessMsg', d.message || (d.ok ? '已踢出' : '操作失败'), !!d.ok);
     if (d.ok) loadUsers();
@@ -276,11 +339,15 @@ function kickUser(username) {
 }
 
 let currentUsername = '';
+let currentSid = '';   // 当前这台设备的会话 sid（只有它不可踢）
+// 用户名 → 昵称缓存：会话接口即使没回 nickname，也能用用户列表里的昵称取头像首字
+const nickMap = {};
 
 function loadUsers() {
   fetch('/api/users').then(r => r.json()).then(d => {
     if (!Array.isArray(d.users)) { showMsg('listMsg', d.message || '加载失败', false); return; }
     currentUsername = d.current || '';
+    currentSid = d.current_sid || '';
     renderUsers(d.users, d.current);
     renderSessions(d.sessions || []);
   }).catch(e => showMsg('listMsg', '加载失败：' + e, false));
@@ -294,21 +361,27 @@ function renderUsers(list, current) {
   }
   tb.innerHTML = list.map(u => {
     const isSelf = u.username === current;
+    // 顺手缓存昵称，供会话列表取头像首字（会话接口的 nickname 为兜底）
+    nickMap[u.username] = (u.nickname || u.username || '').trim();
     const isAdmin = u.role === 'admin';
     const initial = (u.nickname || u.username || '用').trim().charAt(0).toUpperCase() || '用';
     const roleText = isAdmin ? '管理员' : '普通用户';
+    const nick = (u.nickname || u.username).trim();
+    // 昵称与用户名或角色文字重复时不再显示，避免卡片里同一句话出现两次
+    const showNick = nick && nick !== u.username && nick !== roleText;
+    const createdTxt = fmtTime(u.created);
     // 角色统一用徽章展示；修改入口收拢到「编辑」弹窗，避免列表与弹窗两处都能改
     const roleCell = '<span class="badge ' + (isAdmin ? 'admin' : 'user') + '">' + roleText + '</span>';
     return '<tr class="user-row">' +
       '<td class="c-user"><div class="person">' +
         '<span class="avatar' + (isAdmin ? ' admin' : '') + '" aria-hidden="true">' + escapeHtml(initial) + '</span>' +
         '<span class="person-text">' +
-          '<span class="person-name">' + escapeHtml(u.username) + (isSelf ? ' <span class="self">我</span>' : '') + '</span>' +
-          '<span class="person-nick">' + escapeHtml(u.nickname || u.username) + '</span>' +
+          '<span class="person-name"><span class="uname" title="' + escapeHtml(u.username) + '">' + escapeHtml(u.username) + '</span>' + (isSelf ? '<span class="self">我</span>' : '') + '</span>' +
+          (showNick ? '<span class="person-nick">' + escapeHtml(nick) + '</span>' : '') +
         '</span>' +
       '</div></td>' +
       '<td class="c-role">' + roleCell + '</td>' +
-      '<td class="c-time">' + escapeHtml(fmtTime(u.created)) + '</td>' +
+      '<td class="c-time' + (createdTxt === '-' ? ' is-empty' : '') + '">' + escapeHtml(createdTxt) + '</td>' +
       '<td class="c-acts"><div class="acts">' +
         '<button type="button" class="act" onclick="openEditDialog(\'' + escapeHtml(u.username) + '\',\'' + escapeHtml(u.role) + '\')">编辑</button>' +
         '<button type="button" class="act del" onclick="delUser(\'' + escapeHtml(u.username) + '\')">删除</button>' +
@@ -403,6 +476,11 @@ function refreshSessions() {
   fetch('/api/users').then(r => r.json()).then(d => {
     if (Array.isArray(d.sessions)) {
       currentUsername = d.current || '';
+      currentSid = d.current_sid || '';
+      // 顺便更新昵称缓存：别人改了昵称后，会话头像能在下一轮刷新跟上
+      if (Array.isArray(d.users)) {
+        d.users.forEach(u => { nickMap[u.username] = (u.nickname || u.username || '').trim(); });
+      }
       renderSessions(d.sessions);
     }
   }).catch(() => { /* 静默：临时网络失败不影响已显示内容 */ });

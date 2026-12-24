@@ -214,8 +214,9 @@ def load_gsc_session():
 
 
 # ---- 数据库：上游供应商与供货类型配置 ----
-# 合同编号缺省值：老供应商未配置时导出仍沿用原编号，避免文案变空。
-DEFAULT_CONTRACT_NO = "YY-DR-JH-20261125"
+# 合同编号兜底占位：未选供应商 / 供应商未配置合同号时使用，
+# 实际编号按供应商配置的 contract_no，或在 .env 配 GSC_DEFAULT_CONTRACT_NO 覆盖。
+DEFAULT_CONTRACT_NO = config.env_value("GSC_DEFAULT_CONTRACT_NO", "HT-0000-00000000")
 
 
 def init_supplier_tables(conn):
@@ -238,6 +239,7 @@ def init_supplier_tables(conn):
             supply_type TEXT NOT NULL,
             contract_no TEXT,
             icon_char TEXT,
+            short_name TEXT,
             created_at TEXT, updated_at TEXT
         )
     """)
@@ -248,6 +250,9 @@ def init_supplier_tables(conn):
         conn.commit()
     if "icon_char" not in cols:
         conn.execute("ALTER TABLE suppliers ADD COLUMN icon_char TEXT")
+        conn.commit()
+    if "short_name" not in cols:
+        conn.execute("ALTER TABLE suppliers ADD COLUMN short_name TEXT")
         conn.commit()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     for t in ("先货后款", "先款后货"):
@@ -272,6 +277,7 @@ def list_suppliers():
             SELECT s.id, s.company_name, s.supply_type,
                    TRIM(COALESCE(s.contract_no, '')) AS contract_no,
                    TRIM(COALESCE(s.icon_char, '')) AS icon_char,
+                   TRIM(COALESCE(s.short_name, '')) AS short_name,
                    COALESCE(c.price_adjust, 5) AS price_adjust,
                    s.created_at, s.updated_at
             FROM suppliers s
@@ -289,15 +295,17 @@ def list_suppliers():
 
 
 def save_supplier(company_name, supply_type, supplier_id=None, contract_no=None,
-                  icon_char=None):
+                  icon_char=None, short_name=None):
     """新增或更新供应商，返回 (ok, message)。
 
-    contract_no 为购销合同编号；icon_char 为卡片图标用的单个字，留空则由前端回退到公司名首字。
+    contract_no 为购销合同编号；icon_char 为卡片图标用的单个字，留空则由前端回退到公司名首字；
+    short_name 为简称（如「XX」），导出对账单文件名引用，留空则文件名退回公司全称。
     """
     name = (company_name or "").strip()
     stype = (supply_type or "").strip()
     cno = (contract_no or "").strip()
     icon = (icon_char or "").strip()[:1]
+    short = (short_name or "").strip()[:10]
     if not name or not stype:
         return False, "公司名称与供货类型不能为空"
     conn = sqlite3.connect(DB_PATH)
@@ -307,15 +315,15 @@ def save_supplier(company_name, supply_type, supplier_id=None, contract_no=None,
         if supplier_id:
             conn.execute("""
                 UPDATE suppliers SET company_name=?, supply_type=?, contract_no=?,
-                                     icon_char=?, updated_at=?
+                                     icon_char=?, short_name=?, updated_at=?
                 WHERE id=?
-            """, (name, stype, cno, icon, now, supplier_id))
+            """, (name, stype, cno, icon, short, now, supplier_id))
         else:
             conn.execute("""
                 INSERT INTO suppliers (company_name, supply_type, contract_no,
-                                       icon_char, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, (name, stype, cno, icon, now, now))
+                                       icon_char, short_name, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (name, stype, cno, icon, short, now, now))
         conn.commit()
         return True, "已保存"
     except sqlite3.IntegrityError:
@@ -479,24 +487,6 @@ def upsert_order(row):
     finally:
         conn.close()
     return rid
-
-
-def move_order_group(order_id, group):
-    """把一笔订单显式挪到指定分组（不带线上数据，仅改归组）。
-
-    「移出进行中」的订单已不在线上进行中列表里，拿不到新的 PREORDERSTATUS，
-    不能靠 upsert_order 推断归组，只能直接改 group_name。否则它下一轮仍被
-    读进 local、仍不在 online，于是被反复判成「移出」，无限循环。
-    返回受影响行数（0 表示该单本地不存在）。
-    """
-    conn = sqlite3.connect(DB_PATH)
-    try:
-        init_orders_table(conn)
-        cur = conn.execute("UPDATE orders SET group_name=? WHERE id=?", (group, order_id))
-        conn.commit()
-        return cur.rowcount
-    finally:
-        conn.close()
 
 
 def mark_order_deleted(order_id):
@@ -941,34 +931,6 @@ def append_status_event(order_id, bill_code, from_status, to_status,
              datetime.now().strftime("%Y-%m-%d %H:%M:%S"), source_task, action))
         conn.commit()
         return cur.lastrowid
-    finally:
-        conn.close()
-
-
-def get_watermark(key):
-    """读水位（如 'completed.max_id'），没有记录返回 None。"""
-    conn = sqlite3.connect(DB_PATH)
-    try:
-        from .migrate_sync import ensure_table
-        ensure_table(conn, "sync_watermark")
-        r = conn.execute("SELECT value FROM sync_watermark WHERE key=?", (key,)).fetchone()
-        return r[0] if r else None
-    finally:
-        conn.close()
-
-
-def set_watermark(key, value):
-    """写水位。"""
-    conn = sqlite3.connect(DB_PATH)
-    try:
-        from .migrate_sync import ensure_table
-        ensure_table(conn, "sync_watermark")
-        conn.execute(
-            "INSERT INTO sync_watermark (key, value, updated_at) VALUES (?,?,?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, "
-            "updated_at=excluded.updated_at",
-            (key, str(value), datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
-        conn.commit()
     finally:
         conn.close()
 

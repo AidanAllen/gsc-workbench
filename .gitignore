@@ -25,6 +25,9 @@ gsc_orders.db-*
 *.db-shm
 images/
 
+# Golden 基准快照含真实业务数据（磅单号 / 车牌 / 金额），不入库；本地用 test_golden.py --update 生成
+tests/fixtures/golden_snapshot.json
+
 # GSC 表单设计元数据抓取产物（权威依据，本地存档，不入库）
 gsc_meta.json
 

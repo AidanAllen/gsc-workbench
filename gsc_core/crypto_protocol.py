@@ -1,4 +1,4 @@
-"""建晖 GSC 预约单列表数据抓取（接口逆向）。
+"""GSC 预约单列表数据抓取（接口逆向）。
 
 已逆向的加密协议：
 - 接口：POST /api/fastdweb/runtime/v1.0/MgrList/getListPage

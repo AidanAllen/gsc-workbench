@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>建晖 GSC 平台</title>
+<title>GSC 平台</title>
 <link rel="stylesheet" href="/common.css">
 <style>
   /* 公共样式见 /common.css，本页只保留工作台骨架样式 */
@@ -243,23 +243,26 @@
   <div class="sidebar">
     <div class="logo">
       <span class="dot">建</span>
-      <span class="brand-text">建晖 GSC 平台</span>
+      <span class="brand-text">GSC 平台</span>
     </div>
     <div class="nav" role="tablist" aria-label="功能导航">
       <div class="nav-item active" role="tab" aria-selected="true" tabindex="0" data-target="orders" onclick="switchTab('orders')">
         <span class="icon" aria-hidden="true">📋</span><span>木片预约</span>
       </div>
+      <div class="nav-item" role="tab" aria-selected="false" tabindex="0" data-target="reconcile" onclick="switchTab('reconcile')">
+        <span class="icon" aria-hidden="true">🧾</span><span>完成对账</span>
+      </div>
       <div class="nav-item" role="tab" aria-selected="false" tabindex="0" data-admin-only data-target="scheduler" onclick="switchTab('scheduler')">
         <span class="icon" aria-hidden="true">⏱️</span><span>定时任务</span>
-      </div>
-      <div class="nav-item" role="tab" aria-selected="false" tabindex="0" data-admin-only data-target="test" onclick="switchTab('test')">
-        <span class="icon" aria-hidden="true">🔌</span><span>接口测试</span>
       </div>
       <div class="nav-item" role="tab" aria-selected="false" tabindex="0" data-admin-only data-target="config" onclick="switchTab('config')">
         <span class="icon" aria-hidden="true">⚙️</span><span>供应商配置</span>
       </div>
       <div class="nav-item" role="tab" aria-selected="false" tabindex="0" data-admin-only data-target="users" onclick="switchTab('users')">
         <span class="icon" aria-hidden="true">👥</span><span>用户管理</span>
+      </div>
+      <div class="nav-item" role="tab" aria-selected="false" tabindex="0" data-admin-only data-target="test" onclick="switchTab('test')">
+        <span class="icon" aria-hidden="true">🔌</span><span>接口测试</span>
       </div>
     </div>
     <!-- 用户胶囊：点击展开右侧个人抽屉（桌面端置于侧边栏底部，不悬浮在内容区上方） -->
@@ -277,6 +280,7 @@
   <!-- 右侧内容 -->
   <div class="main">
     <iframe id="frame-orders" src="/orders" class="active" title="木片预约"></iframe>
+    <iframe id="frame-reconcile" src="" data-src="/reconcile" title="完成对账"></iframe>
     <iframe id="frame-scheduler" src="" data-src="/scheduler" title="定时任务"></iframe>
     <iframe id="frame-test" src="" data-src="/test" title="接口测试"></iframe>
     <iframe id="frame-config" src="" data-src="/config" title="供应商配置"></iframe>
@@ -326,6 +330,7 @@
 <script>
 const ROUTES = {
   orders: '/orders',
+  reconcile: '/reconcile',
   scheduler: '/scheduler',
   test: '/test',
   config: '/config',
@@ -377,17 +382,22 @@ async function logout() {
   location.replace('/login');
 }
 
+// 跳登录页：带上失效原因（evicted / kicked / ip_changed / expired），登录页据此提示
+function goLogin(reason) {
+  location.replace('/login' + (reason ? '?reason=' + encodeURIComponent(reason) : ''));
+}
+
 // iframe 内子页面检测到登录失效时，通过 postMessage 通知父窗口跳回登录页
 window.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'gsc:unauthorized') {
-    location.replace('/login');
+    goLogin(e.data.reason || '');
   }
 });
 
-// 定期校验会话（IP 变化 / 会话过期会自动失效），失效则跳登录页
+// 定期校验会话（IP 变化 / 会话过期 / 被挤下线会自动失效），失效则跳登录页
 setInterval(() => {
   fetch('/api/auth/whoami').then(r => r.json()).then(d => {
-    if (!(d && d.ok)) location.replace('/login');
+    if (!(d && d.ok)) goLogin((d && d.reason) || '');
   }).catch(() => {});
 }, 30000);
 

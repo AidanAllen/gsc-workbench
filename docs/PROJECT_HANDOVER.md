@@ -1,9 +1,9 @@
 # GSC 工作台 · 项目交接与恢复指南
 
 > **用途**：把分散在多次会话中的改动与决策沉淀到仓库内。换电脑后 clone 仓库，照本文档即可独立恢复使用，不依赖聊天记录或本机记忆。
-> **覆盖时间**：2026-12-06 ~ 2026-12-12
-> **仓库**：https://github.com/AidanAllen/gsc-workbench （私有；旧地址 `AidanAllen/gsc-login` 会自动跳转）
-> **一句话定位**：建晖 GSC 木片预约数据工作台——纯 HTTP 抓取预约单 / 磅单 / 质检与过磅照片，本地 SQLite 存储，网页展示 + 定时同步 + 对账单/结算单 Excel 导出，附 Windows 可视化面板。
+> **覆盖时间**：2026-12-06 ~ 2026-12-19（归档整理 2026-12-24；逐日时间线见 [`SESSION_ARCHIVE.md`](SESSION_ARCHIVE.md)）
+> **仓库**：https://github.com/AidanAllen/gsc-workbench （旧地址 `AidanAllen/gsc-login` 会自动跳转）
+> **一句话定位**：GSC 木片预约数据工作台——纯 HTTP 抓取预约单 / 磅单 / 质检与过磅照片，本地 SQLite 存储，网页展示 + 定时同步 + 对账单/结算单 Excel 导出，附 Windows 可视化面板。
 
 ---
 
@@ -33,9 +33,11 @@
    ```ini
    INSPUR_USERNAME=<浪潮账号手机号>
    INSPUR_PASSWORD=<浪潮账号密码>
+   GSC_BASE_URL=<GSC 平台地址，如 http://gsc.example.com:3905>
    ```
 
    **用户 ID 无需填写**：登录后自动从 GSC `userinfos/data` 接口获取。`GSC_USE_PROXY` 保持留空即直连（推荐）。
+   > 导出相关可选配置（不填则用通用占位）：`GSC_SETTLE_BUYER_SHORT` / `GSC_SETTLE_MILL_SHORT`（结算单文件名里的需方 / 纸厂简称）、`GSC_DELIVERY_BUYER` / `GSC_DELIVERY_ADDR`（每日送货单抬头）、`GSC_DEFAULT_CONTRACT_NO`（兜底合同编号）。
    > `.env` 含明文密码，已被 `.gitignore` 排除，**切勿提交或外发**。
 
 5. **启动**（任选其一）
@@ -47,23 +49,23 @@
 
 7. **首次同步**：新环境数据库和照片目录为空，在「定时任务」面板对「统一同步」点「立即执行」，跑一轮抓取数据。
 
-8. **验证**：四个页面（工作台 / 木片预约 / 定时任务 / 接口测试）均返回 200；跑一次 `python tests/test_identity.py` 等逻辑测试确认依赖完整。
+8. **验证**：各页面（工作台 / 木片预约 / 完成对账 / 定时任务 / 供应商配置 / 用户管理 / 接口测试）均返回 200；跑一次 `python tests/test_identity.py` 等逻辑测试确认依赖完整。
 
 ---
 
 ## 2. 哪些东西不在仓库里（换电脑必须重新生成）
 
-仓库只存源码、exe、文档和测试基准。以下均为本地产物，`.gitignore` 已排除：
+仓库只存源码、文档与工具脚本。以下均为本地产物或敏感数据，`.gitignore` 已排除：
 
 | 项目 | 说明 | 换电脑后 |
 |---|---|---|
-| `.env` | 浪潮账号密码 | 按第 1 节第 4 步新建 |
+| `.env` | 浪潮账号密码、平台地址与导出业务名称 | 按第 1 节第 4 步新建 |
 | `gsc_orders.db` | 业务数据库 | 空库，跑统一同步抓取 |
 | `images/` | 磅单 / 质检 / 驾驶证照片（数千张，约 1.7GB） | 随同步逐步下载 |
 | `logs/` | 服务日志、数据库备份归档 | 自动创建 |
 | `*.xlsx` | 导出示例与对账单 | 页面按需导出 |
 
-`tests/fixtures/golden_snapshot.json`（数据基准快照）**已入库**，换电脑后 golden 测试可直接跑。
+`tests/fixtures/golden_snapshot.json`（数据基准快照，含真实磅单数据）**不入库**（已加入 `.gitignore`）；本机有数据库后执行 `python tests/test_golden.py --update` 生成。
 
 ---
 
@@ -95,15 +97,18 @@
 - 数据库 `gsc_orders.db`：`orders` + `track_pound`，照片按 `images/{订单号}/` 存放。
 
 ### 4.3 Web 工作台与前端（12-06 ~ 12-08）
-- 统一后端 `web/app.py`（端口 8788），三面板：木片预约 / 定时任务 / 接口测试，iframe 切换。
+- 统一后端 `web/app.py`（端口 8788），多面板：木片预约 / 完成对账 / 定时任务 / 接口测试 / 供应商配置 / 用户管理，iframe 切换。
 - 木片预约页：卡片瀑布流 → CSS Grid 横向排序；筛选栏按 tab 动态渲染；入场日期改为「📅 图标 + 弹窗内选区间」（业务最终认可的形态）。
 - 共用样式 `web/common.css`：四页视觉统一，内容列 1040px，iframe 内隐藏自带通栏；定时任务页响应式适配手机 / 电脑。
-- 品牌统一为「建晖 GSC 平台」。
+- 品牌统一为「GSC 平台」。
 
 ### 4.4 Excel 导出（12-07）
-- 两种格式：`木片对账单`（按钮「导出 Excel」）与 `木片结算单`（按钮「导出对账单」），均按当前筛选条件导出，版式复刻客户模板。
+- 两种格式：`木片对账单`（按钮「导出下游对账单」）与 `木片结算单`（按钮「导出上游对账单」），均按当前筛选条件导出，版式复刻客户模板。
+- **下游对账单附加表（12-24，对照 `2…对账单.xlsx`）**：主表 sheet 名 `对账单`（A2 为动态数组公式 `=_xlfn.VSTACK(_xlfn.HSTACK("序号",松木!A2:T2), 松木明细块, 杂木明细块, 桉木明细块, 合计行)`，覆盖 `A2:U{3+n}`；行序 松木→杂木→桉木→其它品名，明细下一行即合计、无备用空行与签名区；除 A2 外其余单元格不写值（保留样式与边框），`calcPr.fullCalcOnLoad=1`；保存后给 A2 补 `cm="1"`、`t="str"` 并注入 `xl/metadata.xml`（XLDAPR）+ workbook rels + Content_Types，否则 WPS/Excel 会把区域当旧式数组公式逐格显示公式；只存在一种品类时公式只引用该品类表，其它品名用数组常量嵌进 VSTACK）；其后追加品类表 `松木` / `杂木` / `桉木`（主表去掉序号列，含备用空行 + 合计 E/H/J + 签名区；销售含税总价 J 列写公式 `=H*I`，缺重量/单价行留空）与每日送货单 `松 mm.dd` / `杂 mm.dd` / `桉 mm.dd`（E7=`E9`、E9 引用发货日期 `B{行}`；明细至少 5 行、合计行 = max(11+n,16)、发货日期 = 合计行+4）。品类按品名关键字（含「松木」/「杂木」/「桉木」）识别，数据里没有的品类不建任何表。
 - **命名陷阱**：按钮名与产物名不一致，见上。
-- 结算单价格口径含税单价 = GSC 结算价格 + `SETTLE_PRICE_ADJUST`（-5），含税总价 = 四舍五入后的乘积。
+- 结算单价格口径含税单价 = GSC 结算价格 + `SETTLE_PRICE_ADJUST`（-5）；含税总价 J 列导出为公式 `=ROUND(H行*I行,2)`（未结算行留空）；A 列序号写 `=ROW()-4`；甲方名称 / 合同说明从 A2、A3 起；交易时间 B 列与 L3 结算日期写日期值并设 `yyyy/MM/dd` 格式；A、E–Q、S–T 列常规格式，R 列宽 16 字符。
+- 导出上游对账单（结算单）文件名：`（供方简称-需方-纸厂）yyyy.mm.dd - yyyy.mm.dd 木片结算单.xlsx`（单日为单日期；需方 / 纸厂简称在 `.env` 配置，未配置用通用占位）；供方简称取供应商配置的「简称」字段，未填退回公司全称。
+- 导出下游对账单（木片对账单）文件名：`{需方公司全称}yyyy.mm.dd-yyyy.mm.dd对账单.xlsx`（如 `示例客户有限公司2026.12.13-2026.12.20对账单.xlsx`，单日只写一个日期）。
 
 ### 4.5 质检扣点口径（12-07 起反复修正，12-12 定稿）
 - GSC 磅单有「率」（LARGEAREA/BARK 等，仅质检参考）与「值」（UDEC 系列，结算口径）两套字段，旧版误把「率」写进扣点列，经多轮对账才定位。
@@ -142,9 +147,10 @@
 ### 4.11 登录门禁、供应商配置与移动端（12-10）
 - 工作台独立账号体系：`web/auth_service.py`（PBKDF2 加盐哈希 + `logs/auth.json`）、Cookie 会话（`logs/sessions.json`）+ IP 绑定 + 记住我 30 天。
 - 角色权限（admin/user）：普通用户只能访问木片预约页；管理员可访问用户管理/供应商配置。
-- 上游供应商配置（`gsc_core/common.py` suppliers/supply_type_config 表）：公司名、供货类型（先货后款/先款后货）、单价减价（可自定义金额）、购销合同编号、图标字。
+- 上游供应商配置（`gsc_core/common.py` suppliers/supply_type_config 表）：公司名、简称（导出文件名引用）、供货类型（先货后款/先款后货）、单价减价（可自定义金额）、购销合同编号、图标字。
 - 导出弹窗选供应商决定结算单乙方名与减价；结算单「第 X 期」文案 + 合同编号可配置。
 - 客户名/乙方名脱敏：从硬编码改为会话接口 `userinfos/data` 动态获取 + 本地 `gsc_session` 表缓存。
+- 固定业务名称 / 平台地址 / 合同号脱敏外置（12-24）：结算单需方与纸厂简称、送货单收货单位与地址、兜底合同号、平台基础地址统一从 `.env` 读取，源码/测试/文档只保留通用占位。
 - 管理员密码重置脚本 `scripts/reset_admin_password.py`。
 - 目录重命名 `gsc_login` → `gsc_core`。
 
@@ -153,6 +159,28 @@
 - 空值显示空白（去掉「—」占位），与官方「空即空」一致。
 - **对账单扣点取值修正**：官方对账单「非合约木片」列 = `UDEC2`，项目原取 `UDEC20` 导致导出全错；新增 `statement_deduct_values()` 独立口径 + 全量重抓 212 笔磅单补齐 UDEC2/UDEC12。
 - 日期筛选用 `date_type="pound"`（磅单日期）对齐官方对账单。
+
+### 4.13 安全加固与导出增强（12-12，v1.2.0）
+- 登录安全：密码 RSA-OAEP/SHA-256 密文传输（`/api/auth/pubkey`）、两级防暴力破解锁定（`logs/auth_lockout.json`）、敏感写接口限流、CORS 收紧、Cookie `Secure` 随 `X-Forwarded-Proto` 动态开启、会话凭据 AES-256-GCM 加密（`gsc_core/dpapi.py`）、`/api/diag/headers` 头透传诊断 + `docs/DEPLOY_CHECKLIST.md`。
+- 会话管理：在线/有效登录会话合并列表、按会话踢出；同一账号最多 3 台并发（超出挤掉最早登录，`reason=evicted`）。
+- 导出增强：结算单表头日期跟随筛选范围、磅单日期必填 + 字段级内联错误、无数据提示不下发空 Excel、空明细写 0 修复 WPS 公式告警、弹窗复用自定义区间日历（未来日期禁用）。
+- 其他：`query_orders` 筛选下推 SQL + LIKE 通配符转义；切回木片预约自动刷新并防闪烁；iframe 不可见时停轮询；作废单/删除单口径在 12-09 隐藏基础上调整为**作废单计入展示**（`query_orders` / `db_stats` 只过滤 `deleted=0`，对齐线上「已完成」Total）。
+- 提交 `07656b6`、`3a835c2`（v1.2.0）、`3b2616e`。
+
+### 4.14 多端会话与踢出修正（12-12 续，随 v1.3.0 提交）
+- 同账号最多 3 台并发（`MAX_SESSIONS_PER_USER`），被挤设备跳登录页提示「已被挤下线」；会话标识 `sid`（token 哈希前 10 位）对外展示，踢出按会话而非按用户名——**同账号其他设备（含自己的另一台）也能踢**，仅当前会话不可踢。
+- 会话头像取昵称首字；用户列表/会话列表手机端卡片化无横向溢出。
+- 新增 `tests/test_auth_sessions.py`（9 项）。
+
+### 4.15 运行环境自愈（12-19）
+- WorkBuddy 内置 Python 3.13.12 被重装清空 `site-packages` → HTTPS 报 `certifi cacert.pem` 无效；服务改用系统 Python 3.14 并补装 `openpyxl`。
+- `start.bat` 改为按 `GSC_PYTHON` → WorkBuddy 3.13.12 → PATH python → Python314 顺序校验 `import requests, openpyxl` 后选择解释器，与 `launcher.py` 同策略。
+
+### 4.16 完成对账与下游对账单重构（12-24，v1.3.0）
+- 新增「完成对账」页（`web/reconcile_page.html` + `web/reconcile_service.py` + `gsc_core/reconcile.py`）：导出日志 `reconcile_export_log` 与逐日已对账标记 `reconcile_mark_day`（按日单表、上下游不区分，旧版分方向表与缺列旧表自动迁移）；标记支持自选对账日期 `reconciled_on`，默认展示态、仅编辑态可选日期；日历格显示「已」与对账日期小字；普通用户也可访问。
+- 木片预约「已完成」tab 新增「全部 / 已对账 / 未对账」筛选（按磅单日期是否在已标记日期集合内判断），导出不随该筛选收窄。
+- 下游对账单新增加品类表（松木 / 杂木 / 桉木，按数据实际出现建表）与每日送货单（`松 mm.dd` 等），主表 `对账单` 由 A2 动态数组公式驱动；上游结算单版式微调（A2/A3 甲方信息、`=ROW()-4` 序号、`=ROUND(H*I,2)` 总价、日期值格式、常规格式列、R 列宽 16）；供应商新增「简称」字段用于文件名；导出弹窗日期自动带入列表磅单筛选并显示 `mm.dd`。
+- 代码清理与脱敏：删除未引用的旧函数 / 常量 / 导入，合并重复的列宽与日期范围逻辑；真实公司名、平台域名、合同号、车牌、单号移出源码 / 测试 / 文档，运行时值移入 `.env`；golden 真实快照移出版本跟踪。
 
 ---
 
@@ -170,6 +198,8 @@
 | 隐藏而非删除 | 删除单 / 作废单保留本地记录、打标隐藏，便于追溯 |
 | 代码分层 | 改业务逻辑只动 `*_service.py` 或 `gsc_core/`，`web/app.py` 只做路由 |
 | 用户身份 | 登录后自动获取，全局单一来源 `identity.py`，禁止别处缓存一份 |
+| 敏感配置外置 | 平台地址、结算单需方/纸厂简称、送货单抬头、兜底合同号走 `.env`；源码/测试/文档只留占位与示例数据；真实 golden 快照不入库 |
+| 对账标记 | 按日单表、上下游不区分；导出日志按上游/下游方向记录；普通用户可使用「完成对账」页面及其接口 |
 
 ---
 
@@ -177,11 +207,16 @@
 
 `tests/` 是**独立脚本**（非 pytest / unittest），用 `python tests/xxx.py` 单跑，靠 `check()` + 退出码判定，需用带 `requests/openpyxl` 的解释器。
 
-**9 个纯逻辑测试**（临时库，不碰生产库，共 215 项断言）：
+**14 个纯逻辑测试**（临时库 / 占位数据，不碰生产库）：
 
 ```bash
 python tests/test_deduct_mapping.py      # 扣点字段映射契约
 python tests/test_identity.py            # 用户 ID 自动注入
+python tests/test_date_filter.py         # 日期筛选口径（录单 / 磅单）
+python tests/test_auth_sessions.py       # 多端会话上限 / 按会话踢出
+python tests/test_settlement_layout.py   # 结算单版式 + 导出文件名 + 供应商简称
+python tests/test_statement_sheets.py    # 下游对账单附加表：松木/杂木/桉木品类表 + 每日送货单 + 单品类判断
+python tests/test_reconcile.py           # 完成对账：导出日志 / 已对账日期标记 / 旧表迁移
 python tests/test_sync_lock.py           # 单写锁互斥 / 过期抢占 / 身份校验
 python tests/test_skip_classify.py       # 跳过原因分类 / 同轮去重
 python tests/test_write_scope.py         # 各来源写边界
@@ -201,6 +236,8 @@ python tests/test_golden_sensitivity.py   # 基准灵敏度双向验证
 
 基准语义：**只增不减、不被改写**——记录丢失 / 字段清空 = 失败；字段被改写 = 警告需人工确认；空值回填 / 新增记录 = 正常放行。
 
+> 基准快照含真实业务数据，已加入 `.gitignore` 不入库；首次在本机执行 `python tests/test_golden.py --update` 生成。
+
 > 项目**没有 CI / 自动化入口**，测试不会自动跑，改动后需手动执行。
 
 ---
@@ -210,13 +247,13 @@ python tests/test_golden_sensitivity.py   # 基准灵敏度双向验证
 - 改表结构或批量改数据**前先备份**：`cp gsc_orders.db logs/db-backups/gsc_orders.db-before-<功能>-<日期>`。
 - 备份放 `logs/db-backups/`，**不要放根目录**；保留最近 5 份即可。
 - 历史散落在根目录的 11 份备份已归档到 `logs/db-backups-archive-20261209.zip` 并清理。
-- golden 基准快照较旧（生成于 12-08 15:15），跑 `test_golden.py` 可能报「字段被改写」，多为结算回填与源端修正；逐条确认数据正确后再 `--update`，不要盲目刷新。
+- golden 基准快照（`tests/fixtures/golden_snapshot.json`，已 gitignore 不入库）最近一次本地刷新在 12-10 00:42（`2318ed2`，185 磅单 / 200 订单），之后业务数据继续增长，跑 `test_golden.py` 可能报「字段被改写」，多为结算回填与源端修正；逐条确认数据正确后再 `--update`，不要盲目刷新。
 
 ---
 
 ## 8. 已知未决事项
 
-- `export_excel.py` 的 `STATUS_MAP` 只有 1-4，状态 5/6/7 无中文标签；`GROUPS["已完成"]` 仍含 5/6，作废单虽已隐藏，导出口径仍值得复核。
+- `GROUPS["已完成"]` 仍含作废单（5/6），导出口径值得复核。
 - 线上被供应商取消的未取号单会持续累积 `deleted` 记录（已隐藏，不影响展示与导出）。
 - 面板进程若从 agent 后台启动仍可能被回收；长期驻留请用户自己双击 exe 或开「开机自启」。
 - 无 CI；golden 基准需人工确认后刷新。
@@ -230,7 +267,10 @@ python tests/test_golden_sensitivity.py   # 基准灵敏度双向验证
 |---|---|
 | `README.md` | 使用说明：快速开始、日常使用、配置、核心机制、测试 |
 | `docs/EXPERIENCE.md` | 开发经验与踩坑记录（最终正确结论 + 可复用经验） |
+| `docs/SESSION_ARCHIVE.md` | 会话归档：按日期与时间线保留 7 份每日日志的结论、改动与提交 |
+| `docs/DOWNSTREAM_STATEMENT_CHANGES.md` | 下游对账单导出改动的详细说明（版式 / 公式 / 验证 / 已知差异） |
 | `docs/_source_evidence.md` | GSC 扣点字段映射的源码级核查证据 |
+| `docs/DEPLOY_CHECKLIST.md` | HTTPS 反代部署与头透传验证清单 |
 | `docs/PROJECT_HANDOVER.md` | 本文档：换电脑恢复 + 全部会话改动总览 |
 
 > 维护约定：以后有重要改动，除更新 README / CHANGELOG 外，也同步更新本文档的「改动总览」与「关键决策」，保持交接信息不过时。

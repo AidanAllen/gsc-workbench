@@ -146,12 +146,17 @@
 </div>
 
 <script>
-// 登录失效拦截：任意接口返回 401（会话过期 / IP 变化）时通知父窗口跳登录页
+// 登录失效拦截：任意接口返回 401（被挤下线 / 被踢 / IP 变化 / 过期）时通知父窗口跳登录页
+// 透传失效原因，登录页据此提示具体原因（如「账号已在其他设备登录」）
 const _origFetch = window.fetch;
 window.fetch = function(...args) {
   return _origFetch.apply(this, args).then(res => {
     if (res.status === 401) {
-      try { window.parent.postMessage({ type: 'gsc:unauthorized' }, '*'); } catch (e) {}
+      const notify = (reason) => {
+        try { window.parent.postMessage({ type: 'gsc:unauthorized', reason: reason || '' }, '*'); } catch (e) {}
+      };
+      try { res.clone().json().then(d => notify(d && d.reason)).catch(() => notify('')); }
+      catch (e) { notify(''); }
     }
     return res;
   });

@@ -12,7 +12,14 @@
 - **每次重登用全新 CAS session**：单例 session 会残留浪潮 TGC（ticket-granting cookie），第二次登录时浪潮记住已登录、跳过 CAS 表单页导致找不到 `execution`。
 - **会话失效判定**：`/api/runtime/sys/v1.0/websession` 返回 401/403 即失效；302 表示已有会话（复用），不是错误。
 - **用户 ID 自动获取**：登录后 `GET {GSC_BASE}/api/runtime/sys/v1.0/userinfos/data` 取 `userInfo.id`（= `userInfo.userId`）。`.env` 不再需要 `GSC_CREATOR_ID`（仅作未登录时回退）。**易混淆值**：`websession` 的 `sessionId`=用户编码（code），Cookie 解码 UUID 是会话 ID，都不是 CREATOR_ID。
-- **会话 Cookie 落盘**：GSC 登录 Cookie 只存内存，重启即失效。`http_sso.py` 用 `_load_cookies/_save_cookies` 把 Cookie 存到 `gsc_core/session_cookie.json`（含 domain/path），重启后自动静默复用。
+- **会话 Cookie 落盘**：GSC 登录 Cookie 只存内存，重启即失效。`http_sso.py` 用 `_load_cookies/_save_cookies` 把 Cookie 存到 `gsc_core/session_cookie.json`（含 domain/path），重启后自动静默复用；该文件现已 AES-256-GCM 加密（见 §11）。
+- **公司名取 `user.name`**：`userinfos/data` 的 `userInfo.name` 才是公司全称，`orgName` 是角色名（如「竹木片供应商」），顶部栏与导出甲方名都勿取错。
+- **工作台登录门禁**（`web/auth_service.py`，独立于 GSC 账号）：
+  - 账号存 `logs/auth.json`（PBKDF2-HMAC-SHA256 加盐哈希 + `role` + `nickname`），会话存 `logs/sessions.json`；改密码/角色同锁内完成，管理员角色固定不可降级。
+  - 同账号最多 3 台并发（`MAX_SESSIONS_PER_USER`），第 4 台登录挤掉 `created` 最早的一台并向其返回 `reason=evicted`；过期/IP 变化/被踢的会话要**删除**而非保留，否则白占并发名额。
+  - 对外用会话标识 `sid`（token sha256 前 10 位）区分同一账号的多台设备；踢出按 `sid` 判断「当前会话」，不要按用户名判断（否则同账号其他设备永远踢不掉）。
+  - `_check_permission` 必须先放行公开路径（`/login`、`/common.css`、`/api/auth/*` 等），否则未登录访问登录页会被 302 回 `/orders` 形成死循环。冒烟测试必须校验 `/login` 返回 200 与页面标题，不能只 grep 某元素计数。
+  - 普通用户接口白名单在 `app.py` 的 `_USER_API_PREFIXES`；新增普通用户要用的只读接口（如 `/api/export/suppliers`）必须落入白名单前缀，否则 403 会被前端当空数据。
 
 ## 2. 接口加密协议
 
@@ -99,16 +106,19 @@ GSC 磅单有「率」与「值」两套扣点字段，**只有「值」（UDEC 
 
 ## 6. 导出 Excel
 
-- **命名陷阱**：页面按钮「导出 Excel」产出的是「木片对账单」（列名「销售含税单价/总价」）；按钮「导出对账单」产出的是「木片结算单」（列名「含税单价/总价」）。
+- **命名陷阱**：页面按钮「导出下游对账单」产出的是「木片对账单」（列名「销售含税单价/总价」）；按钮「导出上游对账单」产出的是「木片结算单」（列名「含税单价/总价」）。
 - 对账单列顺序 = 官方模板 + 最左序号列（21 列）。
+- **下游对账单附加表**（对照 `2…对账单.xlsx`）：`对账单` 汇总松木→杂木→桉木（A2 用 `VSTACK/HSTACK/SEQUENCE` 动态数组公式从品类表生成表头 + 明细 + 合计行，合计紧跟明细、B 列「合计」；公式文本须保留 `_xlfn.` 前缀，openpyxl 用 `ArrayFormula(ref, text)` 写并置 `fullCalcOnLoad`，除 A2 外其余区域清空只留样式（用户要求，不写缓存值）；必须补 `cm="1"` + `xl/metadata.xml`（openpyxl 不支持，保存后改 zip/XML 注入），否则动态数组会被当作旧式 CSE 数组公式、每个格子都显示公式；A2 可缓存 v="序号"）；`松木`/`杂木`/`桉木` 品类表 = 去掉序号列的主表 + 备用空行 + 合计（E/H/J）+ 签名区，销售含税总价 J 列写公式 `=H*I`（未结算行留空）；`松 mm.dd`/`杂 mm.dd`/`桉 mm.dd` 送货单 E7=`E9`、E9=`B{发货日期行}`，明细不足 5 行补空行（合计 = max(11+n,16)）。品类按品名关键字判断，导出数据里没有的品类就不建表（只存在一种就只加一种）；模板里 `松 12.13` 右侧 J32:Q32 的跨表合计只是手工草稿，不进程序。
 - **日期筛选用 `date_type="pound"`（磅单日期）** 才与官方对账单一致，默认 `create`（录单日期）会多/漏行。
-- 结算单价格口径：含税单价 = GSC 结算价 − 减价（可配置，默认 5 元）；含税总价 = round(结算重量 × 含税单价, 2)。
+- 结算单价格口径：含税单价 = GSC 结算价 − 减价（可配置，默认 5 元）；含税总价 J 列写公式 `=ROUND(H*I,2)`（未结算行留空）；A 列序号写 `=ROW()-4`；B 列交易时间与 L3 结算日期均为真日期值 + `yyyy/MM/dd` 格式（文本格式 `@` 下数字格式不生效，必须写日期值）；A、E–Q、S–T 列为「常规」格式（含表头/合计行），R 列宽 16 字符。
+- 结算单导出文件名：`（供方简称-{GSC_SETTLE_BUYER_SHORT}-{GSC_SETTLE_MILL_SHORT}）yyyy.mm.dd - yyyy.mm.dd 木片结算单.xlsx`（单日只写一个日期；未配置时默认占位为 需方 / 纸厂，真实简称在 `.env` 配置）；供方简称取 suppliers.short_name（供应商配置页「简称」字段，旧库自动补列），未填回退公司全称。
+- 普通对账单导出文件名：`{需方公司全称}yyyy.mm.dd-yyyy.mm.dd对账单.xlsx`（如 `示例客户有限公司2026.12.13-2026.12.20对账单.xlsx`，单日只写一个日期，未传日期退回当天）；公司名来自登录后注入的 `COMPANY_NAME`，其余筛选条件不再进文件名。
 - **金额计算一律用 `Decimal` + `ROUND_HALF_UP`**，不要用 float `round()`（单价减 5 后尾数 .5 的乘积会少算 1 分，138 行里 39 行受影响）。
 - 没有磅单的订单也会导出一行（重量类留空），是既有设计，不是 bug。
 
 ## 7. 同步机制
 
-- 统一同步 `run_unified_sync`（五段式）：拉进行中全量 → 比对 new/changed/removed → 分派抓取（removed 走 transition，且要 `move_order_group` 改归组）→ 已完成按批翻页早停 → 未结算兜底重抓 + 写回执。
+- 统一同步 `run_unified_sync`（五段式）：拉进行中全量 → 比对 new/changed/removed → 分派抓取（removed 走 transition；回查线上后由 `upsert_order` 按新状态归组，线上查不到则 `mark_order_deleted` 打标隐藏）→ 已完成按批翻页早停 → 未结算兜底重抓 + 写回执。
 - 单写锁 `sync_lease`（`BEGIN IMMEDIATE` + TTL 30 分钟 + owner 校验 + 心跳续期）。
 - 写边界 `POUND_WRITE_SCOPE`：new/manual/transition 全列；unsettled 仅结算列；backfill 空集。
 - 幂等 UPSERT：空值/空串不覆盖旧值；`extra_fields` 合并而非覆盖；内容无变化直接 return 0。
@@ -126,6 +136,7 @@ GSC 磅单有「率」与「值」两套扣点字段，**只有「值」（UDEC 
 - **`.bat` 中文编码**：cmd 按 GBK 逐行读，UTF-8 中文会乱码拆断。bat 用纯 ASCII 英文 + CRLF 最稳。
 - **git 换行**：`.gitattributes` 统一 `.py/.sh/.md/requirements/.env.example` 为 LF，`.bat` 为 CRLF，图片/数据库/exe/zip 为 binary。
 - **8788 端口占用**：外部自动化会不定期拉起服务，重启前先查端口，避免双进程导致定时任务跑两遍。
+- **WorkBuddy 内置 Python 会被重置**：`~/.workbuddy/binaries/python/versions/3.13.12` 更新时会清空 `site-packages`（requests/certifi/openpyxl 全没）。旧进程仍在跑时 HTTPS 会报 `Could not find a suitable TLS CA certificate bundle, invalid path: ...certifi\cacert.pem`。依赖装在系统 Python（如 `C:\Python\Python314`），`start.bat` / `launcher.py` 均用 `import requests, openpyxl` 校验挑解释器，缺依赖的会被跳过。
 - **dialog 居中**：全局 `* { margin:0 }` 会破坏原生 `<dialog>` 的 `margin:auto` 居中，任何 dialog 需显式 `margin:auto`。
 
 ## 9. 前端交互经验
@@ -146,6 +157,7 @@ GSC 磅单有「率」与「值」两套扣点字段，**只有「值」（UDEC 
 
 ## 11. 数据安全约定
 
-- `.env`、`gsc_orders.db`、`images/`、`logs/`、`*.xlsx`、`gsc_core/session_cookie.json` 均已 gitignore，切勿提交。
-- 客户公司名、手机号、UUID 等敏感信息不写入 docs/README（历史提交里 golden_snapshot 曾含客户名，已脱敏）。
+- `.env`、`gsc_orders.db`、`images/`、`logs/`（含 `auth.json` / `sessions.json` / `auth_rsa.pem` / `auth_lockout.json`）、`.gsc_cookie_key`、`*.xlsx`、`gsc_core/session_cookie.json` 均已 gitignore，切勿提交。
+- 客户公司名、手机号、车牌、单号、合同号、平台域名等敏感信息不写入源码 / 测试 / docs / README；运行时真实值统一放 `.env`（`GSC_BASE_URL`、`GSC_SETTLE_BUYER_SHORT`、`GSC_SETTLE_MILL_SHORT`、`GSC_DELIVERY_BUYER`、`GSC_DELIVERY_ADDR`、`GSC_DEFAULT_CONTRACT_NO`），代码内只保留通用占位与示例数据。
+- `tests/fixtures/golden_snapshot.json` 含真实磅单数据（车牌 / 单号 / 金额），已移出仓库并加入 `.gitignore`，本地用 `python tests/test_golden.py --update` 生成。
 - 改表结构/批量改数据前先备份到 `logs/db-backups/`（勿放根目录），保留 5 份。

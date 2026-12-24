@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f4f6fb">
+<title>GSC 平台 · 完成对账</title>
+<link rel="stylesheet" href="/common.css">
+<script>if(window.self!==window.top){document.documentElement.classList.add('embedded');}</script>
+<style>
+  /* 公共样式见 /common.css，本页只保留「完成对账」专属样式 */
+  body { -webkit-tap-highlight-color: transparent; }
+  button, .btn { touch-action: manipulation; }
+  .page-head h1 { display: flex; align-items: center; gap: 9px; }
+  .page-head h1 .pg-ico {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: var(--green-soft, #e8f8f0); color: var(--green, #18a058);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 700;
+  }
+
+  /* ===== 顶部统计 ===== */
+  .stats-bar {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px; margin-bottom: 16px;
+  }
+  .stat {
+    min-width: 0; background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow-sm);
+  }
+  .stat .num {
+    font-size: 22px; font-weight: 600; line-height: 1.2;
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  }
+  .stat .num.time { font-size: 14px; padding-top: 5px; line-height: 1.4; }
+  .stat .label { font-size: 12px; color: var(--text-2); margin-top: 3px; }
+  .stat .sub {
+    font-size: 11px; color: var(--text-3); margin-top: 3px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .stat.hl .num { color: var(--primary); }
+
+  /* ===== 日历与标记 ===== */
+  .cal-card { margin-bottom: 16px; transition: border-color .15s, box-shadow .15s; }
+  .cal-card.editing { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft), var(--shadow-sm); }
+  .cal-card .card-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap;
+  }
+  .cal-card .card-head .btn { font-size: 12px; padding: 7px 13px; flex-shrink: 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 18px;
+    min-width: 0;
+  }
+  .card-head { margin-bottom: 12px; }
+  .card-head h2 { font-size: 15px; font-weight: 600; }
+  .card-head .desc { font-size: 12px; color: var(--text-2); margin-top: 3px; line-height: 1.6; }
+
+  /* ---- 日历 ---- */
+  .cal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+  }
+  .cal-nav { display: flex; align-items: center; gap: 6px; }
+  .cal-arrow {
+    width: 30px; height: 30px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--card);
+    color: var(--text-2); font-size: 15px; line-height: 1; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: all .15s; font-family: inherit;
+  }
+  .cal-arrow:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+  .cal-title {
+    font-size: 15px; font-weight: 600; min-width: 108px; text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .cal-today {
+    font-size: 12px; color: var(--primary); background: var(--primary-soft);
+    border: none; border-radius: 7px; padding: 5px 10px; cursor: pointer;
+    font-family: inherit;
+  }
+  .cal-today:hover { background: #e2ecff; }
+
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+  .cal-wd {
+    text-align: center; font-size: 11px; color: var(--text-3);
+    padding: 3px 0 5px; font-weight: 500;
+  }
+  .day {
+    position: relative; min-height: 56px; border-radius: 10px;
+    border: 1px solid transparent; background: #fafbfc;
+    padding: 5px 6px 4px; cursor: pointer; user-select: none;
+    display: flex; flex-direction: column; justify-content: space-between;
+    transition: border-color .12s, box-shadow .12s, background .12s;
+    outline: none;
+  }
+  .day:hover { border-color: var(--border-strong); }
+  .day:focus-visible { box-shadow: 0 0 0 2px var(--primary); }
+  /* 展示态不可点；进入编辑态才可按日期选择范围 */
+  .day:not(.pick) { cursor: default; }
+  .day:not(.pick):hover { border-color: transparent; }
+  .day.other { background: transparent; cursor: default; opacity: .38; }
+  .day.other:hover { border-color: transparent; }
+  .day .dnum {
+    font-size: 12px; font-weight: 500; line-height: 20px;
+    font-variant-numeric: tabular-nums; color: var(--text);
+    width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .day.today .dnum { background: var(--primary); color: #fff; border-radius: 50%; font-weight: 600; }
+  .day.mk { background: #eef4ff; }
+  .day.sel { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary); }
+  .pills { display: flex; gap: 3px; flex-wrap: wrap; min-height: 16px; }
+  .day-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+  .mtime {
+    font-size: 9px; line-height: 1.25; color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .pill {
+    font-size: 10px; line-height: 16px; padding: 0 4px; border-radius: 4px;
+    font-weight: 600;
+  }
+  .pill.done { background: #dbe8ff; color: #2453c4; }
+
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px;
+    font-size: 11px; color: var(--text-2);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+  .sw.done { background: #dbe8ff; border: 1px solid #b9cffb; }
+  .sw.today { background: var(--primary); border-radius: 50%; width: 9px; height: 9px; margin: 0 1px; }
+
+  /* ---- 标记操作区 ---- */
+  .mark-panel {
+    margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);
+    display: none; flex-direction: column; gap: 10px;
+  }
+  .cal-card.editing .mark-panel { display: flex; }
+  .date-field { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
+  .date-field .df-label { font-weight: 500; color: var(--text); }
+  .date-field .hint { font-size: 11px; color: var(--text-3); }
+  .rd-picker { position: relative; }
+  .rd-trigger {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: #fff; cursor: pointer; font-family: inherit; color: var(--text);
+    font-size: 12px; transition: border-color .15s, box-shadow .15s;
+  }
+  .rd-trigger:hover { border-color: var(--border-strong); }
+  .rd-picker.open .rd-trigger {
+    border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft);
+  }
+  .rd-ico { font-size: 13px; line-height: 1; }
+  .rd-value { font-weight: 500; font-variant-numeric: tabular-nums; }
+  .rd-caret { font-size: 10px; color: var(--text-3); }
+
+  /* ---- 自定义日历弹窗（样式与「木片预约」日期弹窗一致） ---- */
+  .date-popup {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 100;
+    width: 280px; background: #fff; border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow-md);
+    padding: 14px; display: none;
+  }
+  .date-popup.show { display: block; animation: fadeIn .18s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+  .date-popup .dp-head {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;
+  }
+  .date-popup .dp-title { font-size: 14px; font-weight: 600; color: var(--text); }
+  .date-popup .dp-nav {
+    width: 28px; height: 28px; border: none; background: transparent;
+    border-radius: 6px; cursor: pointer; font-size: 15px; color: var(--text-2);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .date-popup .dp-nav:hover { background: #f2f3f5; color: var(--text); }
+  .date-popup .dp-week {
+    display: grid; grid-template-columns: repeat(7, 1fr); text-align: center;
+    font-size: 11px; color: var(--text-2); margin-bottom: 4px;
+  }
+  .date-popup .dp-days {
+    display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 30px; gap: 0;
+  }
+  .date-popup .dp-day {
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; color: var(--text); border-radius: 6px;
+    cursor: pointer; user-select: none; transition: background .12s;
+  }
+  .date-popup .dp-day:hover { background: #f2f3f5; }
+  .date-popup .dp-day.empty { cursor: default; }
+  .date-popup .dp-day.empty:hover { background: transparent; }
+  .date-popup .dp-day.today { color: var(--primary); font-weight: 600; }
+  .date-popup .dp-day.today:hover { background: #f2f3f5; }
+  .date-popup .dp-day.selected { background: var(--primary); color: #fff; font-weight: 600; }
+  .date-popup .dp-day.selected:hover { background: var(--primary-hover); }
+  .date-popup .dp-day:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .date-popup .dp-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+  }
+  .date-popup .dp-selected { font-size: 12px; color: var(--text-2); }
+  .date-popup .dp-selected b { color: var(--primary); }
+  .date-popup .dp-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .date-popup .dp-clear {
+    font-size: 12px; color: var(--primary); cursor: pointer;
+    border: none; background: none; padding: 4px 6px;
+  }
+  .date-popup .dp-clear:hover { opacity: .8; }
+  .date-popup .dp-apply {
+    font-size: 12px; color: #fff; background: var(--primary); cursor: pointer;
+    border: none; padding: 5px 12px; border-radius: 6px;
+  }
+  .date-popup .dp-apply:hover { background: var(--primary-hover); }
+  .date-popup .dp-apply:disabled { opacity: .4; cursor: default; background: var(--primary); }
+  .sel-line {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-2);
+  }
+  .sel-line b { color: var(--text); font-weight: 600; }
+  .sel-line .placeholder { color: var(--text-3); }
+  .link-btn {
+    background: none; border: none; color: var(--primary); font-size: 12px;
+    cursor: pointer; padding: 2px 4px; font-family: inherit;
+  }
+  .link-btn:hover { text-decoration: underline; }
+  .mark-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .mark-actions .btn { font-size: 12px; padding: 7px 13px; }
+  .mark-actions .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .msg { font-size: 12px; min-height: 16px; }
+  .msg.err { color: var(--red); }
+  .msg:empty { display: none; }
+
+  .dir-badge {
+    display: inline-flex; align-items: center; font-size: 11px; font-weight: 600;
+    line-height: 19px; padding: 0 7px; border-radius: 5px; white-space: nowrap;
+  }
+  .dir-badge.down { background: #e3edff; color: #2453c4; }
+  .dir-badge.up { background: #efe6ff; color: #6436c7; }
+
+  /* ===== 导出日志 ===== */
+  .logs-card { padding: 18px; }
+  .logs-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; margin-bottom: 10px;
+  }
+  .log-filters {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .log-filters select, .log-filters input {
+    padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: 8px;
+    background: var(--card); color: var(--text); font-size: 12px;
+    font-family: inherit; outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  .log-filters select:focus, .log-filters input:focus {
+    border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft);
+  }
+  .log-filters input { width: 132px; }
+  .log-filters .btn { font-size: 12px; padding: 7px 12px; }
+  .log-msg { font-size: 12px; margin-bottom: 8px; }
+  .log-msg.err { color: var(--red); }
+  .log-msg:empty { display: none; }
+
+  .tbl-wrap { border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    text-align: left; padding: 9px 12px; font-size: 11px; font-weight: 600;
+    color: var(--text-2); background: #f7f8fa; letter-spacing: .3px;
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  tbody td {
+    padding: 11px 12px; border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fafbfc; }
+  .time-main { font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .time-sub { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .user-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .user-avatar {
+    width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+    background: var(--primary-soft); color: var(--primary);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600;
+  }
+  .user-text { min-width: 0; }
+  .user-name { font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .user-account { font-size: 11px; color: var(--text-3); }
+  .range-text { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip {
+    display: inline-block; font-size: 11px; line-height: 19px; padding: 0 7px;
+    border-radius: 5px; background: #f2f4f7; color: var(--text-2);
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .chip.supplier { background: var(--violet-soft); color: var(--violet); }
+  .muted { color: var(--text-3); font-size: 12px; }
+  .filename {
+    font-size: 11px; color: var(--text-3); margin-top: 4px; line-height: 1.5;
+    word-break: break-all;
+  }
+  .row-count { font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .empty-cell { text-align: center; color: var(--text-2); padding: 40px 12px !important; font-size: 13px; }
+
+  .pager {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; margin-top: 12px; font-size: 12px; color: var(--text-2);
+    flex-wrap: wrap;
+  }
+  .pager .pg-btns { display: flex; gap: 6px; }
+  .pg-btn {
+    padding: 5px 11px; border: 1px solid var(--border-strong); border-radius: 7px;
+    background: var(--card); color: var(--text); font-size: 12px;
+    cursor: pointer; font-family: inherit; transition: all .15s;
+  }
+  .pg-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+  .pg-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  @media (max-width: 720px) {
+    .logs-head { flex-direction: column; }
+    .log-filters { width: 100%; }
+    .log-filters input { flex: 1 1 140px; width: auto; min-width: 0; }
+    .tbl-wrap { border: none; border-radius: 0; overflow: visible; }
+    table, tbody { display: block; width: 100%; }
+    thead { display: none; }
+    tbody tr {
+      display: grid; grid-template-columns: 1fr auto; gap: 9px 10px;
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 13px; margin-bottom: 10px; background: var(--card);
+      box-shadow: var(--shadow-sm);
+    }
+    tbody tr:hover { background: var(--card); }
+    tbody td { padding: 0; border: none; min-width: 0; }
+    tbody td::before {
+      content: attr(data-label); display: block; font-size: 10px;
+      color: var(--text-3); margin-bottom: 2px; font-weight: 500;
+    }
+    td.c-time { grid-column: 1 / 2; }
+    td.c-dir { grid-column: 2 / 3; text-align: right; }
+    td.c-dir::before { display: none; }
+    td.c-user, td.c-range, td.c-scope, td.c-rows { grid-column: 1 / 3; }
+    td.c-user::before { display: none; }
+    .range-text { white-space: normal; }
+    .empty-cell { padding: 26px 10px !important; }
+    tbody tr:has(.empty-cell) { display: block; }
+  }
+  @media (max-width: 480px) {
+    .card, .logs-card { padding: 14px; }
+    .day { min-height: 48px; padding: 4px 4px 3px; }
+    .day .dnum { font-size: 11px; width: 18px; height: 18px; }
+    .pill { font-size: 9px; padding: 0 3px; line-height: 14px; }
+    .cal-title { min-width: 92px; font-size: 14px; }
+    .stats-bar { gap: 6px; }
+    .stat { padding: 10px 10px; }
+    .stat .num { font-size: 19px; }
+    .stat .label { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-head">
+    <div>
+      <h1><span class="pg-ico">✓</span>完成对账</h1>
+      <div class="crumbs">标记已对账的日期范围（上下游同时对账），并查看每次导出对账单的操作留痕</div>
+    </div>
+  </div>
+
+  <!-- 顶部统计 -->
+  <div class="stats-bar">
+    <div class="stat hl">
+      <div class="num" id="statMarkedDays">0</div>
+      <div class="label">已对账天数</div>
+      <div class="sub" id="statMarkedSub">暂无标记</div>
+    </div>
+    <div class="stat">
+      <div class="num" id="statTotalExports">0</div>
+      <div class="label">导出记录总数</div>
+      <div class="sub" id="statExportSub">下游 0 · 上游 0</div>
+    </div>
+    <div class="stat">
+      <div class="num time" id="statLastExport">—</div>
+      <div class="label">最近一次导出</div>
+      <div class="sub" id="statLastSub">暂无导出记录</div>
+    </div>
+  </div>
+
+  <!-- 对账日历 + 标记 -->
+  <div class="card cal-card">
+      <div class="card-head">
+        <div>
+          <h2>对账日历</h2>
+          <div class="desc">展示已对账日期及对账日期（格内小字，上游 / 下游同时对账）。需要修改时点击「编辑」，选好对账日期与日期范围即可标记或取消标记。</div>
+        </div>
+        <button class="btn" type="button" id="btnEdit" aria-pressed="false" onclick="toggleEdit()">编辑</button>
+      </div>
+
+      <div class="cal-head">
+        <div class="cal-nav">
+          <button class="cal-arrow" type="button" onclick="shiftMonth(-1)" aria-label="上个月">‹</button>
+          <div class="cal-title" id="calTitle">—</div>
+          <button class="cal-arrow" type="button" onclick="shiftMonth(1)" aria-label="下个月">›</button>
+        </div>
+        <button class="cal-today" type="button" onclick="gotoToday()">回到本月</button>
+      </div>
+
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="legend">
+        <span><i class="sw done"></i>已对账</span>
+        <span><i class="sw today"></i>今天</span>
+      </div>
+
+      <div class="mark-panel">
+        <div class="date-field">
+          <span class="df-label" id="rdLabel">对账日期</span>
+          <div class="rd-picker" id="rdPicker">
+            <button class="rd-trigger" type="button" id="rdTrigger" onclick="toggleRdPicker(event)"
+                    aria-haspopup="dialog" aria-expanded="false" aria-labelledby="rdLabel">
+              <span class="rd-ico" aria-hidden="true">📅</span>
+              <span class="rd-value" id="rdValue">—</span>
+              <span class="rd-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="date-popup" id="rdPopup" role="dialog" aria-label="选择对账日期">
+              <div class="dp-head">
+                <button class="dp-nav" type="button" onclick="rdShiftMonth(-1)" aria-label="上个月">‹</button>
+                <span class="dp-title" id="rdTitle"></span>
+                <button class="dp-nav" type="button" onclick="rdShiftMonth(1)" aria-label="下个月">›</button>
+              </div>
+              <div class="dp-week">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="dp-days" id="rdDays"></div>
+              <div class="dp-foot">
+                <span class="dp-selected" id="rdSelected">未选择</span>
+                <div class="dp-actions">
+                  <button class="dp-clear" type="button" onclick="rdPickToday(event)">今天</button>
+                  <button class="dp-apply" type="button" id="rdApply" onclick="rdApply()">确定</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <span class="hint">标记后该范围各天都显示此对账日期</span>
+        </div>
+        <div class="sel-line">
+          <span id="selText" class="placeholder">点击日历选择起始日期（可再点一天选范围）</span>
+          <button class="link-btn" type="button" id="btnClearSel" onclick="clearSelection()" style="visibility:hidden;">清除选择</button>
+        </div>
+        <div class="mark-actions">
+          <button class="btn primary" type="button" id="btnMark" onclick="doMark('mark')" disabled>标记已对账</button>
+          <button class="btn" type="button" id="btnUnmark" onclick="doMark('unmark')" disabled>取消所选标记</button>
+        </div>
+        <div class="msg" id="markMsg"></div>
+      </div>
+  </div>
+
+  <!-- 导出日志 -->
+  <div class="card logs-card">
+    <div class="logs-head">
+      <div>
+        <h2>导出日志</h2>
+        <div class="desc">记录谁在什么时候导出了什么范围的上游 / 下游对账单（导出成功且有条数时自动记录）。</div>
+      </div>
+    </div>
+    <!-- 筛选单独一行 -->
+    <div class="log-filters">
+      <select id="logDir" onchange="applyLogFilter()" aria-label="按类型筛选">
+        <option value="">全部类型</option>
+        <option value="downstream">下游对账单</option>
+        <option value="upstream">上游对账单</option>
+      </select>
+      <input id="logKeyword" type="text" placeholder="搜索操作人、供应商"
+             onkeydown="if(event.key==='Enter'){applyLogFilter();}" aria-label="搜索操作人、供应商">
+      <button class="btn" type="button" onclick="applyLogFilter()">查询</button>
+      <button class="btn" type="button" onclick="resetLogFilter()">重置</button>
+    </div>
+    <div class="log-msg" id="logMsg"></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>导出时间</th>
+            <th>操作人</th>
+            <th>类型</th>
+            <th>对账日期范围</th>
+            <th>导出范围</th>
+            <th>条数</th>
+          </tr>
+        </thead>
+        <tbody id="logRows">
+          <tr><td colspan="6" class="empty-cell">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="pager">
+      <span id="pagerInfo">—</span>
+      <div class="pg-btns">
+        <button class="pg-btn" type="button" id="pgPrev" onclick="gotoLogPage(logState.page - 1)">上一页</button>
+        <button class="pg-btn" type="button" id="pgNext" onclick="gotoLogPage(logState.page + 1)">下一页</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== 工具 ====================
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+const pad2 = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const utcOf = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const fmtSlash = s => (s ? String(s).replace(/-/g, '/') : '');
+function fmtRange(ds, de) {
+  if (!ds && !de) return '未指定';
+  if (!ds) return fmtSlash(de);
+  if (!de) return fmtSlash(ds);
+  if (ds === de) return fmtSlash(ds);
+  return `${fmtSlash(ds)} ~ ${fmtSlash(de)}`;
+}
+function daysBetween(a, b) {
+  return Math.round((utcOf(b) - utcOf(a)) / 86400000) + 1;
+}
+const DIR_LABEL = { downstream: '下游对账单', upstream: '上游对账单' };
+
+// ==================== 状态 ====================
+const TODAY = new Date();
+const TODAY_STR = ymd(TODAY);
+let viewYear = TODAY.getFullYear();
+let viewMonth = TODAY.getMonth();
+let editMode = false;     // false = 展示态（默认），true = 编辑态（可点选日期标记）
+let selStart = '';
+let selEnd = '';
+let reconcileDate = '';   // 对账日期（已确认值，YYYY-MM-DD）
+let rdSel = '';           // 弹窗内临时选中的对账日期
+let rdYear = null, rdMonth = null;
+let rdOpen = false;
+
+let marksDays = {};       // { 'YYYY-MM-DD': { marked_by, marked_nickname, marked_at, ... } }
+let marksSummary = { days: 0, first_day: '', last_day: '' };
+
+const logState = {
+  page: 1, pagesize: 10, pages: 1, total: 0,
+  direction: '', keyword: '', items: [], stats: {}
+};
+
+// ==================== 日历渲染 ====================
+function selectedRange() {
+  if (!selStart) return { s: '', e: '' };
+  let s = selStart, e = selEnd || selStart;
+  if (e < s) { const t = s; s = e; e = t; }
+  return { s, e };
+}
+
+function renderCalendar() {
+  document.getElementById('calTitle').textContent = `${viewYear}年${viewMonth + 1}月`;
+  const first = new Date(viewYear, viewMonth, 1);
+  const offset = (first.getDay() + 6) % 7;           // 周一为一周第一天
+  const start = new Date(viewYear, viewMonth, 1 - offset);
+  const { s, e } = editMode ? selectedRange() : { s: '', e: '' };
+
+  let html = '';
+  ['一', '二', '三', '四', '五', '六', '日'].forEach(w => {
+    html += `<div class="cal-wd">${w}</div>`;
+  });
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const ds = ymd(d);
+    const inMonth = d.getMonth() === viewMonth;
+    const m = marksDays[ds] || null;
+    const cls = ['day'];
+    if (!inMonth) cls.push('other');
+    if (ds === TODAY_STR) cls.push('today');
+    if (m) cls.push('mk');
+    if (s && e && ds >= s && ds <= e && inMonth) cls.push('sel');
+    const pickable = editMode && inMonth;
+    if (pickable) cls.push('pick');
+
+    const reconciled = m ? (m.reconciled_on || '') : '';
+    const when = reconciled ? fmtMonthDay(reconciled) : '';
+    const tip = m
+      ? `对账日期：${reconciled || '—'} · 标记人：${m.marked_nickname || m.marked_by || '—'} · 操作时间：${m.marked_at || '—'}`
+      : '';
+    const foot = m
+      ? `<span class="day-foot" title="${escapeHtml(tip)}">
+           <span class="pill done">已</span>
+           <span class="mtime">${when ? '对账 ' + escapeHtml(when) : ''}</span>
+         </span>`
+      : '<span class="pills"></span>';
+    const aria = `${ds}${m ? ' 已对账，对账日期 ' + reconciled : ''}`;
+    html += !inMonth
+      ? `<div class="${cls.join(' ')}" aria-hidden="true">
+           <span class="dnum">${d.getDate()}</span>
+         </div>`
+      : pickable
+      ? `<div class="${cls.join(' ')}" role="button" tabindex="0" data-day="${ds}"
+             aria-label="${escapeHtml(aria)}" onclick="pickDay('${ds}')"
+             onkeydown="dayKey(event,'${ds}')">
+           <span class="dnum">${d.getDate()}</span>
+           ${foot}
+         </div>`
+      : `<div class="${cls.join(' ')}" aria-label="${escapeHtml(aria)}">
+           <span class="dnum">${d.getDate()}</span>
+           ${foot}
+         </div>`;
+  }
+  document.getElementById('calGrid').innerHTML = html;
+}
+
+function fmtMonthDay(s) {
+  if (!s) return '';
+  // 'YYYY-MM-DD' -> 'MM-DD'
+  return s.length >= 10 ? s.slice(5, 10) : s;
+}
+
+function dayKey(ev, ds) {
+  if (ev.key === 'Enter' || ev.key === ' ') {
+    ev.preventDefault();
+    pickDay(ds);
+  }
+}
+
+function pickDay(ds) {
+  if (!editMode) return;
+  if (!selStart || (selStart && selEnd)) {
+    selStart = ds; selEnd = '';
+  } else if (selStart === ds && !selEnd) {
+    selEnd = ds;                                 // 二次点同一天 = 单日范围
+  } else if (ds < selStart) {
+    selEnd = selStart; selStart = ds;
+  } else {
+    selEnd = ds;
+  }
+  // 自动读取所选范围里已填充的对账日期：范围里有已标记日期则带入（优先靠前的）；
+  // 整个范围都未标记时，对账日期回到当天
+  const { s: rs, e: re } = selectedRange();
+  let existed = '';
+  let t = rs;
+  for (let i = 0; t && t <= re && i < 400; i++, t = addOneDay(t)) {
+    const mk = marksDays[t];
+    if (mk && mk.reconciled_on) { existed = mk.reconciled_on; break; }
+  }
+  reconcileDate = existed || TODAY_STR;
+  rdSel = reconcileDate;
+  syncRdUI();
+  setMarkMsg('');
+  renderCalendar();
+  renderSelectionUI();
+}
+
+function addOneDay(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + 1));
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+}
+
+function toggleEdit() {
+  setEditMode(!editMode);
+}
+
+function setEditMode(on) {
+  editMode = !!on;
+  selStart = ''; selEnd = '';
+  setMarkMsg('');
+  if (editMode) {
+    // 进入编辑态尚未选范围：对账日期从当天开始
+    reconcileDate = TODAY_STR;
+    rdSel = reconcileDate;
+    syncRdUI();
+  } else {
+    closeRdPicker();
+  }
+  const card = document.querySelector('.cal-card');
+  if (card) card.classList.toggle('editing', editMode);
+  const btn = document.getElementById('btnEdit');
+  if (btn) {
+    btn.textContent = editMode ? '完成' : '编辑';
+    btn.setAttribute('aria-pressed', editMode ? 'true' : 'false');
+    btn.classList.toggle('primary', editMode);
+  }
+  renderCalendar();
+  renderSelectionUI();
+}
+
+function clearSelection() {
+  selStart = ''; selEnd = '';
+  reconcileDate = TODAY_STR;   // 没有选中范围时对账日期回到当天
+  rdSel = reconcileDate;
+  syncRdUI();
+  setMarkMsg('');
+  renderCalendar();
+  renderSelectionUI();
+}
+
+function shiftMonth(delta) {
+  let m = viewMonth + delta, y = viewYear;
+  if (m < 0) { m = 11; y--; }
+  if (m > 11) { m = 0; y++; }
+  viewMonth = m; viewYear = y;
+  renderCalendar();
+}
+
+function gotoToday() {
+  viewYear = TODAY.getFullYear();
+  viewMonth = TODAY.getMonth();
+  renderCalendar();
+}
+
+function renderSelectionUI() {
+  const { s, e } = selectedRange();
+  const el = document.getElementById('selText');
+  if (s) {
+    const days = daysBetween(s, e);
+    el.classList.remove('placeholder');
+    el.innerHTML = `已选范围：<b>${escapeHtml(fmtRange(s, e))}</b> · ${days} 天`;
+  } else {
+    el.classList.add('placeholder');
+    el.textContent = '点击日历选择起始日期（可再点一天选范围）';
+  }
+  document.getElementById('btnMark').disabled = !s;
+  document.getElementById('btnUnmark').disabled = !s;
+  document.getElementById('btnClearSel').style.visibility = s ? 'visible' : 'hidden';
+}
+
+function setMarkMsg(text) {
+  const el = document.getElementById('markMsg');
+  el.textContent = text || '';
+  el.className = 'msg' + (text ? ' err' : '');
+}
+
+// ==================== 对账日期选择器（与木片预约同款日历弹窗） ====================
+function fmtDateDots(s) { return s ? String(s).replace(/-/g, '/') : '—'; }
+
+function syncRdUI() {
+  const val = document.getElementById('rdValue');
+  if (val) val.textContent = reconcileDate ? fmtDateDots(reconcileDate) : '请选择';
+}
+
+function toggleRdPicker(e) {
+  if (e) e.stopPropagation();
+  if (rdOpen) { closeRdPicker(); return; }
+  // 打开时自动读取当前已填的对账日期，定位并高亮该月
+  rdSel = reconcileDate || TODAY_STR;
+  const [y, m] = rdSel.split('-');
+  rdYear = parseInt(y, 10); rdMonth = parseInt(m, 10) - 1;
+  renderRdCalendar();
+  rdOpen = true;
+  document.getElementById('rdPopup').classList.add('show');
+  document.getElementById('rdPicker').classList.add('open');
+  document.getElementById('rdTrigger').setAttribute('aria-expanded', 'true');
+}
+
+function closeRdPicker() {
+  rdOpen = false;
+  const popup = document.getElementById('rdPopup');
+  if (popup) popup.classList.remove('show');
+  const picker = document.getElementById('rdPicker');
+  if (picker) picker.classList.remove('open');
+  const trigger = document.getElementById('rdTrigger');
+  if (trigger) trigger.setAttribute('aria-expanded', 'false');
+}
+
+function renderRdCalendar() {
+  if (rdYear === null || rdMonth === null) {
+    const base = (reconcileDate || TODAY_STR).split('-');
+    rdYear = parseInt(base[0], 10); rdMonth = parseInt(base[1], 10) - 1;
+  }
+  document.getElementById('rdTitle').textContent = `${rdYear}年${rdMonth + 1}月`;
+  const first = new Date(rdYear, rdMonth, 1);
+  const startWeek = first.getDay();
+  const daysInMonth = new Date(rdYear, rdMonth + 1, 0).getDate();
+  let html = '';
+  for (let i = 0; i < startWeek; i++) html += '<div class="dp-day empty"></div>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ds = `${rdYear}-${pad2(rdMonth + 1)}-${pad2(d)}`;
+    let cls = 'dp-day';
+    if (rdSel === ds) cls += ' selected';
+    else if (ds === TODAY_STR) cls += ' today';
+    html += `<div class="${cls}" role="button" tabindex="0" aria-label="${ds}"
+                 onclick="rdPick('${ds}')"
+                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();rdPick('${ds}');}">${d}</div>`;
+  }
+  document.getElementById('rdDays').innerHTML = html;
+  document.getElementById('rdSelected').innerHTML = rdSel
+    ? `已选 <b>${fmtDateDots(rdSel)}</b>` : '未选择';
+  document.getElementById('rdApply').disabled = !rdSel;
+}
+
+function rdShiftMonth(delta) {
+  if (rdMonth === null) renderRdCalendar();
+  rdMonth += delta;
+  if (rdMonth < 0) { rdMonth = 11; rdYear--; }
+  if (rdMonth > 11) { rdMonth = 0; rdYear++; }
+  renderRdCalendar();
+}
+
+function rdPick(ds) {
+  rdSel = ds;
+  renderRdCalendar();
+}
+
+function rdPickToday(e) {
+  if (e) e.stopPropagation();
+  reconcileDate = TODAY_STR;
+  syncRdUI();
+  closeRdPicker();
+}
+
+function rdApply() {
+  if (!rdSel) return;
+  reconcileDate = rdSel;
+  syncRdUI();
+  closeRdPicker();
+}
+
+// 点击弹窗外部关闭
+document.addEventListener('click', e => {
+  if (!rdOpen) return;
+  const picker = document.getElementById('rdPicker');
+  if (picker && !picker.contains(e.target) && e.target.isConnected) closeRdPicker();
+});
+
+// ==================== 标记操作 ====================
+function doMark(action) {
+  const { s, e } = selectedRange();
+  if (!s) { setMarkMsg('请先在日历上选择日期'); return; }
+  const reconciledOn = action === 'mark' ? reconcileDate : '';
+  if (action === 'mark' && !reconciledOn) {
+    setMarkMsg('请选择对账日期');
+    return;
+  }
+  const btn = document.getElementById(action === 'mark' ? 'btnMark' : 'btnUnmark');
+  btn.disabled = true;
+  fetch('/api/reconcile/mark', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date_start: s, date_end: e, action, reconciled_on: reconciledOn })
+  }).then(r => r.json()).then(d => {
+    if (d.ok) {
+      loadMarks();
+      setEditMode(false);          // 保存后回到展示态
+      reconcileDate = TODAY_STR;
+      syncRdUI();
+    } else {
+      setMarkMsg(d.message || d.error || '操作失败');
+    }
+  }).catch(err => {
+    setMarkMsg('请求失败：' + err.message);
+  }).finally(() => {
+    renderSelectionUI();
+  });
+}
+
+// ==================== 已对账数据 ====================
+function loadMarks() {
+  return fetch('/api/reconcile/marks').then(r => r.json()).then(d => {
+    marksDays = d.days || {};
+    marksSummary = d.summary || { days: 0, first_day: '', last_day: '' };
+    renderCalendar();
+    renderStats();
+  }).catch(() => {});
+}
+
+// ==================== 统计 ====================
+function renderStats() {
+  const m = marksSummary || {};
+  document.getElementById('statMarkedDays').textContent = m.days || 0;
+  document.getElementById('statMarkedSub').textContent = m.days
+    ? `${fmtSlash(m.first_day)} ~ ${fmtSlash(m.last_day)}`
+    : '暂无标记';
+
+  const st = logState.stats || {};
+  document.getElementById('statTotalExports').textContent = st.total || 0;
+  document.getElementById('statExportSub').textContent =
+    `下游 ${st.downstream || 0} · 上游 ${st.upstream || 0}`;
+  document.getElementById('statLastExport').textContent = st.last_export_at || '—';
+  document.getElementById('statLastSub').textContent = st.last_export_at
+    ? '最近一次成功导出对账单' : '暂无导出记录';
+}
+
+// ==================== 导出日志 ====================
+function setLogMsg(text) {
+  document.getElementById('logMsg').textContent = text || '';
+  document.getElementById('logMsg').className = 'log-msg' + (text ? ' err' : '');
+}
+
+function loadLogs(page) {
+  if (page) logState.page = page;
+  const params = new URLSearchParams({ page: logState.page, pagesize: logState.pagesize });
+  if (logState.direction) params.set('direction', logState.direction);
+  if (logState.keyword) params.set('keyword', logState.keyword);
+  return fetch('/api/reconcile/logs?' + params.toString()).then(r => r.json()).then(d => {
+    if (d.error) { setLogMsg(d.error); return; }
+    setLogMsg('');
+    logState.items = d.items || [];
+    logState.total = d.total || 0;
+    logState.pages = d.pages || 1;
+    logState.stats = d.stats || {};
+    logState.page = d.page || 1;
+    renderLogs();
+    renderStats();
+  }).catch(err => setLogMsg('日志加载失败：' + err.message));
+}
+
+function applyLogFilter() {
+  logState.direction = document.getElementById('logDir').value;
+  logState.keyword = document.getElementById('logKeyword').value.trim();
+  loadLogs(1);
+}
+
+function resetLogFilter() {
+  document.getElementById('logDir').value = '';
+  document.getElementById('logKeyword').value = '';
+  logState.direction = '';
+  logState.keyword = '';
+  loadLogs(1);
+}
+
+function gotoLogPage(p) {
+  if (p < 1 || p > logState.pages || p === logState.page) return;
+  loadLogs(p);
+}
+
+function scopeChips(d) {
+  const chips = [];
+  if (d.supplier_name) chips.push(`<span class="chip supplier">乙方：${escapeHtml(d.supplier_name)}</span>`);
+  if (d.period_no !== null && d.period_no !== undefined && d.period_no !== '') {
+    chips.push(`<span class="chip">第 ${escapeHtml(d.period_no)} 期</span>`);
+  }
+  if (d.product_type) chips.push(`<span class="chip">品类：${escapeHtml(d.product_type)}</span>`);
+  if (d.bill_status) chips.push(`<span class="chip">状态：${escapeHtml(d.bill_status)}</span>`);
+  if (d.keyword) chips.push(`<span class="chip">关键词：${escapeHtml(d.keyword)}</span>`);
+  if (d.date_type && d.date_type !== 'pound') {
+    chips.push(`<span class="chip">按${escapeHtml(d.date_type_label || '录单日期')}</span>`);
+  }
+  if (!chips.length) return '<span class="muted">全部已完成订单</span>';
+  return `<div class="chips">${chips.join('')}</div>`;
+}
+
+function renderLogs() {
+  const tbody = document.getElementById('logRows');
+  // 按导出时间倒序（新→旧）；同一秒内按 id 倒序，保证刚生成的记录排最前
+  const items = (logState.items || []).slice().sort((a, b) => {
+    const ta = String(a.created_at || ''), tb = String(b.created_at || '');
+    if (ta !== tb) return tb.localeCompare(ta);
+    return (Number(b.id) || 0) - (Number(a.id) || 0);
+  });
+  if (!items.length) {
+    const hasFilter = !!(logState.direction || logState.keyword);
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${hasFilter
+      ? '没有符合条件的导出记录，试试换个筛选条件'
+      : '暂无导出日志，去「木片预约」导出对账单后会自动记录在这里'}</td></tr>`;
+  } else {
+    tbody.innerHTML = items.map(d => {
+      const down = d.direction === 'downstream';
+      const nick = d.nickname || d.username || '未知';
+      const initial = String(nick).trim().charAt(0) || '用';
+      const t = d.created_at || '';
+      const fname = d.filename
+        ? `<div class="filename" title="${escapeHtml(d.filename)}">${escapeHtml(d.filename)}</div>` : '';
+      return `
+        <tr>
+          <td class="c-time" data-label="导出时间">
+            <div class="time-main">${escapeHtml(t.slice(0, 10))}</div>
+            <div class="time-sub">${escapeHtml(t.slice(11))}</div>
+          </td>
+          <td class="c-user" data-label="操作人">
+            <div class="user-cell">
+              <span class="user-avatar" aria-hidden="true">${escapeHtml(initial)}</span>
+              <div class="user-text">
+                <div class="user-name">${escapeHtml(nick)}</div>
+                <div class="user-account">@${escapeHtml(d.username || '')}</div>
+              </div>
+            </div>
+          </td>
+          <td class="c-dir" data-label="类型">
+            <span class="dir-badge ${down ? 'down' : 'up'}">${escapeHtml(d.direction_label || DIR_LABEL[d.direction] || '')}</span>
+          </td>
+          <td class="c-range" data-label="对账日期范围">
+            <div class="range-text">${escapeHtml(fmtRange(d.date_start, d.date_end))}</div>
+          </td>
+          <td class="c-scope" data-label="导出范围">
+            ${scopeChips(d)}${fname}
+          </td>
+          <td class="c-rows" data-label="条数">
+            <span class="row-count">共 ${Number(d.row_count) || 0} 笔</span>
+          </td>
+        </tr>`;
+    }).join('');
+  }
+  document.getElementById('pagerInfo').textContent = logState.total
+    ? `第 ${logState.page} / ${logState.pages} 页 · 共 ${logState.total} 条导出记录`
+    : '共 0 条导出记录';
+  document.getElementById('pgPrev').disabled = logState.page <= 1;
+  document.getElementById('pgNext').disabled = logState.page >= logState.pages;
+}
+
+// ==================== 自动刷新（切回本面板 / 页面重新可见） ====================
+function reloadAll() {
+  loadMarks();
+  loadLogs();
+}
+window.addEventListener('message', e => {
+  if (e.data && e.data.type === 'gsc:visibility' && e.data.visible) reloadAll();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) reloadAll();
+});
+
+// 初始化
+reconcileDate = TODAY_STR;
+syncRdUI();
+renderCalendar();
+renderSelectionUI();
+loadMarks();
+loadLogs(1);
+</script>
+</body>
+</html>

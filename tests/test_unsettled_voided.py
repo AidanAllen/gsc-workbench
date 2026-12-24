@@ -1,6 +1,6 @@
 """作废单退出未结算重抓队列（统一同步实测发现，S4.5 的一部分）。
 
-现象：YKTPre2026120600111 状态 5、带 CANCELTIME（作废处理），结算列永远为空，
+现象：某作废单（状态 5、带 CANCELTIME（作废处理））结算列永远为空，
 每轮都被 unsettled_pound_orders() 捞出来重抓一次，直到 30 天账龄到期；
 回执里的 unsettled_left 因此永远 ≥ 1，灰度收敛判断无法归零。
 
@@ -9,7 +9,6 @@
 用法：python tests/test_unsettled_voided.py
 """
 
-import json
 import os
 import sqlite3
 import sys

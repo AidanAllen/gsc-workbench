@@ -38,7 +38,7 @@ PHOTO_DOWNLOAD_API = "/api/BP/EIS/v1.0/imagedownload/getimagefile"
 #
 # 说明：GSC「净重」= 毛重 - 皮重，对应裸字段 NETWEIGHT。
 # 【勿用 SOURCEID_NETWEIGHT 当净重】它是「结算净重」：结算后 = UDEC3 结算重量
-# （例 MP202611270014：NETWEIGHT=34.08，SOURCEID_NETWEIGHT=18.049），
+# （例：某磅单 NETWEIGHT=34.08，SOURCEID_NETWEIGHT=18.049），
 # 只有未结算时才恰好等于 毛重-皮重。NETWEIGHT 未结算时为 0，此时用 毛重-皮重 兜底。
 #
 # 【扣点字段口径 · 务必区分「率」和「值」】

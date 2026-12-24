@@ -93,6 +93,8 @@
     border-radius: 8px; font-size: 13px;
   }
   .err.show { display: flex; }
+  /* 被挤下线 / 被踢等「非输错密码」的提示：用琥珀色，区别于红色错误 */
+  .err.notice { background: var(--amber-soft); color: var(--amber); }
 
   @media (max-width: 480px) {
     body { padding: 14px; align-items: flex-start; padding-top: 12vh; }
@@ -133,12 +135,32 @@ const btn = document.getElementById('btn-login');
 
 function showErr(msg) {
   errBox.textContent = msg;
+  errBox.classList.remove('notice');   // 输错/网络错误回到红色样式
   errBox.classList.add('show');
 }
 
 function clearErr() {
-  errBox.classList.remove('show');
+  errBox.classList.remove('show', 'notice');
 }
+
+// 会话被动失效原因提示：账号并发上限 3 台，第 4 台登录后最早的会被挤下线
+const REASON_TEXT = {
+  evicted: '该账号已在其他设备登录（最多同时 3 台），当前设备已被挤下线',
+  kicked: '当前登录已被管理员强制下线，请重新登录',
+  ip_changed: '网络环境（IP）发生变化，请重新登录',
+  expired: '登录状态已过期，请重新登录',
+  account_removed: '账号已不存在，请联系管理员',
+};
+(function () {
+  const reason = new URLSearchParams(location.search).get('reason');
+  const text = REASON_TEXT[reason];
+  if (text) {
+    errBox.textContent = text;
+    errBox.classList.add('show', 'notice');
+  }
+  // 清掉地址栏参数，避免刷新后重复提示
+  if (reason) history.replaceState(null, '', '/login');
+})();
 
 // 已登录则直接进入工作台
 fetch('/api/auth/whoami').then(r => r.json()).then(d => {

@@ -2,6 +2,7 @@
 
 import os
 
+from gsc_core import reconcile
 from gsc_core.common import GROUPS, IMAGE_DIR, IMAGE_EXTS, query_orders
 from gsc_core.deduct import (
     DEDUCT_LABELS, BAMBOO_DEDUCT_FIELDS, WOOD_EXTRA_DEDUCT,
@@ -73,16 +74,33 @@ def list_photos(bill_code, *sub_dirs):
             if f.lower().endswith(IMAGE_EXTS)]
 
 
+def _pound_day(row):
+    """订单的磅单日期（track_pound.enter_time 前 10 位），无磅单/无时间为空串。"""
+    pound = row.get("_pound") or {}
+    return (pound.get("enter_time") or "")[:10]
+
+
 def query_orders_page(group=None, keyword=None, status=None, enter_date_start=None,
                       enter_date_end=None, product_type=None, page=1, pagesize=20,
-                      date_type=None):
+                      date_type=None, reconciled=None):
     """列表页一页数据，以及两个分组在该筛选下的数量角标。
 
     不带分组查一次即可同时得出两者；角标不受当前分组限制，所以切换 tab 时都能看到数量。
     date_type 指定日期范围按「录单」（create，默认）还是「磅单」（pound）取。
+    reconciled 仅作用于「已完成」分组：yes = 磅单日期已被标记为已对账，
+    no = 磅单日期未标记（含无磅单）；其他分组不受该筛选影响。
     """
     rows = query_orders(None, keyword, status, enter_date_start, enter_date_end,
                         product_type, date_type)
+    if reconciled in ("yes", "no"):
+        marked = reconcile.marked_days()
+
+        def _hit(row):
+            return _pound_day(row) in marked
+
+        want = reconciled == "yes"
+        rows = [r for r in rows
+                if r["group_name"] != "已完成" or _hit(r) == want]
     stats = dict.fromkeys(GROUPS, 0)
     for r in rows:
         if r["group_name"] in stats:

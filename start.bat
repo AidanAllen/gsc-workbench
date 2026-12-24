@@ -12,9 +12,23 @@ echo   Log: logs\web.log
 echo Close this window to stop the server.
 echo.
 
-set PYTHON_EXE=python
-if exist "%USERPROFILE%\.workbuddy\binaries\python\versions\3.13.12\python.exe" set PYTHON_EXE=%USERPROFILE%\.workbuddy\binaries\python\versions\3.13.12\python.exe
+REM Pick the first interpreter that can import requests + openpyxl (same order
+REM as launcher.py), so a refreshed WorkBuddy Python without deps is skipped.
+set "PYTHON_EXE="
+if defined GSC_PYTHON call :try "%GSC_PYTHON%"
+if not defined PYTHON_EXE call :try "%USERPROFILE%\.workbuddy\binaries\python\versions\3.13.12\python.exe"
+if not defined PYTHON_EXE call :try "python"
+if not defined PYTHON_EXE call :try "C:\Python\Python314\python.exe"
 
+if not defined PYTHON_EXE (
+  echo [START FAILED] No Python interpreter with requests + openpyxl found.
+  echo   Run: python -m pip install -r requirements.txt
+  echo   Or set GSC_PYTHON to a usable python.exe
+  pause
+  exit /b 1
+)
+
+echo   Python: %PYTHON_EXE%
 "%PYTHON_EXE%" -u web\app.py --port %PORT% >> logs\web.log 2>&1
 if errorlevel 1 (
   echo.
@@ -22,3 +36,13 @@ if errorlevel 1 (
   powershell -NoProfile -Command "Get-Content logs\web.log -Tail 15 -Encoding UTF8"
   pause
 )
+exit /b 0
+
+:try
+if "%~1"=="" exit /b 0
+if not exist "%~1" (
+  where "%~1" >nul 2>&1 || exit /b 0
+)
+"%~1" -c "import requests, openpyxl" >nul 2>&1 || exit /b 0
+set "PYTHON_EXE=%~1"
+exit /b 0

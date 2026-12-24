@@ -1,13 +1,15 @@
 """统一 Web 服务入口：预约单 / 定时任务 / 接口测试 三个面板，单端口。
 
 路由（业务逻辑见同目录的 *_service.py，这里只做分发）：
-- GET  /、/orders、/scheduler、/test      页面
+- GET  /、/orders、/reconcile、/scheduler、/test、/config、/users  页面
 - GET  /common.css                      四页共用样式
 - GET  /photos/<订单号>/[license/]<文件名>  照片
 - GET  /api/orders                        预约单列表（分页 + 分组角标）
 - GET  /api/order/<id>                    预约单详情（含驾驶证照片）
 - GET  /api/track/<id>                    供货跟踪（电子磅单）
 - GET  /api/export                        按筛选导出 Excel（format=duizhang|settlement）
+- GET  /api/reconcile/logs|marks          完成对账：导出日志 / 已对账日期
+- POST /api/reconcile/mark                标记 / 取消已对账日期范围（上下游同时）
 - GET  /api/tasks、/api/tasks/logs        定时任务状态与日志
 - POST /api/tasks/start|stop|run_once|cron|logs/clear
 - GET  /api/scheduler_stats               数据量统计
@@ -44,13 +46,16 @@ from gsc_core.common import (
     skip_summary,
 )
 from gsc_core.http_utils import BaseHandler, serve_photo
-from web import auth_service, orders_service, scheduler_service, session_service
+from web import (
+    auth_service, orders_service, reconcile_service, scheduler_service, session_service,
+)
 
 _WEB_DIR = os.path.dirname(os.path.abspath(__file__))
 PAGES = {
     "/": "index.html",
     "/index.html": "index.html",
     "/orders": "orders_page.html",
+    "/reconcile": "reconcile_page.html",
     "/scheduler": "scheduler_page.html",
     "/test": "test_page.html",
     "/config": "config_page.html",
@@ -58,10 +63,11 @@ PAGES = {
     "/login": "login.html",
 }
 
-# 普通用户（非管理员）仅可访问木片预约页面及其数据接口
-_USER_PAGES = {"/", "/orders"}
+# 普通用户（非管理员）可访问：木片预约、完成对账页面及其数据接口
+_USER_PAGES = {"/", "/orders", "/reconcile"}
 _USER_API_PREFIXES = (
     "/api/orders", "/api/order/", "/api/track/", "/api/export", "/api/status",
+    "/api/reconcile",
 )
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -113,11 +119,14 @@ class Handler(BaseHandler):
         sess = auth_service.validate_session(token, self._client_addr(), headers)
 
         if sess is None:
+            # 带上失效原因：被挤下线 / 被踢 / IP 变化 / 过期，前端据此给出准确提示
+            reason = auth_service.end_reason(token)
             if self._is_api(path):
-                self._send({"error": "unauthorized", "redirect": "/login"}, 401)
+                self._send({"error": "unauthorized", "reason": reason,
+                            "redirect": "/login"}, 401)
             else:
                 self.send_response(302)
-                self.send_header("Location", "/login")
+                self.send_header("Location", "/login" + (f"?reason={reason}" if reason else ""))
                 self.send_header("Content-Length", "0")
                 self.end_headers()
             return False, None
@@ -186,7 +195,7 @@ class Handler(BaseHandler):
             token = auth_service.extract_token(headers)
             sess = auth_service.validate_session(token, self._client_addr(), headers)
             if sess is None:
-                self._send({"ok": False})
+                self._send({"ok": False, "reason": auth_service.end_reason(token)})
             else:
                 profile = auth_service.get_profile(sess.get("username")) or {}
                 self._send({"ok": True, "username": sess.get("username"),
@@ -347,7 +356,10 @@ class Handler(BaseHandler):
         if path == "/api/orders":
             page = int(qs.get("page", ["1"])[0])
             pagesize = int(qs.get("pagesize", ["20"])[0])
-            result = orders_service.query_orders_page(page=page, pagesize=pagesize, **_filters(qs))
+            result = orders_service.query_orders_page(
+                page=page, pagesize=pagesize,
+                reconciled=qs.get("reconciled", [""])[0] or None,
+                **_filters(qs))
             result.update(page=page, pagesize=pagesize)
             self._send(result)
             return
@@ -365,8 +377,9 @@ class Handler(BaseHandler):
                 org = org or session_service.cached_org_name()
                 export_excel.set_company_name(org)
 
-                # 结算单：按选中的上游供应商决定乙方名、单价减价与合同编号。
-                party_b, price_adjust, contract_no = None, None, None
+                # 结算单：按选中的上游供应商决定乙方名、简称、单价减价与合同编号。
+                party_b, party_short, price_adjust, contract_no = None, None, None, None
+                period_no = None
                 if fmt == "settlement" and qs.get("supplierId"):
                     try:
                         sid = int(qs.get("supplierId", [""])[0])
@@ -374,6 +387,8 @@ class Handler(BaseHandler):
                                          if s["id"] == sid), None)
                         if supplier:
                             party_b = supplier["company_name"]
+                            # 文件名供方段优先用配置的「简称」，未填回退公司全称
+                            party_short = supplier.get("short_name") or party_b
                             price_adjust = supplier["price_adjust"]
                             contract_no = supplier.get("contract_no")
                     except (TypeError, ValueError):
@@ -387,6 +402,7 @@ class Handler(BaseHandler):
                     except (TypeError, ValueError):
                         period_no = 1
                     buf, filename, count = build(**_filters(qs), party_b=party_b,
+                                                 party_short=party_short,
                                                  price_adjust=price_adjust,
                                                  contract_no=contract_no,
                                                  period_no=period_no)
@@ -400,6 +416,20 @@ class Handler(BaseHandler):
             if count <= 0:
                 self._send({"error": "没有获取到数据，请检查筛选条件后重试。"}, 200)
                 return
+            # 对账留痕：记录谁在什么时候导出了什么范围的上游 / 下游对账单。
+            # 日志失败不能影响导出本身，异常仅打印。
+            try:
+                username = (sess or {}).get("username") or ""
+                profile = auth_service.get_profile(username) or {}
+                reconcile_service.record_export(
+                    username, profile.get("nickname") or "",
+                    "upstream" if fmt == "settlement" else "downstream",
+                    _filters(qs),
+                    supplier_name=party_b or "",
+                    period_no=period_no if fmt == "settlement" else None,
+                    filename=filename, row_count=count)
+            except Exception as e:
+                print(f"[reconcile] 记录导出日志失败：{e}", flush=True)
             self._send_bytes(buf.getvalue(), filename, XLSX_TYPE)
             return
 
@@ -468,6 +498,28 @@ class Handler(BaseHandler):
             })
             return
 
+        if path == "/api/reconcile/logs":
+            # 完成对账：导出日志（谁 / 何时 / 哪类 / 什么范围）
+            try:
+                page = int(qs.get("page", ["1"])[0])
+                pagesize = int(qs.get("pagesize", ["10"])[0])
+            except ValueError:
+                page, pagesize = 1, 10
+            result = reconcile_service.get_logs(
+                page=page, pagesize=pagesize,
+                direction=qs.get("direction", [""])[0] or None,
+                keyword=qs.get("keyword", [""])[0] or None)
+            if result.get("error"):
+                self._send({"error": result["error"]}, 400)
+                return
+            self._send(result)
+            return
+
+        if path == "/api/reconcile/marks":
+            # 完成对账：已对账日期（逐日标记 + 天数汇总，上下游不区分）
+            self._send(reconcile_service.get_marks())
+            return
+
         if path == "/api/scheduler_stats":
             self._send(db_stats())
             return
@@ -476,7 +528,7 @@ class Handler(BaseHandler):
             # 导出弹窗专用：普通用户也需要选供应商导出对账单，但 /api/suppliers
             # 是管理员接口。此路径落在 /api/export 白名单内，只暴露导出所需字段。
             self._send({"suppliers": [
-                {k: s[k] for k in ("id", "company_name", "supply_type",
+                {k: s[k] for k in ("id", "company_name", "short_name", "supply_type",
                                    "price_adjust", "contract_no")}
                 for s in list_suppliers()
             ]})
@@ -490,7 +542,10 @@ class Handler(BaseHandler):
         if path == "/api/users":
             self._send({"users": auth_service.list_users(),
                         "sessions": auth_service.list_active_sessions(),
-                        "current": (sess or {}).get("username")})
+                        "current": (sess or {}).get("username"),
+                        # 当前会话的 sid：前端据此只锁定「本机」那一条，同账号其他设备仍可踢
+                        "current_sid": auth_service.session_sid(
+                            auth_service.extract_token(self._headers()))})
             return
 
         if path == "/api/status":
@@ -571,19 +626,35 @@ class Handler(BaseHandler):
             return
 
         if path == "/api/users/kick":
-            # 强制下线（踢出）指定用户的全部会话。管理员专属；不能踢自己或最后一个管理员。
+            # 强制下线：sid 为空 -> 踢该用户全部会话；sid 指定 -> 只踢那一台设备。
+            # 允许踢「自己账号在别处的登录」（多端场景常见），但当前这台会话不可踢。
             target = (req.get("username") or "").strip()
+            sid = (req.get("sid") or "").strip()
             if not target:
                 self._send({"ok": False, "message": "缺少目标用户"}, 400)
                 return
-            if target == current_user:
-                self._send({"ok": False, "message": "不能踢出当前登录账号"}, 400)
+            current_sid = auth_service.session_sid(
+                auth_service.extract_token(self._headers()))
+            if not sid:
+                # 整账号踢出会连当前设备一起下线，故仅允许踢别人
+                if target == current_user:
+                    self._send({"ok": False,
+                                "message": "不能踢出当前登录账号；如需下线自己的其他设备，请点该会话的「踢出」"}, 400)
+                    return
+                if auth_service.is_admin(target) and auth_service.count_admins() <= 1:
+                    self._send({"ok": False, "message": "不能踢出最后一个管理员"}, 400)
+                    return
+            else:
+                # 指定单条会话：踢到自己当前这条会把自己搞下线，其它都放行
+                if target == current_user and sid == current_sid:
+                    self._send({"ok": False, "message": "不能踢出当前会话"}, 400)
+                    return
+            n = auth_service.kick_user_sessions(target, sid or None)
+            if sid and not n:
+                self._send({"ok": False, "message": "该会话已失效，请刷新列表"})
                 return
-            if auth_service.is_admin(target) and auth_service.count_admins() <= 1:
-                self._send({"ok": False, "message": "不能踢出最后一个管理员"}, 400)
-                return
-            n = auth_service.kick_user_sessions(target)
-            self._send({"ok": True, "message": f"已强制下线「{target}」的 {n} 个会话"})
+            where = "该会话" if sid else f"{n} 个会话"
+            self._send({"ok": True, "message": f"已强制下线「{target}」的{where}"})
             return
 
         if path.startswith("/api/tasks/"):
@@ -623,7 +694,8 @@ class Handler(BaseHandler):
             ok, msg = save_supplier(req.get("company_name"),
                                     req.get("supply_type"), supplier_id=sid,
                                     contract_no=req.get("contract_no"),
-                                    icon_char=req.get("icon_char"))
+                                    icon_char=req.get("icon_char"),
+                                    short_name=req.get("short_name"))
             self._send({"ok": ok, "message": msg}, 200 if ok else 400)
             return
 
@@ -641,6 +713,18 @@ class Handler(BaseHandler):
             ok, msg = save_supply_type(req.get("supply_type"),
                                        req.get("price_adjust"))
             self._send({"ok": ok, "message": msg}, 200 if ok else 400)
+            return
+
+        if path == "/api/reconcile/mark":
+            # 标记 / 取消标记已对账日期范围（记录操作人）
+            profile = auth_service.get_profile(current_user) or {}
+            ok, msg, n = reconcile_service.set_mark(
+                req.get("date_start"), req.get("date_end"),
+                req.get("action", "mark"),
+                current_user or "", profile.get("nickname") or "",
+                reconciled_on=req.get("reconciled_on") or "")
+            self._send({"ok": ok, "message": msg, "affected_days": n},
+                       200 if ok else 400)
             return
 
         if path == "/api/probe":

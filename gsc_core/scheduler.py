@@ -16,15 +16,6 @@
 
 from datetime import datetime, timedelta
 
-# 各字段的取值范围与名称
-_FIELD_RANGES = {
-    "minute": (0, 59),
-    "hour": (0, 23),
-    "day": (1, 31),
-    "month": (1, 12),
-    "weekday": (0, 6),
-}
-
 
 class CronError(ValueError):
     pass
