@@ -33,11 +33,13 @@ services:
     environment:
       TZ: Asia/Shanghai
       GSC_HOST: 0.0.0.0
-      # 应用以 appuser（uid / gid 1000）运行；容器入口脚本在 root 启动时会自动把
-      # 挂载卷 ./data、./images 的属主修正为 1000 再降权，一般无需手工 chown。
-      # 如外部强制指定 user: "1000:1000" 启动，则需先执行 chown -R 1000:1000 data images。
+      # 应用以 appuser（1000:1001，对应 fnOS 的 admin 用户）运行；容器入口脚本在
+      # root 启动时会自动把挂载卷 ./data、./images 属主修正为 1000:1001 再降权，
+      # 一般无需手工 chown。如外部强制指定 user: "1000:1001" 启动，则需先执行
+      # chown -R 1000:1001 data images。
+      # PUID / PGID 仅作说明（容器内实际属主由 Dockerfile + 入口脚本固定为上值）。
       PUID: "1000"
-      PGID: "1000"
+      PGID: "1001"
     ports:
       - "${GSC_BIND_ADDR:-127.0.0.1}:${GSC_PORT:-8788}:8788"
     # —— 代理在「宿主机」时启用下面这段：让容器内 host.docker.internal 解析到宿主机 ——

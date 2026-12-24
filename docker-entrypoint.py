@@ -1,12 +1,13 @@
 """容器入口：以 root 启动时自动修正挂载卷属主，再降权为 appuser 运行。
 
 背景：在 fnOS / 群晖等 NAS 上用 root 执行 docker-compose 时，宿主机 ./data、./images
-常被建成 root 属主（uid 0），而应用以非 root 的 appuser（uid 1000）运行，直接写库 /
-存照片会报 Permission denied。这里在每次容器启动、且当前为 root 时：
+常被建成 root 属主（uid 0），而应用以非 root 的 appuser（1000:1001，对应 fnOS 的
+admin 用户）运行，直接写库 / 存照片会报 Permission denied。这里在每次容器启动、
+且当前为 root 时：
 
 1. 把 /app/data、/app/images 下属主不是 appuser 的条目改成 appuser（只改属主，
    不动内容；已是 appuser 的条目直接跳过，重复启动无副作用）；
-2. 降权到 appuser（uid/gid 1000）后 exec 原命令（CMD）。
+2. 降权到 appuser（1000:1001）后 exec 原命令（CMD）。
 
 以非 root 启动（如 compose 里显式写了 user:）则不做任何处理，直接 exec 原命令。
 """

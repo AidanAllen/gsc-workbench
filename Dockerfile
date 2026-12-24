@@ -65,17 +65,20 @@ RUN mkdir -p /app/data/logs /app/images
 #   NAS 上检出的文件可能只给 root（如 600 / 700），不处理时 appuser 启动会报
 #   "python: can't open file '/app/web/app.py': [Errno 13] Permission denied"；
 # - /app/data、/app/images 是构建期兜底属主；运行期 compose 挂载的宿主机 ./data、
-#   ./images 由 docker-entrypoint.py 在 root 启动时自动修正为 appuser 属主再降权。
-RUN useradd --create-home --uid 1000 appuser \
-    && chown -R appuser:appuser \
+#   ./images 由 docker-entrypoint.py 在 root 启动时自动修正为 appuser 属主再降权；
+# - 属主固定为 1000:1001，对应 fnOS NAS 上的 admin 用户（admin:x:1000:1001:...），
+#   这样挂载卷里应用写出的库 / 日志 / 照片在 NAS 文件管理里仍归 admin 所有。
+RUN (getent group 1001 >/dev/null || groupadd --gid 1001 appuser) \
+    && useradd --create-home --uid 1000 --gid 1001 appuser \
+    && chown -R 1000:1001 \
         /app/gsc_core /app/web /app/crawler /app/assets /app/docker-entrypoint.py \
         /app/data /app/images \
     && chmod -R a+rX /app/gsc_core /app/web /app/crawler /app/assets
 
 # 容器本身以 root 启动只为让入口脚本能修正挂载卷属主（NAS 上 ./data、./images
-# 常属于 root），入口脚本随即降权到 appuser（uid 1000）再启动应用；
-# 应用进程本身始终以非 root 运行。若外部强制 user: 1000:1000 启动，入口脚本
-# 检测到非 root 会跳过 chown 直接运行（此时挂载卷需自行 chown 为 1000）。
+# 常属于 root），入口脚本随即降权到 appuser（1000:1001）再启动应用；
+# 应用进程本身始终以非 root 运行。若外部强制 user: 1000:1001 启动，入口脚本
+# 检测到非 root 会跳过 chown 直接运行（此时挂载卷需自行 chown 为 1000:1001）。
 USER root
 
 EXPOSE 8788
