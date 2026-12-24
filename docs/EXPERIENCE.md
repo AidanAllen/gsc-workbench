@@ -130,7 +130,7 @@ GSC 磅单有「率」与「值」两套扣点字段，**只有「值」（UDEC 
 ## 8. 环境与进程
 
 - **两个 Python 分工**：本机 Python 3.14 有 tkinter 无 openpyxl（跑面板/exe UI）；WorkBuddy 内置 3.13.12 有 requests/openpyxl 无 tkinter（跑服务）。`find_server_python()` 按 `start.bat` 顺序探测。
-- **HTTP_PROXY 陷阱**：WorkBuddy 终端注入 `HTTP_PROXY`，从该终端启动的服务所有 GSC 请求走本机代理，照片拖几分钟、偶发 502。`http_sso._new_session()` 默认 `trust_env=False` 直连。
+- **HTTP_PROXY 陷阱**：WorkBuddy 终端注入 `HTTP_PROXY`，从该终端启动的服务所有 GSC 请求走本机代理，照片拖几分钟、偶发 502。`http_sso._new_session()` 默认 `trust_env=False` 直连；需要代理时在 `.env` 用 `GSC_USE_PROXY` 直接填地址（如 `http://127.0.0.1:7890` / `socks5://127.0.0.1:7890`，支持省略 `http://` 前缀）。
 - **进程被回收**：从 agent 后台会话启动的服务/面板会随会话结束被回收。长期驻留必须用户自己双击 exe 或勾「开机自启」，不能依赖 agent 后台进程。
 - **改 Python 代码后必须重启 8788**（模块启动时加载）；HTML/CSS/JS 静态文件直接读盘，无需重启（加 `?v=` 强制不走缓存）。
 - **`.bat` 中文编码**：cmd 按 GBK 逐行读，UTF-8 中文会乱码拆断。bat 用纯 ASCII 英文 + CRLF 最稳。
@@ -150,7 +150,7 @@ GSC 磅单有「率」与「值」两套扣点字段，**只有「值」（UDEC 
 ## 10. 测试体系
 
 - `tests/` 是独立脚本（非 pytest/unittest），`python tests/xxx.py` 单跑，靠 `check()` + 退出码判定。
-- 11 个纯逻辑测试 + 3 个 golden 基准测试。
+- 15 个纯逻辑测试 + 3 个 golden 基准测试。
 - **golden 基准语义**：只增不减、不被改写——记录丢失/字段清空=失败；字段被改写=警告；空值回填/新增=放行。
 - 基准会随生产库业务数据漂移（结算回填、源端修正），跑出「改写」警告先逐条甄别，确认正确才 `--update`，不要盲目刷新。
 - **无 CI**，改动后需手动执行测试。

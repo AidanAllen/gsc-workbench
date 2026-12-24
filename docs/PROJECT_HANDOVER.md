@@ -36,7 +36,7 @@
    GSC_BASE_URL=<GSC 平台地址，如 http://gsc.example.com:3905>
    ```
 
-   **用户 ID 无需填写**：登录后自动从 GSC `userinfos/data` 接口获取。`GSC_USE_PROXY` 保持留空即直连（推荐）。
+   **用户 ID 无需填写**：登录后自动从 GSC `userinfos/data` 接口获取。`GSC_USE_PROXY` 留空即直连（推荐）；需要代理时直接填地址（如 `http://127.0.0.1:7890`）。
    > 导出相关可选配置（不填则用通用占位）：`GSC_SETTLE_BUYER_SHORT` / `GSC_SETTLE_MILL_SHORT`（结算单文件名里的需方 / 纸厂简称）、`GSC_DELIVERY_BUYER` / `GSC_DELIVERY_ADDR`（每日送货单抬头）。
    > `.env` 含明文密码，已被 `.gitignore` 排除，**切勿提交或外发**。
 
@@ -75,7 +75,7 @@
 |---|---|---|
 | 面板能弹出但点「启动」失败 | exe 只是面板外壳；服务依赖项目目录内的 `web/app.py`、`gsc_core/`，以及外部装了依赖的 Python | 不要把 exe 单独拷出目录；用完整项目目录 |
 | 两个 Python 分工 | 本机 `Python 3.14` 有 `tkinter` 但没有 `openpyxl`；WorkBuddy 内置 `3.13.12` 有 `requests/openpyxl` 但没有 `tkinter` | 面板跑 3.14（或 exe 内嵌），服务跑带依赖的解释器；`find_server_python()` 按 `start.bat` 顺序探测 |
-| 同步极慢、照片每张拖几分钟、偶发 502 | 终端注入了 `HTTP_PROXY` 环境变量，GSC 请求走了本机代理 | `http_sso._new_session()` 默认 `trust_env=False` 直连；确需代理才在 `.env` 填 `GSC_USE_PROXY=1` |
+| 同步极慢、照片每张拖几分钟、偶发 502 | 终端注入了 `HTTP_PROXY` 环境变量，GSC 请求走了本机代理 | `http_sso._new_session()` 默认 `trust_env=False` 直连；确需代理才在 `.env` 的 `GSC_USE_PROXY` 填代理地址（如 `http://127.0.0.1:7890` / `socks5://127.0.0.1:7890`） |
 | 服务进程莫名消失 | 从 agent 后台会话启动的进程会随会话结束被回收 | 自己双击 exe，或勾「开机自启」，不要依赖后台会话 |
 | 8788 端口被占用 | 外部自动化脚本也会拉起服务 | 重启前先查端口占用，避免双进程导致定时任务跑两遍 |
 | `.bat` 中文乱码、`xxx 不是内部命令` | Windows cmd 按 GBK 逐行读，UTF-8 中文被拆断 | bat 用纯 ASCII 英文提示 + CRLF；`start.bat` 已按此处理 |
@@ -207,11 +207,12 @@
 
 `tests/` 是**独立脚本**（非 pytest / unittest），用 `python tests/xxx.py` 单跑，靠 `check()` + 退出码判定，需用带 `requests/openpyxl` 的解释器。
 
-**14 个纯逻辑测试**（临时库 / 占位数据，不碰生产库）：
+**15 个纯逻辑测试**（临时库 / 占位数据，不碰生产库）：
 
 ```bash
 python tests/test_deduct_mapping.py      # 扣点字段映射契约
 python tests/test_identity.py            # 用户 ID 自动注入
+python tests/test_proxy.py               # GSC_USE_PROXY 代理地址解析
 python tests/test_date_filter.py         # 日期筛选口径（录单 / 磅单）
 python tests/test_auth_sessions.py       # 多端会话上限 / 按会话踢出
 python tests/test_settlement_layout.py   # 结算单版式 + 导出文件名 + 供应商简称

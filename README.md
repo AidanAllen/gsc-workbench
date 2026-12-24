@@ -275,7 +275,7 @@ gsc-workbench/
 平台地址、导出业务名称等运行时配置统一放在 `.env`（见「快速开始」），不写进源码；`gsc_core/config.py` 集中了可调参数：`BASE_URL`（读 `.env` 的 `GSC_BASE_URL`）、请求超时 30 秒、数据库与照片目录路径。改配置无需触碰业务逻辑。
 
 - 状态码映射：`PREORDERSTATUS` 1=未取号、2=已取号、3=已入场、4=已完成；进行中 = `[1,2,3,7]`，已完成 = `[4,5,6]`。
-- 代理：`.env` 里 `GSC_USE_PROXY=1` 表示请求走系统 / 环境代理，默认直连。从带 `HTTP_PROXY` 的终端启动时若误走本机代理，单张照片可能拖几分钟甚至 502，一轮刷新会像卡死——遇到这种情况显式直连即可。
+- 代理：`.env` 里 `GSC_USE_PROXY` 直接填写代理地址即可让 GSC 请求走代理，如 `http://127.0.0.1:7890`、`socks5://127.0.0.1:7890`（socks5 需装 `PySocks`）；留空 / `0` 为强制直连（默认，推荐）。旧写法 `1` 仍兼容，表示跟随系统 / 环境变量代理。从带 `HTTP_PROXY` 的终端启动时若误走本机代理，单张照片可能拖几分钟甚至 502，一轮刷新会像卡死——遇到这种情况显式直连即可。
 
 ---
 
@@ -365,6 +365,7 @@ sqlId: 6db5f9d8-7693-4efa-a79b-b2cf2da08e8b（YKT_BAMBOO_INSPECTION）
 ```bash
 python tests/test_deduct_mapping.py       # 扣点字段映射
 python tests/test_identity.py             # 用户 ID 自动注入（无需 .env 配置）
+python tests/test_proxy.py                # GSC_USE_PROXY 代理地址解析（http/socks5/省略协议）
 python tests/test_date_filter.py          # 日期筛选口径（录单 / 磅单）
 python tests/test_auth_sessions.py        # 多端会话上限 / 按会话踢出 / 失效原因
 python tests/test_settlement_layout.py    # 结算单版式 + 导出文件名 + 供应商简称

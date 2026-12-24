@@ -38,11 +38,25 @@ def _new_session():
 
     从带 HTTP_PROXY 的终端（如 WorkBuddy）启动服务时，GSC 请求会被本机代理转发：
     单张照片能拖几分钟、网关偶发 502，一轮刷新跑十几分钟像「卡死」。
-    GSC 与浪潮都是公网地址，直连即可；确需走代理时在 .env 配 GSC_USE_PROXY=1。
+    GSC 与浪潮都是公网地址，直连即可；确需走代理时在 .env 用 GSC_USE_PROXY
+    直接填代理地址，例如：
+        GSC_USE_PROXY=http://127.0.0.1:7890
+        GSC_USE_PROXY=socks5://127.0.0.1:7890   （需安装 PySocks）
+    留空 / 0 / false / off 为强制直连；旧写法 1 / true / yes / on 仍兼容，表示跟随
+    系统或环境变量代理。
     """
     s = requests.Session()
-    if config.env_value("GSC_USE_PROXY").lower() not in ("1", "true", "yes", "on"):
+    proxy = config.env_value("GSC_USE_PROXY").strip()
+    low = proxy.lower()
+    if not proxy or low in ("0", "false", "no", "off"):
         s.trust_env = False
+    elif low in ("1", "true", "yes", "on"):
+        pass  # 兼容旧开关：跟随系统 / 环境变量代理
+    else:
+        if "://" not in proxy:
+            proxy = "http://" + proxy
+        s.proxies = {"http": proxy, "https": proxy}
+        s.trust_env = False  # 只用显式配置的代理，不受环境变量 HTTP_PROXY 干扰
     return s
 
 

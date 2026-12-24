@@ -2,6 +2,7 @@
 requests>=2.28
 openpyxl>=3.1
 pycryptodome>=3.20    # crypto_protocol.py 的 AES/RSA 解密（import Crypto）；缺此包 gsc_core 无法 import
+PySocks>=1.7          # 可选：GSC_USE_PROXY 使用 socks5:// 代理时需要
 
 # 打包 exe 时才需要：scripts/build_exe.py 会检查并提示安装
 # pyinstaller>=6.0
