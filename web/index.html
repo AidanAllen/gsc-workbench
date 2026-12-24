@@ -340,8 +340,14 @@ const ROUTES = {
 // 角色由后端注入 <body data-role>，首帧即隐藏无权限导航，普通用户只见「木片预约」
 if (document.body.dataset.role !== 'admin') {
   document.querySelectorAll('[data-admin-only]').forEach(n => n.remove());
+  // 仅保留仍留在导航里的面板对应 iframe（普通用户为木片预约 + 完成对账），
+  // 不能写死只留 frame-orders，否则「完成对账」有入口却没有 iframe，切换后空白。
+  const allowedTabs = new Set(
+    Array.from(document.querySelectorAll('.nav-item')).map(n => n.dataset.target)
+  );
   document.querySelectorAll('.main iframe').forEach(f => {
-    if (f.id !== 'frame-orders') f.remove();
+    const tab = (f.id || '').replace(/^frame-/, '');
+    if (!allowedTabs.has(tab)) f.remove();
   });
 }
 // 手机端只有一个可见导航项时，底部标签栏没有意义，隐藏并把空间还给内容

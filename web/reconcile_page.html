@@ -9,7 +9,7 @@
 <script>if(window.self!==window.top){document.documentElement.classList.add('embedded');}</script>
 <style>
   /* 公共样式见 /common.css，本页只保留「完成对账」专属样式 */
-  body { -webkit-tap-highlight-color: transparent; }
+  body { -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
   button, .btn { touch-action: manipulation; }
   .page-head h1 { display: flex; align-items: center; gap: 9px; }
   .page-head h1 .pg-ico {
@@ -39,23 +39,40 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .stat.hl .num { color: var(--primary); }
+  #statLastSub { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 
-  /* ===== 日历与标记 ===== */
-  .cal-card { margin-bottom: 16px; transition: border-color .15s, box-shadow .15s; }
-  .cal-card.editing { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft), var(--shadow-sm); }
-  .cal-card .card-head {
-    display: flex; align-items: flex-start; justify-content: space-between;
-    gap: 10px; flex-wrap: wrap;
-  }
-  .cal-card .card-head .btn { font-size: 12px; padding: 7px 13px; flex-shrink: 0; }
+  /* ===== 卡片（对账日历、导出日志共用同一套结构与字号） ===== */
   .card {
     background: var(--card); border: 1px solid var(--border);
     border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 18px;
     min-width: 0;
   }
-  .card-head { margin-bottom: 12px; }
-  .card-head h2 { font-size: 15px; font-weight: 600; }
+  .card-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+  }
+  .card-head h2 { font-size: 15px; font-weight: 600; color: var(--text); }
   .card-head .desc { font-size: 12px; color: var(--text-2); margin-top: 3px; line-height: 1.6; }
+  /* 卡片内小号按钮统一尺寸：编辑、标记、筛选、分页 */
+  .card-head .btn, .mark-actions .btn, .log-filters .btn {
+    font-size: 12px; padding: 7px 13px;
+  }
+  /* 「编辑」按钮采用「回到本月」同款样式 */
+  .card-head .btn {
+    flex-shrink: 0; font-size: 12px; padding: 7px 11px;
+    color: var(--text-2); line-height: 1; font-weight: 400;
+  }
+  .card-head .btn.primary { color: #fff; font-weight: 500; }
+
+  /* ===== 日历与标记 ===== */
+  .cal-card { margin-bottom: 16px; transition: border-color .15s, box-shadow .15s; }
+  .cal-card.editing { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft), var(--shadow-sm); }
+
+  /* 消息行（标记区与日志区共用） */
+  .msg { font-size: 12px; min-height: 16px; }
+  .msg.err { color: var(--red); }
+  .msg:empty { display: none; }
+  .log-msg { margin-bottom: 8px; }
 
   /* ---- 日历 ---- */
   .cal-head {
@@ -63,9 +80,15 @@
     gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
   }
   .cal-nav { display: flex; align-items: center; gap: 6px; }
+  .cal-head-actions { display: flex; align-items: center; gap: 8px; }
+  .mobile-edit {
+    display: none; font-size: 12px; padding: 7px 11px;
+    color: var(--text-2); line-height: 1; font-weight: 400;
+  }
+  .mobile-edit.primary { color: #fff; font-weight: 500; }
   .cal-arrow {
     width: 30px; height: 30px; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--card);
+    border: 1px solid var(--border-strong); background: var(--card);
     color: var(--text-2); font-size: 15px; line-height: 1; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center;
     transition: all .15s; font-family: inherit;
@@ -74,13 +97,60 @@
   .cal-title {
     font-size: 15px; font-weight: 600; min-width: 108px; text-align: center;
     font-variant-numeric: tabular-nums;
+    cursor: pointer; border-radius: 7px; padding: 4px 6px;
+    transition: background .15s, color .15s;
   }
+  .cal-title:hover { background: var(--primary-soft); color: var(--primary); }
+  /* 月份标题 + 下拉箭头组合 */
+  .cal-month { position: relative; display: flex; align-items: center; gap: 1px; }
+  .cal-month-arrow {
+    width: 22px; height: 26px; border: none; background: transparent;
+    color: var(--text-3); font-size: 11px; line-height: 1; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 6px; transition: all .15s; font-family: inherit;
+  }
+  .cal-month-arrow:hover { background: var(--primary-soft); color: var(--primary); }
+  /* 月份快速选择：复用 .date-popup 日历弹窗样式 */
+  .date-popup .mp-months {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-auto-rows: 42px;
+    gap: 6px;
+  }
+  .date-popup .mp-months .mp-item {
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; color: var(--text); border-radius: 9px;
+    cursor: pointer; user-select: none; transition: all .14s;
+    border: 1px solid transparent; background: #f7f8fa;
+    font-family: inherit; gap: 1px; padding: 0;
+  }
+  .date-popup .mp-months .mp-item b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .date-popup .mp-months .mp-item i { font-style: normal; font-size: 11px; color: var(--text-3); }
+  .date-popup .mp-months .mp-item:hover {
+    background: var(--primary-soft); color: var(--primary);
+    border-color: var(--primary-soft);
+  }
+  .date-popup .mp-months .mp-item.cur {
+    background: var(--primary); color: #fff; font-weight: 600;
+    box-shadow: 0 3px 8px rgba(36, 83, 196, .28);
+  }
+  .date-popup .mp-months .mp-item.cur i { color: #fff; }
+  .date-popup .mp-months .mp-item.cur:hover { background: var(--primary-hover); }
+  .date-popup .mp-months .mp-item.today {
+    color: var(--primary); font-weight: 600;
+    background: var(--primary-soft);
+    border-color: var(--primary-soft);
+  }
+  #monthPopup .dp-title { margin: 0 auto; }
+  #monthPopup .dp-head { margin-bottom: 10px; }
   .cal-today {
-    font-size: 12px; color: var(--primary); background: var(--primary-soft);
-    border: none; border-radius: 7px; padding: 5px 10px; cursor: pointer;
-    font-family: inherit;
+    font-size: 12px; color: var(--text-2); background: var(--card);
+    border: 1px solid var(--border-strong); border-radius: 8px;
+    padding: 7px 11px; cursor: pointer;
+    font-family: inherit; transition: all .15s;
+    display: inline-flex; align-items: center; gap: 5px; line-height: 1;
   }
-  .cal-today:hover { background: #e2ecff; }
+  .cal-today:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
 
   .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
   .cal-wd {
@@ -109,6 +179,31 @@
   }
   .day.today .dnum { background: var(--primary); color: #fff; border-radius: 50%; font-weight: 600; }
   .day.mk { background: #eef4ff; }
+  /* 不同对账日期用不同颜色（rc0~rc7 由 reconciled_on 哈希分配） */
+  .day.rc0 { background: #eef2ff; }
+  .day.rc1 { background: #eafaf1; }
+  .day.rc2 { background: #fff4e6; }
+  .day.rc3 { background: #fdeef3; }
+  .day.rc4 { background: #e8f7f9; }
+  .day.rc5 { background: #f4f0ff; }
+  .day.rc6 { background: #fff9e6; }
+  .day.rc7 { background: #ecf6ee; }
+  .day.rc0 .mtime, .day.rc0 .mt-lbl { color: #4a5fd4; }
+  .day.rc1 .mtime, .day.rc1 .mt-lbl { color: #18a058; }
+  .day.rc2 .mtime, .day.rc2 .mt-lbl { color: #d97706; }
+  .day.rc3 .mtime, .day.rc3 .mt-lbl { color: #d4447c; }
+  .day.rc4 .mtime, .day.rc4 .mt-lbl { color: #0e93a6; }
+  .day.rc5 .mtime, .day.rc5 .mt-lbl { color: #7a4fd4; }
+  .day.rc6 .mtime, .day.rc6 .mt-lbl { color: #c08a00; }
+  .day.rc7 .mtime, .day.rc7 .mt-lbl { color: #2f9e6e; }
+  .day.rc0 .pill.done { background: #dbe4ff; color: #4a5fd4; }
+  .day.rc1 .pill.done { background: #d8f2e3; color: #18a058; }
+  .day.rc2 .pill.done { background: #ffe8cc; color: #d97706; }
+  .day.rc3 .pill.done { background: #fcdbe8; color: #d4447c; }
+  .day.rc4 .pill.done { background: #d2eef1; color: #0e93a6; }
+  .day.rc5 .pill.done { background: #e7dcff; color: #7a4fd4; }
+  .day.rc6 .pill.done { background: #fff0c4; color: #c08a00; }
+  .day.rc7 .pill.done { background: #d5efe0; color: #2f9e6e; }
   .day.sel { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary); }
   .pills { display: flex; gap: 3px; flex-wrap: wrap; min-height: 16px; }
   .day-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
@@ -120,7 +215,9 @@
     font-size: 10px; line-height: 16px; padding: 0 4px; border-radius: 4px;
     font-weight: 600;
   }
-  .pill.done { background: #dbe8ff; color: #2453c4; }
+  .pill.done { background: #e3edff; color: #2453c4; }
+  /* 「已」标签放在日期右上角，不再与对账日期小字纵向堆叠 */
+  .day .pill { position: absolute; top: 4px; right: 5px; }
 
   .legend {
     display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px;
@@ -128,7 +225,7 @@
   }
   .legend span { display: inline-flex; align-items: center; gap: 5px; }
   .sw { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
-  .sw.done { background: #dbe8ff; border: 1px solid #b9cffb; }
+  .sw.done { background: #e3edff; border: 1px solid #b9cffb; }
   .sw.today { background: var(--primary); border-radius: 50%; width: 9px; height: 9px; margin: 0 1px; }
 
   /* ---- 标记操作区 ---- */
@@ -143,7 +240,7 @@
   .rd-picker { position: relative; }
   .rd-trigger {
     display: inline-flex; align-items: center; gap: 6px;
-    padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: 8px;
     background: #fff; cursor: pointer; font-family: inherit; color: var(--text);
     font-size: 12px; transition: border-color .15s, box-shadow .15s;
   }
@@ -224,25 +321,18 @@
   }
   .link-btn:hover { text-decoration: underline; }
   .mark-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .mark-actions .btn { font-size: 12px; padding: 7px 13px; }
   .mark-actions .btn:disabled { opacity: .45; cursor: not-allowed; }
-  .msg { font-size: 12px; min-height: 16px; }
-  .msg.err { color: var(--red); }
-  .msg:empty { display: none; }
 
+  /* 上下游标签与全站紫色/蓝色语义色保持一致 */
   .dir-badge {
     display: inline-flex; align-items: center; font-size: 11px; font-weight: 600;
     line-height: 19px; padding: 0 7px; border-radius: 5px; white-space: nowrap;
   }
   .dir-badge.down { background: #e3edff; color: #2453c4; }
-  .dir-badge.up { background: #efe6ff; color: #6436c7; }
+  .dir-badge.up { background: var(--violet-soft); color: var(--violet); }
 
   /* ===== 导出日志 ===== */
   .logs-card { padding: 18px; }
-  .logs-head {
-    display: flex; align-items: flex-start; justify-content: space-between;
-    gap: 12px; margin-bottom: 10px;
-  }
   .log-filters {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     margin-bottom: 10px;
@@ -256,12 +346,8 @@
     border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft);
   }
   .log-filters input { width: 132px; }
-  .log-filters .btn { font-size: 12px; padding: 7px 12px; }
-  .log-msg { font-size: 12px; margin-bottom: 8px; }
-  .log-msg.err { color: var(--red); }
-  .log-msg:empty { display: none; }
 
-  .tbl-wrap { border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
+  .tbl-wrap { border: 1px solid var(--border); border-radius: 11px; overflow: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   thead th {
     text-align: left; padding: 9px 12px; font-size: 11px; font-weight: 600;
@@ -309,51 +395,103 @@
   }
   .pager .pg-btns { display: flex; gap: 6px; }
   .pg-btn {
-    padding: 5px 11px; border: 1px solid var(--border-strong); border-radius: 7px;
+    padding: 7px 13px; border: 1px solid var(--border-strong); border-radius: 8px;
     background: var(--card); color: var(--text); font-size: 12px;
     cursor: pointer; font-family: inherit; transition: all .15s;
   }
   .pg-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
   .pg-btn:disabled { opacity: .45; cursor: not-allowed; }
 
-  @media (max-width: 720px) {
-    .logs-head { flex-direction: column; }
-    .log-filters { width: 100%; }
-    .log-filters input { flex: 1 1 140px; width: auto; min-width: 0; }
+  /* 手机日志卡片断点与外壳 768 一致：外壳 ≤768 为手机布局，内容区同宽 */
+  @media (max-width: 800px) {
+    .logs-card .card-head { align-items: flex-start; }
+    /* 筛选区：flex 换行（第一行 类型+查询+重置，第二行 搜索框独占） */
+    .log-filters { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+    .log-filters select { order: 1; flex: 1 1 auto; }
+    .log-filters .btn:nth-of-type(1) { order: 2; }
+    .log-filters .btn:nth-of-type(2) { order: 3; }
+    .log-filters input { order: 4; flex: 1 1 100%; width: auto; min-width: 0; }
     .tbl-wrap { border: none; border-radius: 0; overflow: visible; }
     table, tbody { display: block; width: 100%; }
     thead { display: none; }
+    /* 日志卡片：flex 换行 + order 重排成时间线式布局 */
     tbody tr {
-      display: grid; grid-template-columns: 1fr auto; gap: 9px 10px;
+      position: relative; display: flex; flex-wrap: wrap; align-items: flex-start;
       border: 1px solid var(--border); border-radius: 12px;
-      padding: 12px 13px; margin-bottom: 10px; background: var(--card);
+      padding: 14px 14px 12px 15px; margin-bottom: 10px; background: var(--card);
       box-shadow: var(--shadow-sm);
     }
     tbody tr:hover { background: var(--card); }
     tbody td { padding: 0; border: none; min-width: 0; }
-    tbody td::before {
-      content: attr(data-label); display: block; font-size: 10px;
-      color: var(--text-3); margin-bottom: 2px; font-weight: 500;
+    tbody td::before { display: none; }
+    /* 行1：操作人（左）+ 类型徽章（右） */
+    td.c-user { order: 1; flex: 1 1 auto; display: flex; align-items: center; gap: 10px; }
+    td.c-dir { order: 2; flex: 0 0 auto; margin-left: auto; }
+    td.c-dir .dir-badge { font-size: 11px; }
+    /* 行2：对账日期范围（主信息，加粗） */
+    td.c-range { order: 3; flex: 1 1 100%; margin-top: 11px; }
+    td.c-range .range-text { font-size: 15px; font-weight: 600; color: var(--text); white-space: normal; }
+    /* 行3：导出范围 chips */
+    td.c-scope { order: 4; flex: 1 1 100%; margin-top: 8px; }
+    td.c-scope .chips { gap: 5px; }
+    td.c-scope .chip { font-size: 11px; }
+    td.c-scope .muted { font-size: 12px; }
+    td.c-scope .filename { margin-top: 6px; }
+    /* 行4：底部元信息（时间 + 条数），虚线分隔 */
+    td.c-time, td.c-rows {
+      order: 5; margin-top: 10px; padding-top: 9px;
+      border-top: 1px dashed var(--border);
+      display: inline-flex; align-items: center; gap: 5px;
     }
-    td.c-time { grid-column: 1 / 2; }
-    td.c-dir { grid-column: 2 / 3; text-align: right; }
-    td.c-dir::before { display: none; }
-    td.c-user, td.c-range, td.c-scope, td.c-rows { grid-column: 1 / 3; }
-    td.c-user::before { display: none; }
-    .range-text { white-space: normal; }
+    td.c-time { color: var(--text-3); font-size: 11px; }
+    td.c-time .time-main, td.c-time .time-sub { display: inline; font-size: 11px; color: var(--text-3); }
+    td.c-time .time-sub { color: var(--text-3); margin-top: 0; }
+    td.c-time .time-main::after { content: ' '; }
+    td.c-rows { margin-left: auto; }
+    td.c-rows .row-count { font-size: 11px; color: var(--text-2); }
     .empty-cell { padding: 26px 10px !important; }
-    tbody tr:has(.empty-cell) { display: block; }
+    tbody tr.tr-empty { display: block; }
+    tbody tr.tr-empty .empty-cell { margin-bottom: 0; }
   }
-  @media (max-width: 480px) {
+  /* 窄屏（≤640px，含手机与小平板）：统计两列+整行、日历紧凑、日期选择器纵向 */
+  @media (max-width: 640px) {
     .card, .logs-card { padding: 14px; }
-    .day { min-height: 48px; padding: 4px 4px 3px; }
-    .day .dnum { font-size: 11px; width: 18px; height: 18px; }
-    .pill { font-size: 9px; padding: 0 3px; line-height: 14px; }
-    .cal-title { min-width: 92px; font-size: 14px; }
-    .stats-bar { gap: 6px; }
-    .stat { padding: 10px 10px; }
+
+    /* 统计卡：两列 + 「最近一次导出」整行，避免长文件名被挤成多行 */
+    .stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .stat { padding: 10px 12px; }
+    .stat:last-child { grid-column: 1 / -1; }
     .stat .num { font-size: 19px; }
+    .stat .num.time { font-size: 14px; padding-top: 0; }
     .stat .label { font-size: 11px; }
+
+    /* 日历格：胶囊缩到右上角，底部只留「月-日」对账小字 */
+    .cal-grid { gap: 4px; }
+    .day { min-height: 50px; padding: 5px 2px 3px; border-radius: 9px; }
+    .day .dnum { font-size: 11px; width: 18px; height: 18px; line-height: 18px; }
+    .day .pill { font-size: 9px; line-height: 13px; padding: 0 2px; border-radius: 3px; top: 4px; right: 3px; }
+    .day-foot { width: 100%; }
+    .mtime {
+      font-size: 9px; line-height: 1.2; color: #2453c4; font-weight: 600;
+      max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .mt-lbl { display: none; }
+    .cal-title { min-width: 92px; font-size: 14px; }
+    .legend { gap: 12px; }
+
+    /* 手机端：编辑按钮移到月份导航行，与「回到本月」同一行 */
+    .card-head .btn { display: none; }
+    .mobile-edit { display: inline-flex; }
+    .cal-head { flex-wrap: nowrap; }
+    .cal-head-actions { flex-wrap: nowrap; }
+
+    /* 对账日期选择器：标签独占一行；弹窗宽度随视口收敛，避免窄屏溢出 */
+    .date-field { flex-direction: column; align-items: flex-start; gap: 6px; }
+    .date-popup { width: min(280px, calc(100vw - 64px)); }
+  }
+  @media (max-width: 360px) {
+    .day .dnum { width: 17px; height: 17px; line-height: 17px; }
+    .day .pill { font-size: 8px; line-height: 12px; right: 2px; }
   }
 </style>
 </head>
@@ -387,26 +525,41 @@
 
   <!-- 对账日历 + 标记 -->
   <div class="card cal-card">
-      <div class="card-head">
-        <div>
-          <h2>对账日历</h2>
-          <div class="desc">展示已对账日期及对账日期（格内小字，上游 / 下游同时对账）。需要修改时点击「编辑」，选好对账日期与日期范围即可标记或取消标记。</div>
-        </div>
-        <button class="btn" type="button" id="btnEdit" aria-pressed="false" onclick="toggleEdit()">编辑</button>
+    <div class="card-head">
+      <div>
+        <h2>对账日历</h2>
+        <div class="desc">展示已对账日期及对账日期（格内小字，上游 / 下游同时对账）。需要修改时点击「编辑」，选好对账日期与日期范围即可标记或取消标记。</div>
       </div>
+      <button class="btn" type="button" id="btnEdit" aria-pressed="false" onclick="toggleEdit()">编辑</button>
+    </div>
 
-      <div class="cal-head">
+    <div class="cal-head">
         <div class="cal-nav">
           <button class="cal-arrow" type="button" onclick="shiftMonth(-1)" aria-label="上个月">‹</button>
-          <div class="cal-title" id="calTitle">—</div>
+          <div class="cal-month" id="calMonth">
+            <div class="cal-title" id="calTitle" role="button" tabindex="0" title="回到当前月份"
+                 onclick="gotoToday()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();gotoToday();}">—</div>
+            <button class="cal-month-arrow" type="button" aria-label="选择月份" aria-expanded="false"
+                    onclick="toggleMonthPicker(event)">▾</button>
+            <div class="date-popup" id="monthPopup">
+              <div class="dp-head">
+                <button class="dp-nav" type="button" onclick="shiftPickerYear(-1)" aria-label="上一年">‹</button>
+                <span class="dp-title" id="mpTitle">—</span>
+                <button class="dp-nav" type="button" onclick="shiftPickerYear(1)" aria-label="下一年">›</button>
+              </div>
+              <div class="mp-months" id="mpMonths"></div>
+            </div>
+          </div>
           <button class="cal-arrow" type="button" onclick="shiftMonth(1)" aria-label="下个月">›</button>
         </div>
-        <button class="cal-today" type="button" onclick="gotoToday()">回到本月</button>
-      </div>
+        <div class="cal-head-actions">
+          <button class="btn mobile-edit" type="button" id="btnEditMobile" aria-pressed="false" onclick="toggleEdit()">编辑</button>
+        </div>
+    </div>
 
       <div class="cal-grid" id="calGrid"></div>
       <div class="legend">
-        <span><i class="sw done"></i>已对账</span>
+        <span><i class="sw done"></i>已对账（按对账日期着色）</span>
         <span><i class="sw today"></i>今天</span>
       </div>
 
@@ -455,7 +608,7 @@
 
   <!-- 导出日志 -->
   <div class="card logs-card">
-    <div class="logs-head">
+    <div class="card-head">
       <div>
         <h2>导出日志</h2>
         <div class="desc">记录谁在什么时候导出了什么范围的上游 / 下游对账单（导出成功且有条数时自动记录）。</div>
@@ -473,7 +626,7 @@
       <button class="btn" type="button" onclick="applyLogFilter()">查询</button>
       <button class="btn" type="button" onclick="resetLogFilter()">重置</button>
     </div>
-    <div class="log-msg" id="logMsg"></div>
+    <div class="msg log-msg" id="logMsg"></div>
     <div class="tbl-wrap">
       <table>
         <thead>
@@ -541,7 +694,7 @@ let marksDays = {};       // { 'YYYY-MM-DD': { marked_by, marked_nickname, marke
 let marksSummary = { days: 0, first_day: '', last_day: '' };
 
 const logState = {
-  page: 1, pagesize: 10, pages: 1, total: 0,
+  page: 1, pagesize: 8, pages: 1, total: 0,
   direction: '', keyword: '', items: [], stats: {}
 };
 
@@ -555,10 +708,24 @@ function selectedRange() {
 
 function renderCalendar() {
   document.getElementById('calTitle').textContent = `${viewYear}年${viewMonth + 1}月`;
+  renderMonthPicker();
   const first = new Date(viewYear, viewMonth, 1);
   const offset = (first.getDay() + 6) % 7;           // 周一为一周第一天
   const start = new Date(viewYear, viewMonth, 1 - offset);
   const { s, e } = editMode ? selectedRange() : { s: '', e: '' };
+
+  // 收集本视图 42 天里出现过的不同对账日期，按日期排序后分配稳定颜色索引
+  const rcMap = {};
+  const rcList = [];
+  for (let i = 0; i < 42; i++) {
+    const dd = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const dds = ymd(dd);
+    const mm = marksDays[dds] || null;
+    const rc = mm ? (mm.reconciled_on || '') : '';
+    if (rc && !(rc in rcMap)) { rcMap[rc] = 0; rcList.push(rc); }
+  }
+  rcList.sort();
+  rcList.forEach((rc, idx) => { rcMap[rc] = idx % 8; });
 
   let html = '';
   ['一', '二', '三', '四', '五', '六', '日'].forEach(w => {
@@ -579,13 +746,15 @@ function renderCalendar() {
 
     const reconciled = m ? (m.reconciled_on || '') : '';
     const when = reconciled ? fmtMonthDay(reconciled) : '';
+    // 按对账日期分配颜色类，不同对账日期不同颜色（同视图内稳定）
+    if (m && reconciled) cls.push('rc' + (rcMap[reconciled] || 0));
     const tip = m
       ? `对账日期：${reconciled || '—'} · 标记人：${m.marked_nickname || m.marked_by || '—'} · 操作时间：${m.marked_at || '—'}`
       : '';
     const foot = m
       ? `<span class="day-foot" title="${escapeHtml(tip)}">
            <span class="pill done">已</span>
-           <span class="mtime">${when ? '对账 ' + escapeHtml(when) : ''}</span>
+           <span class="mtime">${when ? '<span class="mt-lbl">对账 </span>' + escapeHtml(when) : ''}</span>
          </span>`
       : '<span class="pills"></span>';
     const aria = `${ds}${m ? ' 已对账，对账日期 ' + reconciled : ''}`;
@@ -679,6 +848,12 @@ function setEditMode(on) {
     btn.setAttribute('aria-pressed', editMode ? 'true' : 'false');
     btn.classList.toggle('primary', editMode);
   }
+  const btnM = document.getElementById('btnEditMobile');
+  if (btnM) {
+    btnM.textContent = editMode ? '完成' : '编辑';
+    btnM.setAttribute('aria-pressed', editMode ? 'true' : 'false');
+    btnM.classList.toggle('primary', editMode);
+  }
   renderCalendar();
   renderSelectionUI();
 }
@@ -704,6 +879,66 @@ function shiftMonth(delta) {
 function gotoToday() {
   viewYear = TODAY.getFullYear();
   viewMonth = TODAY.getMonth();
+  renderCalendar();
+}
+
+// ==================== 月份快速选择下拉（复用 .date-popup 样式） ====================
+let mpYear = viewYear;
+
+function toggleMonthPicker(ev) {
+  ev.stopPropagation();
+  const pop = document.getElementById('monthPopup');
+  const arrow = document.querySelector('.cal-month-arrow');
+  const open = pop.classList.toggle('show');
+  if (arrow) arrow.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    mpYear = viewYear;
+    renderMonthPicker();
+    setTimeout(() => {
+      document.addEventListener('click', closeMonthPickerOutside, { once: true });
+    }, 0);
+  }
+}
+
+function closeMonthPickerOutside(ev) {
+  const wrap = document.getElementById('calMonth');
+  if (wrap && !wrap.contains(ev.target)) {
+    document.getElementById('monthPopup').classList.remove('show');
+    const arrow = document.querySelector('.cal-month-arrow');
+    if (arrow) arrow.setAttribute('aria-expanded', 'false');
+  } else {
+    document.addEventListener('click', closeMonthPickerOutside, { once: true });
+  }
+}
+
+function shiftPickerYear(delta) {
+  mpYear += delta;
+  renderMonthPicker();
+}
+
+function renderMonthPicker() {
+  const title = document.getElementById('mpTitle');
+  const grid = document.getElementById('mpMonths');
+  if (!title || !grid) return;
+  title.textContent = `${mpYear}年`;
+  const curYear = TODAY.getFullYear();
+  const curMonth = TODAY.getMonth();
+  let html = '';
+  for (let m = 0; m < 12; m++) {
+    const isCur = (mpYear === viewYear && m === viewMonth);
+    const isToday = (mpYear === curYear && m === curMonth);
+    html += `<button class="mp-item${isCur ? ' cur' : ''}${isToday && !isCur ? ' today' : ''}" type="button"
+               onclick="pickMonth(${mpYear}, ${m})"><b>${m + 1}</b><i>月</i></button>`;
+  }
+  grid.innerHTML = html;
+}
+
+function pickMonth(y, m) {
+  viewYear = y; viewMonth = m;
+  const pop = document.getElementById('monthPopup');
+  if (pop) pop.classList.remove('show');
+  const arrow = document.querySelector('.cal-month-arrow');
+  if (arrow) arrow.setAttribute('aria-expanded', 'false');
   renderCalendar();
 }
 
@@ -875,14 +1110,17 @@ function renderStats() {
   document.getElementById('statExportSub').textContent =
     `下游 ${st.downstream || 0} · 上游 ${st.upstream || 0}`;
   document.getElementById('statLastExport').textContent = st.last_export_at || '—';
-  document.getElementById('statLastSub').textContent = st.last_export_at
-    ? '最近一次成功导出对账单' : '暂无导出记录';
+  const lastSubEl = document.getElementById('statLastSub');
+  lastSubEl.textContent = st.last_export_at
+    ? (st.last_export_file || '最近一次成功导出对账单') : '暂无导出记录';
+  lastSubEl.title = st.last_export_file || '';
 }
 
 // ==================== 导出日志 ====================
 function setLogMsg(text) {
-  document.getElementById('logMsg').textContent = text || '';
-  document.getElementById('logMsg').className = 'log-msg' + (text ? ' err' : '');
+  const el = document.getElementById('logMsg');
+  el.textContent = text || '';
+  el.className = 'msg log-msg' + (text ? ' err' : '');
 }
 
 function loadLogs(page) {
@@ -948,7 +1186,7 @@ function renderLogs() {
   });
   if (!items.length) {
     const hasFilter = !!(logState.direction || logState.keyword);
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${hasFilter
+    tbody.innerHTML = `<tr class="tr-empty"><td colspan="6" class="empty-cell">${hasFilter
       ? '没有符合条件的导出记录，试试换个筛选条件'
       : '暂无导出日志，去「木片预约」导出对账单后会自动记录在这里'}</td></tr>`;
   } else {

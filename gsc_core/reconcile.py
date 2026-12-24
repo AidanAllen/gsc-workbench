@@ -265,7 +265,7 @@ def query_export_logs(page=1, pagesize=20, direction=None, keyword=None):
 
 
 def export_stats(conn=None):
-    """导出日志总览：各方向次数、总次数、最近一次导出时间。"""
+    """导出日志总览：各方向次数、总次数、最近一次导出时间与文件名。"""
     own = conn is None
     if own:
         conn = _connect()
@@ -274,7 +274,7 @@ def export_stats(conn=None):
             "SELECT direction, COUNT(*) AS c FROM reconcile_export_log "
             "GROUP BY direction")}
         last = conn.execute(
-            "SELECT created_at FROM reconcile_export_log "
+            "SELECT created_at, filename FROM reconcile_export_log "
             "ORDER BY created_at DESC, id DESC LIMIT 1").fetchone()
     finally:
         if own:
@@ -284,6 +284,7 @@ def export_stats(conn=None):
         "upstream": counts.get("upstream", 0),
         "total": sum(counts.values()),
         "last_export_at": last["created_at"] if last else "",
+        "last_export_file": (last["filename"] or "") if last else "",
     }
 
 
