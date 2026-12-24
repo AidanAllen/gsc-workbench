@@ -1,17 +1,23 @@
 # GSC 工作台 · Docker Compose 部署
 #
 # 使用步骤：
-#   1. cp .env.example .env 并填写 GSC 账号、平台地址等配置
+#   1. cp .env.example .env 并填写必填项（账号、平台地址）：
+#      - INSPUR_USERNAME / INSPUR_PASSWORD  GSC 单点登录账号密码
+#      - GSC_BASE_URL                      GSC 平台基础地址
+#      其余均为可选（代理、导出业务名称、路径覆盖项等），可留空。
 #   2. docker compose up -d --build
 #   3. 浏览器访问 http://127.0.0.1:8788/ （首次访问按提示初始化管理员并立即改密）
 #
 # 说明：
 # - 所有运行数据（SQLite 数据库、照片、日志、工作台账号、GSC 会话凭据）统一落在宿主机 ./data，
-#   备份/迁移只需保留该目录与 .env。
+#   容器内即 /app/data（代码默认路径已是 data/，无需再写死各 GSC_* 路径）。
+#   备份/迁移只需保留 ./data 与 .env。
 # - 端口默认只绑定宿主机 127.0.0.1，供同机 Nginx / 1Panel 反向代理；需要局域网直连时
 #   在 .env 加 GSC_BIND_ADDR=0.0.0.0（或在命令前加 GSC_BIND_ADDR=0.0.0.0）。
-# - 容器内若 .env 配了 GSC_USE_PROXY 指向 127.0.0.1:7890，请改为可访问的宿主机地址
-#   （已提供 host.docker.internal 映射）。
+# - 代理 GSC_USE_PROXY 填法（留空则强制直连，默认推荐）：
+#     · 代理与本服务在同一台宿主机 → 填 http://host.docker.internal:7890（依赖下方 extra_hosts）
+#     · 代理在另一台电脑（局域网内）→ 直接填那台电脑的 IP，如 http://192.168.1.100:7890，
+#       此时不需要 extra_hosts（下方已注释掉），并确保该电脑代理监听 0.0.0.0 且防火墙放行端口。
 
 services:
   gsc-workbench:
@@ -26,17 +32,18 @@ services:
     environment:
       TZ: Asia/Shanghai
       GSC_HOST: 0.0.0.0
-      # 持久化路径统一指向 /app/data（覆盖 .env 中可能存在的本机路径）
-      GSC_DB_PATH: /app/data/gsc_orders.db
-      GSC_IMAGE_DIR: /app/data/images
-      GSC_LOGS_DIR: /app/data/logs
-      GSC_SESSION_COOKIE_PATH: /app/data/session_cookie.json
-      GSC_COOKIE_KEY_PATH: /app/data/.gsc_cookie_key
+      # 与 Dockerfile 的非 root 用户（uid 1000）对应：挂载卷 ./data 属主需为 1000，
+      # 否则容器内无写权限（新 ./data 首次自动建目录时默认属主为 root）。
+      PUID: "1000"
+      PGID: "1000"
     ports:
       - "${GSC_BIND_ADDR:-127.0.0.1}:${GSC_PORT:-8788}:8788"
-    extra_hosts:
-      # 容器内访问宿主机代理（GSC_USE_PROXY=http://host.docker.internal:7890）
-      - "host.docker.internal:host-gateway"
+    # —— 代理在「宿主机」时启用下面这段：让容器内 host.docker.internal 解析到宿主机 ——
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+    # —— 代理在「另一台电脑」时：删掉/保持注释上面这段，.env 直接填该电脑 IP，如 ——
+    #     GSC_USE_PROXY=http://192.168.1.100:7890
+    #     并确保那台电脑的代理监听 0.0.0.0、防火墙放行对应端口。
     volumes:
       - ./data:/app/data
     healthcheck:

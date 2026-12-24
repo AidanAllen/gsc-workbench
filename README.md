@@ -1,5 +1,10 @@
 # GSC 工作台
 
+[![Release](https://img.shields.io/github/v/release/AidanAllen/gsc-workbench?label=release)](https://github.com/AidanAllen/gsc-workbench/releases)
+[![Python](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
+[![GitHub Repo](https://img.shields.io/badge/GitHub-AidanAllen%2Fgsc--workbench-blue.svg)](https://github.com/AidanAllen/gsc-workbench)
+[![GitHub stars](https://img.shields.io/github/stars/AidanAllen/gsc-workbench?style=social)](https://github.com/AidanAllen/gsc-workbench)
+
 从 GSC 平台抓取「木片预约单 / 磅单 / 质检与过磅照片」，落库到本地 SQLite，并提供一个纯本地的网页工作台做展示、定时同步和 Excel 对账结算单导出。**全程纯 HTTP 接口实现，零浏览器 / 零 CDP**，对 GSC 平台只读，不新增、不修改、不删除任何线上数据。
 
 - **可视化面板**：Windows 上一键启停 / 重启 / 打开网页 / 开机自启 / 托盘常驻，双击 `GSC工作台.exe` 即用。
@@ -35,6 +40,7 @@
 - [版本历史](#版本历史)
 - [项目文件与内容结构](docs/PROJECT_STRUCTURE.md)（逐文件职责 / 分层依赖 / 路由权限 / 改动落点）
 - [项目交接与恢复指南](docs/PROJECT_HANDOVER.md)（换电脑 / 新环境必读）
+- [文档索引](docs/README.md)（docs/ 全部文档的定位与入口一览）
 - [开发经验与踩坑记录](docs/EXPERIENCE.md)（字段口径 / 环境坑 / 测试约定）
 - [会话归档](docs/SESSION_ARCHIVE.md)（2026-12-06 ~ 12-19 每日会话结论与提交时间线）
 - [下游对账单改动说明](docs/DOWNSTREAM_STATEMENT_CHANGES.md)（版式结构 / 公式 / 验证 / 已知差异）
@@ -453,7 +459,7 @@ cp data/gsc_orders.db data/logs/db-backups/gsc_orders.db-$(date +%Y%m%d-%H%M)-<�
 
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
-| v1.3.0 | 2026-12-24 | 新增「完成对账」页（对账日历 / 已对账标记 / 导出日志）与「已完成」已对账筛选；下游对账单按品类生成品类表 + 每日送货单，主表 A2 动态数组公式；上游结算单版式与文件名完善（`=ROW()-4`、`=ROUND(H*I,2)`、日期格式、常规格式列）；供应商简称字段；导出弹窗带入列表磅单日期并以 `mm.dd` 展示；同账号最多 3 台并发、按单条会话踢出与失效原因提示；清理死代码与重复逻辑；敏感配置外置到 `.env`、真实 golden 快照移出仓库、代码与文档脱敏；补充 4 个测试脚本。 |
+| [v1.3.0](https://github.com/AidanAllen/gsc-workbench/releases/tag/v1.3.0) | 2026-12-24 | 新增「完成对账」页（对账日历 / 已对账标记 / 导出日志）与「已完成」已对账筛选；下游对账单按品类生成品类表 + 每日送货单，主表 A2 动态数组公式；上游结算单版式与文件名完善（`=ROW()-4`、`=ROUND(H*I,2)`、日期格式、常规格式列）；供应商简称字段；导出弹窗带入列表磅单日期并以 `mm.dd` 展示；同账号最多 3 台并发、按单条会话踢出与失效原因提示；清理死代码与重复逻辑；敏感配置外置到 `.env`、真实 golden 快照移出仓库、代码与文档脱敏；补充 4 个测试脚本。 |
 | [v1.2.0](https://github.com/AidanAllen/gsc-workbench/releases/tag/v1.2.0) | 2026-12-12 | 安全加固（登录暴力破解锁定、密码 RSA 加密传输、敏感接口限流、CORS 收紧、Cookie Secure、会话凭据 AES-GCM 加密、在线会话管理与踢出、反代头诊断）；导出增强（结算单表头日期跟随筛选范围、磅单日期必填、空数据拦截、无明细合计公式修复、日历组件复用）；筛选下推 SQL 与 LIKE 通配符转义；用户胶囊移入侧边栏、面板可见性广播停/启轮询、切回木片预约自动刷新。 |
 | [v1.1.0](https://github.com/AidanAllen/gsc-workbench/releases/tag/v1.1.0) | 2026-12-10 | 登录门禁与角色权限、用户编辑弹窗、手机端底部导航与卡片布局、供应商图标字与供货类型配色、导出限定「已完成」并修复弹窗与权限、管理员角色固定、日期筛选测试与管理员密码重置脚本。 |
 | [v1.0.1](https://github.com/AidanAllen/gsc-workbench/releases/tag/v1.0.1) | 2026-12-09 | 首个可视化工作台面板 Release，提供完整可运行包。 |

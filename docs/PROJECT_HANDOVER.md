@@ -268,6 +268,7 @@ python tests/test_golden_sensitivity.py   # 基准灵敏度双向验证
 | 文档 | 内容 |
 |---|---|
 | `README.md` | 使用说明：快速开始、日常使用、配置、核心机制、测试 |
+| `docs/README.md` | 文档索引：docs/ 全部文档的定位、适用对象与阅读路径 |
 | `docs/PROJECT_STRUCTURE.md` | 项目文件与内容结构：逐文件职责、分层依赖、路由权限、持久化清单、改动落点 |
 | `docs/EXPERIENCE.md` | 开发经验与踩坑记录（最终正确结论 + 可复用经验） |
 | `docs/SESSION_ARCHIVE.md` | 会话归档：按日期与时间线保留 7 份每日日志的结论、改动与提交 |
