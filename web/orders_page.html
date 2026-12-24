@@ -1208,7 +1208,7 @@ function buildTrack(d) {
   if (photos.length) {
     html += `<div class="photo-grid">`;
     for (const p of photos) {
-      html += `<a href="${API}${escapeHtml(p)}" target="_blank"><img src="${API}${escapeHtml(p)}" loading="lazy"></a>`;
+      html += `<img src="${API}${escapeHtml(p)}" loading="lazy" onclick="previewPhoto('${API}${escapeHtml(p)}')">`;
     }
     html += `</div>`;
   } else {
